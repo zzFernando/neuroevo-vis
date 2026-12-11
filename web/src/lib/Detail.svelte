@@ -13,6 +13,7 @@
     return better + 1;
   });
   const topPct = $derived(Math.max(1, Math.round((1 - D.fitness_rank[sel.g * N + sel.i]) * 100)));
+  const noW = $derived(!D.wscale);
   const metrics = $derived(w && data ? lossAcc(w, data.X, data.y) : null);
   let wrong = $state(0);
 
@@ -66,13 +67,17 @@
       <div class="text-[11px] font-semibold uppercase tracking-wider muted">{s.rankRun}</div>
       <div class="text-xl font-bold">{s.topPct(topPct)}</div>
     </div>
+    {#if !noW}
     <div class="rounded-xl p-3" style="background:var(--bg);border:1px solid var(--line)" title={s.accHelp}>
       <div class="text-[11px] font-semibold uppercase tracking-wider muted">{s.accuracy}</div>
       <div class="text-xl font-bold tabular-nums">{metrics ? (metrics.acc * 100).toFixed(1) + "%" : "…"}</div>
     </div>
+    {/if}
   </div>
 
-  {#if !w || !data}
+  {#if noW}
+    <div class="rounded-xl p-4 text-sm muted" style="background:var(--bg);border:1px solid var(--line)">{s.noWeights}</div>
+  {:else if !w || !data}
     <div class="py-10 text-center muted text-sm">{s.loading}</div>
   {:else}
     <div class="grid gap-5 lg:grid-cols-2">

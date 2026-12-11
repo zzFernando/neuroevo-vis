@@ -21,13 +21,13 @@
 
   $effect(() => { document.documentElement.lang = lang === "pt" ? "pt-BR" : "en"; localStorage.lang = lang; });
   $effect(() => { document.documentElement.classList.toggle("dark", dark); localStorage.theme = dark ? "dark" : "light"; });
-  $effect(() => { if (!moons && algo.startsWith("ga-")) algo = "ga"; });
+  $effect(() => { if ((!moons && algo.startsWith("ga-")) || (task === "mnist" && algo === "cma")) algo = "ga"; });
 
   $effect(() => { task; algo; seed; sel = null; wbuf = null; dataset = null; });  // a new run clears the selection
 
   // weights (int16) and dataset are fetched only when an individual is selected
   $effect(() => {
-    if (!sel) return;
+    if (!sel || task.startsWith("mnist")) return;
     const id = `${task}_${algo}_${seed}`, did = `${task}_${seed}`;
     let live = true;
     (wcache.has(id) ? Promise.resolve(wcache.get(id)) : fetch(`data/${id}.w.bin`).then((r) => r.arrayBuffer()).then((b) => { const a = new Int16Array(b); wcache.set(id, a); return a; }))
@@ -112,7 +112,7 @@
     gen = Math.max(0, Math.min(D.T - 1, Math.round(f * (D.T - 1))));
   }
 
-  const algoOpts = $derived(Object.keys(t.algos).map((k) => ({ v: k, label: t.algos[k], disabled: k.startsWith("ga-") && !moons })));
+  const algoOpts = $derived(Object.keys(t.algos).map((k) => ({ v: k, label: t.algos[k], disabled: (k.startsWith("ga-") && !moons) || (task === "mnist" && k === "cma") })));
   const kpis = $derived(D ? ["mean_displacement", "spread", "occupied", "stable_cells"].map((k) => ({
     k, label: t.kpi[k], value: k === "occupied" ? `${Math.round(D.summary[k] * 100)}%` : k === "stable_cells" ? D.summary[k] : D.summary[k].toFixed(2),
     help: t.kpiHelp[k].replace("{n}", D.summary.eligible_cells) })) : []);
@@ -138,8 +138,8 @@
   <div class="grid gap-5 lg:grid-cols-[300px_1fr]">
     <!-- sidebar -->
     <aside class="card p-5 space-y-5 h-fit lg:sticky lg:top-4">
-      <Field label={t.task}><Seg small bind:value={task} options={Object.keys(t.tasks).map((k) => ({ v: k, label: t.tasks[k] }))} /></Field>
-      <Field label={t.algo} hint={!moons ? t.algoNote : ""}>
+      <Field label={t.task}><Seg small wrap bind:value={task} options={Object.keys(t.tasks).map((k) => ({ v: k, label: t.tasks[k] }))} /></Field>
+      <Field label={t.algo} hint={!moons || task === "mnist" ? t.algoNote : ""}>
         <div class="flex flex-col gap-1">
           {#each algoOpts as o}
             <button disabled={o.disabled} onclick={() => (algo = o.v)}

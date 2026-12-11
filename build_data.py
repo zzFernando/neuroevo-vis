@@ -21,7 +21,7 @@ import argparse
 import os
 
 RUNS = Path(os.environ.get("RUNS", Path.home() / "beyond-fitness-curves" / "runs"))
-TASKS = ["moons", "blobs", "circles"]
+TASKS = ["moons", "blobs", "circles", "mnist", "mnist-h4"]
 SEEDS = [42, 7, 123]
 ALGOS = {"ga": "simple_ga_tuned", "openes": "open_es", "cma": "cma_es", "sepcma": "sep_cma_es"}
 GRID = 22
@@ -33,7 +33,18 @@ def run_file(task, algo, seed):
     if algo in ("ga-low", "ga-high"):  # mutation-diagnostic discovery blocks, Make Moons only
         level = algo.split("-")[1]
         return RUNS / f"mutation_diagnostic_moons_discovery_{level}_data{seed}_search{seed}.npz"
-    return RUNS / f"{task}_{ALGOS[algo]}_seed{seed}.npz"
+    stem = {"mnist": "mnist", "mnist-h4": "mnist_h4"}.get(task, task)
+    return RUNS / f"{stem}_{ALGOS[algo]}_seed{seed}.npz"
+
+
+def task_algos(task):
+    """Algorithms with a recorded run: full CMA-ES does not fit MNIST h16 (12,704 weights)."""
+    algos = list(ALGOS)
+    if task == "mnist":
+        algos.remove("cma")
+    if task == "moons":
+        algos += ["ga-low", "ga-high"]
+    return algos
 
 
 def nn(a, nd=3):
@@ -55,13 +66,15 @@ def export_extras(task, algo, seed, name, d=None):
     every individual, the recorded parent (SimpleGA only) and the 2D dataset of the task."""
     rec = np.load(run_file(task, algo, seed), allow_pickle=True)
     pops = rec["populations"].astype(np.float32)
-    scale = float(np.abs(pops).max()) / 32767.0
-    (OUT / f"{name}.w.bin").write_bytes(np.round(pops.ravel() / scale).astype("<i2").tobytes())
-    extras = {"wscale": scale, "fitness": nn(rec["fitnesses"], 4)}
+    extras = {"fitness": nn(rec["fitnesses"], 4)}
+    if pops.shape[-1] == 48:  # per-individual weights are exported for the 2D tasks only
+        scale = float(np.abs(pops).max()) / 32767.0
+        (OUT / f"{name}.w.bin").write_bytes(np.round(pops.ravel() / scale).astype("<i2").tobytes())
+        extras["wscale"] = scale
     if algo.startswith("ga"):
         extras["parent"] = rec["parent_index"].astype(int).ravel().tolist()
     dpath = OUT / f"data_{task}_{seed}.json"
-    if not dpath.exists():
+    if pops.shape[-1] == 48 and not dpath.exists():
         ds = np.load(RUNS / f"{task}_data_seed{seed}.npz")
         dpath.write_text(json.dumps({"X": nn(ds["X"], 3), "y": ds["y"].astype(int).tolist()}, separators=(",", ":")))
     if d is not None:
@@ -118,7 +131,7 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     index = []
     for task in TASKS:
-        for algo in list(ALGOS) + (["ga-low", "ga-high"] if task == "moons" else []):
+        for algo in task_algos(task):
             for seed in SEEDS:
                 name = f"{task}_{algo}_{seed}"
                 if args.only and args.only != name:
