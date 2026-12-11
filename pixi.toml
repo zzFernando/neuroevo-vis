@@ -12,7 +12,10 @@ scikit-learn = "1.4.2.*"
 scipy = "*"
 umap-learn = "0.5.7.*"
 numba = ">=0.60,<1"
+nodejs = ">=20"
 
 [tasks]
+web-install = { cmd = "npm install", cwd = "web" }
+web-dev = { cmd = "npm run dev", cwd = "web" }
+web-build = { cmd = "npm run build", cwd = "web" }
 build-data = "python build_data.py"
-serve = "python -m http.server 8000 --directory site"

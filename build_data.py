@@ -1,6 +1,10 @@
 """Precompute every run shown by the static viewer (site/data/*.json).
 
-Each run: SimpleGA -> joint UMAP -> uniform OT between consecutive generations ->
+Inputs are the recorded populations of the dissertation (the run bundle of
+https://github.com/zzFernando/beyond-fitness-curves, Zenodo 10.5281/zenodo.24443810).
+Point RUNS at the extracted `runs/` directory, or pass --runs DIR.
+
+Each run: recorded populations -> joint UMAP -> uniform OT between consecutive generations ->
 midpoint-anchored field on a 22 x 22 grid (see core.py). Run with `pixi run build-data`.
 """
 from __future__ import annotations
@@ -13,11 +17,23 @@ import numpy as np
 
 import core
 
+import argparse
+import os
+
+RUNS = Path(os.environ.get("RUNS", Path.home() / "beyond-fitness-curves" / "runs"))
 TASKS = ["moons", "blobs", "circles"]
 SEEDS = [42, 7, 123]
-SIGMAS = {"low": 0.003, "reference": 0.1, "high": 1.0}
+ALGOS = {"ga": "simple_ga_tuned", "openes": "open_es", "cma": "cma_es", "sepcma": "sep_cma_es"}
 GRID = 22
 OUT = Path(__file__).parent / "site" / "data"
+
+
+def run_file(task, algo, seed):
+    """Name of the recorded run for a viewer id: task, algorithm key, seed."""
+    if algo in ("ga-low", "ga-high"):  # mutation-diagnostic discovery blocks, Make Moons only
+        level = algo.split("-")[1]
+        return RUNS / f"mutation_diagnostic_moons_discovery_{level}_data{seed}_search{seed}.npz"
+    return RUNS / f"{task}_{ALGOS[algo]}_seed{seed}.npz"
 
 
 def nn(a, nd=3):
@@ -34,15 +50,15 @@ def field_json(f):
             "tier": f.tier.astype(int).ravel().tolist()}
 
 
-def build_one(task, seed, level):
-    run = core.run_simple_ga(task, seed, sigma=SIGMAS[level])
-    z = core.joint_umap(run.weights, seed=42)
+def build_one(task, algo, seed):
+    rec = np.load(run_file(task, algo, seed), allow_pickle=True)
+    pops, fit = rec["populations"].astype(float), rec["fitnesses"].astype(float)
+    z = core.joint_umap(pops, seed=42)
     hexpos = core.hex_declutter(z)
     tr = core.collect_transitions(z, hexpos, GRID)
-    best = run.fitness.max(axis=1)
-    rank = run.fitness.argsort(1).argsort(1) / (run.fitness.shape[1] - 1)
+    best = fit.max(axis=1)
     # fitness rank over ALL individuals of the run, as in the dissertation
-    flat = run.fitness.ravel().argsort().argsort() / (run.fitness.size - 1)
+    flat = fit.ravel().argsort().argsort() / (fit.size - 1)
     wins, flows = {}, {}
     hp = hexpos.reshape(-1, 2)
     for name, span in WINDOWS.items():
@@ -55,10 +71,10 @@ def build_one(task, seed, level):
             fall = f
     md, spread, occ = core.summary_stats(z, tr, GRID)
     return {
-        "task": task, "seed": seed, "level": level, "sigma": SIGMAS[level],
+        "task": task, "algo": algo, "seed": seed, "source": run_file(task, algo, seed).name,
         "T": int(z.shape[0]), "N": int(z.shape[1]), "grid": GRID,
         "z": nn(z, 3), "hex": nn(hexpos, 3), "fitness_rank": [round(float(x), 3) for x in flat],
-        "best_fitness": nn(best, 4), "mean_fitness": nn(run.fitness.mean(1), 4),
+        "best_fitness": nn(best, 4), "mean_fitness": nn(fit.mean(1), 4),
         "xc": nn(0.5 * (tr.edges_x[:-1] + tr.edges_x[1:]), 3), "yc": nn(0.5 * (tr.edges_y[:-1] + tr.edges_y[1:]), 3),
         "edges_x": nn(tr.edges_x, 3), "edges_y": nn(tr.edges_y, 3),
         "windows": wins,
@@ -70,22 +86,26 @@ def build_one(task, seed, level):
 
 
 def main():
+    global RUNS
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--runs", type=Path, default=RUNS)
+    ap.add_argument("--only", help="build a single id, e.g. moons_ga_42")
+    args = ap.parse_args()
+    RUNS = args.runs
     OUT.mkdir(parents=True, exist_ok=True)
     index = []
-    only = set(sys.argv[1:])
     for task in TASKS:
-        for seed in SEEDS:
-            for level in SIGMAS:
-                name = f"{task}_{seed}_{level}"
-                if only and name not in only:
+        for algo in list(ALGOS) + (["ga-low", "ga-high"] if task == "moons" else []):
+            for seed in SEEDS:
+                name = f"{task}_{algo}_{seed}"
+                if args.only and args.only != name:
                     continue
                 path = OUT / f"{name}.json"
                 if not path.exists():
-                    path.write_text(json.dumps(build_one(task, seed, level), separators=(",", ":")))
+                    path.write_text(json.dumps(build_one(task, algo, seed), separators=(",", ":")))
                     print("built", name, flush=True)
-                index.append({"id": name, "task": task, "seed": seed, "level": level,
-                              "sigma": SIGMAS[level]})
-    if not only:
+                index.append({"id": name, "task": task, "algo": algo, "seed": seed})
+    if not args.only:
         (OUT / "index.json").write_text(json.dumps(index, indent=1))
 
 

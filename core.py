@@ -1,6 +1,6 @@
-"""Pipeline of the dissertation, small enough to run interactively.
+"""Pipeline of the dissertation applied to the recorded populations.
 
-SimpleGA on a 2D task -> one joint UMAP of every generation -> uniform optimal
+Recorded run (T, N, d_w) -> one joint UMAP of every generation -> uniform optimal
 transport between consecutive generations in the 2D map -> displacements
 anchored at their midpoints and averaged per grid cell.
 
@@ -15,60 +15,6 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 from scipy.spatial.distance import cdist
-from sklearn.datasets import make_blobs, make_circles, make_moons
-from sklearn.preprocessing import StandardScaler
-
-HIDDEN = 16  # 2 -> 16 -> 1, no biases: 48 weights
-D_W = 2 * HIDDEN + HIDDEN
-
-TASKS = {
-    "moons": (make_moons, {"n_samples": 1000, "noise": 0.25}),
-    "blobs": (make_blobs, {"n_samples": 1000, "centers": [[-2.0, -2.0], [2.0, 2.0]], "cluster_std": 1.3}),
-    "circles": (make_circles, {"n_samples": 1000, "factor": 0.4, "noise": 0.12}),
-}
-
-
-@dataclass
-class Run:
-    weights: np.ndarray  # (T, N, d_w)
-    fitness: np.ndarray  # (T, N), negative cross-entropy (higher is better)
-
-
-def make_task(task: str, seed: int):
-    gen, kwargs = TASKS[task]
-    X, y = gen(random_state=int(seed), **kwargs)
-    return StandardScaler().fit_transform(X), y.astype(float)
-
-
-def _fitness(pop: np.ndarray, X: np.ndarray, y: np.ndarray) -> np.ndarray:
-    w1 = pop[:, : 2 * HIDDEN].reshape(-1, 2, HIDDEN)
-    w2 = pop[:, 2 * HIDDEN :].reshape(-1, HIDDEN, 1)
-    h = np.tanh(np.einsum("nd,pdh->pnh", X, w1))
-    logits = np.einsum("pnh,pho->pn", h, w2)
-    # stable binary cross-entropy from logits
-    loss = np.maximum(logits, 0) - logits * y + np.log1p(np.exp(-np.abs(logits)))
-    return -loss.mean(axis=1)
-
-
-def run_simple_ga(task: str, seed: int, n_pop: int = 50, n_gen: int = 80,
-                  sigma: float = 0.1, sigma0: float = 0.5, parent_ratio: float = 0.5) -> Run:
-    """SimpleGA as configured in the dissertation: the best half become parents,
-    each child is a copy of a uniformly drawn parent plus Gaussian noise, no
-    crossover and no exact elite preservation."""
-    rng = np.random.default_rng(seed)
-    X, y = make_task(task, seed)
-    pop = rng.normal(0.0, sigma0, size=(n_pop, D_W))
-    n_parents = max(1, int(round(n_pop * parent_ratio)))
-    weights, fitness = [], []
-    for _ in range(n_gen):
-        fit = _fitness(pop, X, y)
-        weights.append(pop.copy())
-        fitness.append(fit)
-        parents = pop[np.argsort(fit)[-n_parents:]]
-        picks = rng.integers(0, n_parents, size=n_pop)
-        pop = parents[picks] + rng.normal(0.0, sigma, size=(n_pop, D_W))
-    return Run(np.stack(weights), np.stack(fitness))
-
 
 def joint_umap(weights: np.ndarray, seed: int = 42) -> np.ndarray:
     """One UMAP fitted to every individual of every generation (raw weights)."""
@@ -106,25 +52,43 @@ def hex_declutter(z: np.ndarray, marker_frac: float = 0.0105):
     pts = z.reshape(-1, 2)
     lo, hi = pts.min(0), pts.max(0)
     step = marker_frac * float((hi - lo).max())
-    pad = 0.12 * (hi - lo)
-    xs = np.arange(lo[0] - pad[0], hi[0] + pad[0], step)
-    ys = np.arange(lo[1] - pad[1], hi[1] + pad[1], step * 0.8660254)
-    sites = np.array([(x + (j % 2) * step / 2, y) for j, y in enumerate(ys) for x in xs])
-    tree = cKDTree(sites)
+    extent = float((hi - lo).max())
+    a = 0.12 * extent  # absolute padding on every side; grown until the lattice has room to spare
+    while True:
+        xs = np.arange(lo[0] - a, hi[0] + a, step)
+        ys = np.arange(lo[1] - a, hi[1] + a, step * 0.8660254)
+        if len(xs) * len(ys) >= 3 * len(pts):
+            break
+        a *= 1.25
+    nx, ny = len(xs), len(ys)
+    sx = xs[None, :] + (np.arange(ny)[:, None] % 2) * step / 2  # (ny, nx) site x
+    sy = np.repeat(ys[:, None], nx, axis=1)  # (ny, nx) site y
+    taken = np.zeros((ny, nx), dtype=bool)
     radius = cKDTree(pts).query(pts, k=min(12, len(pts)))[0][:, -1]
     order = np.lexsort((pts[:, 1], pts[:, 0], radius))  # densest first, coordinate tie-break
-    taken = np.zeros(len(sites), dtype=bool)
     out = np.zeros_like(pts)
     for idx in order:
-        k = 24
+        p = pts[idx]
+        j0 = int(np.clip(round((p[1] - ys[0]) / (step * 0.8660254)), 0, ny - 1))
+        i0 = int(np.clip(round((p[0] - xs[0]) / step), 0, nx - 1))
+        r = 1
         while True:
-            _, nb = tree.query(pts[idx], k=min(k, len(sites)))
-            free = nb[~taken[nb]]
-            if len(free):
-                taken[free[0]] = True
-                out[idx] = sites[free[0]]
+            ja, jb, ia, ib = max(0, j0 - r), min(ny, j0 + r + 1), max(0, i0 - r), min(nx, i0 + r + 1)
+            free = ~taken[ja:jb, ia:ib]
+            if free.any():
+                if r < max(ny, nx):  # look two rings further so the nearest free site is not missed
+                    r += 2
+                    ja, jb, ia, ib = max(0, j0 - r), min(ny, j0 + r + 1), max(0, i0 - r), min(nx, i0 + r + 1)
+                    free = ~taken[ja:jb, ia:ib]
+                jj, ii = np.nonzero(free)
+                d = (sx[ja:jb, ia:ib][jj, ii] - p[0]) ** 2 + (sy[ja:jb, ia:ib][jj, ii] - p[1]) ** 2
+                q = int(np.argmin(d)); jq, iq = ja + jj[q], ia + ii[q]
+                taken[jq, iq] = True
+                out[idx] = (sx[jq, iq], sy[jq, iq])
                 break
-            k *= 3
+            r += 4
+            if r > 4 * max(ny, nx):
+                raise RuntimeError('hexagonal lattice exhausted')
     return out.reshape(T, N, 2)
 
 
