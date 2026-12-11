@@ -25,24 +25,47 @@ def nn(a, nd=3):
     return [None if not np.isfinite(x) else round(float(x), nd) for x in a.ravel()]
 
 
+WINDOWS = {"all": None, "early": (0, 27), "middle": (27, 53), "late": (53, 79)}
+
+
+def field_json(f):
+    return {"count": f.count.astype(int).ravel().tolist(), "n_trans": f.n_trans.ravel().tolist(),
+            "u": nn(f.u, 4), "v": nn(f.v, 4), "disp": nn(f.disp, 3),
+            "tier": f.tier.astype(int).ravel().tolist()}
+
+
 def build_one(task, seed, level):
     run = core.run_simple_ga(task, seed, sigma=SIGMAS[level])
     z = core.joint_umap(run.weights, seed=42)
-    f = core.build_field(z, GRID)
+    hexpos = core.hex_declutter(z)
+    tr = core.collect_transitions(z, hexpos, GRID)
     best = run.fitness.max(axis=1)
     rank = run.fitness.argsort(1).argsort(1) / (run.fitness.shape[1] - 1)
+    # fitness rank over ALL individuals of the run, as in the dissertation
+    flat = run.fitness.ravel().argsort().argsort() / (run.fitness.size - 1)
+    wins, flows = {}, {}
+    hp = hexpos.reshape(-1, 2)
+    for name, span in WINDOWS.items():
+        ts = list(range(z.shape[0] - 1)) if span is None else list(range(*span))
+        f = core.window_field(tr, ts, GRID)
+        wins[name] = field_json(f)
+        gx, gy, U, V, S, bw = core.smoothed_flow(tr, ts, hexpos, 32, GRID)
+        flows[name] = {"u": nn(U, 4), "v": nn(V, 4), "s": nn(S, 3)}
+        if name == "all":
+            fall = f
+    md, spread, occ = core.summary_stats(z, tr, GRID)
     return {
         "task": task, "seed": seed, "level": level, "sigma": SIGMAS[level],
         "T": int(z.shape[0]), "N": int(z.shape[1]), "grid": GRID,
-        "z": nn(z, 3), "fitness_rank": [round(float(x), 2) for x in rank.ravel()],
+        "z": nn(z, 3), "hex": nn(hexpos, 3), "fitness_rank": [round(float(x), 3) for x in flat],
         "best_fitness": nn(best, 4), "mean_fitness": nn(run.fitness.mean(1), 4),
-        "xc": nn(f.xc, 3), "yc": nn(f.yc, 3),
-        "count": f.count.astype(int).ravel().tolist(), "n_trans": f.n_trans.ravel().tolist(),
-        "u": nn(f.u, 4), "v": nn(f.v, 4), "disp": nn(f.disp, 3),
-        "eligible": f.eligible.astype(int).ravel().tolist(),
-        "summary": {"mean_displacement": round(f.mean_disp, 3), "spread": round(f.spread, 3),
-                    "occupied": round(f.occupied, 3), "eligible_cells": int(f.eligible.sum()),
-                    "supported_cells": int((f.count > 0).sum())},
+        "xc": nn(0.5 * (tr.edges_x[:-1] + tr.edges_x[1:]), 3), "yc": nn(0.5 * (tr.edges_y[:-1] + tr.edges_y[1:]), 3),
+        "edges_x": nn(tr.edges_x, 3), "edges_y": nn(tr.edges_y, 3),
+        "windows": wins,
+        "flow": {"n": 32, "gx": nn(gx, 3), "gy": nn(gy, 3), "bandwidth": round(float(bw), 3), "fields": flows},
+        "summary": {"mean_displacement": round(md, 3), "spread": round(spread, 3), "occupied": round(occ, 3),
+                    "supported_cells": int((fall.tier >= 1).sum()), "eligible_cells": int((fall.tier >= 2).sum()),
+                    "stable_cells": int((fall.tier >= 3).sum())},
     }
 
 
