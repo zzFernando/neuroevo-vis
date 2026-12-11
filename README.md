@@ -1,54 +1,47 @@
-# Neuroevolution Weight-Space Visualizer
+# Population Redistribution Fields: interactive viewer
 
-Streamlit app with three visualizations - Aligned UMAP, Vector Field, and Trajectory Bundling - to inspect how a neuroevolved population moves through weight space.
+Static web viewer for the method of the dissertation *Beyond Fitness Curves:
+Visualizing Neuroevolutionary Search through Projected Population Redistribution
+Fields* (UFRGS/PPGC, 2026). The full reproduction package is in
+[beyond-fitness-curves](https://github.com/zzFernando/beyond-fitness-curves); this
+repository is a small, explorable companion and is not part of the evaluated results.
 
-## What's inside
-- **Aligned UMAP:** per-generation UMAPs with temporal post-alignment `proj_aligned = proj_k - lambda * (proj_k - proj_ref)`, shown side by side with generation and fitness coloring.
-- **Vector Field:** average displacements between consecutive generations aggregated on a 2D grid, rendered as streamlines or quivers with optional smoothing and normalization.
-- **Trajectory Bundling:** resampled trajectories, iterative attraction (`beta`) between nearby control points, optional Catmull-Rom smoothing, clustering, and best-trajectory highlighting.
-- **Data generation:** lightweight neuroevolution of a one-hidden-layer MLP on `make_moons`; fitness is negative cross-entropy, mutation-only updates.
-- **Interactive mode:** toggle in the sidebar to switch between static Matplotlib renders and Plotly charts with hover + zoom.
+It replaces the earlier Streamlit prototype, which used a per-generation aligned UMAP
+with a temporal-alignment parameter (lambda). That method was removed from the
+dissertation, and so was the app that implemented it.
 
-Project layout:
-- `app.py` - Streamlit UI and orchestration.
-- `utils.py` - neuroevolution loop plus aligned UMAP helper.
-- `visualizations/` - `aligned_umap.py`, `vector_field.py`, `trajectory_bundling.py`, and common plotting helpers.
-- `pixi.toml` - environment and task definitions (managed by [pixi](https://pixi.sh)).
-- Reference paper (PDF in repo) for the original methodology.
+## What it shows
 
-## Install
-Requires [pixi](https://pixi.sh/latest/#installation). Tested with Python 3.11.
+One SimpleGA run on a 2D task (Make Moons, Blobs or Circles), seen from outside:
+
+- **Joint map:** one UMAP fitted to every individual of every generation, so all
+  generations share one frame. The selected generation is highlighted.
+- **Field:** consecutive generations are paired by uniform optimal transport in the 2D
+  map; each displacement is anchored at its midpoint and averaged per cell of a
+  22 x 22 grid. Arrows are drawn only for cells with at least 10 displacements from at
+  least 5 transitions. The background shows occupancy or the disagreement of the arrows
+  (1 minus the mean resultant length of the unit directions).
+- **Fitness curve** and three scalar summaries.
+
+Reading limits: the field is a regional, retrospective summary under the chosen
+projection and cost. It does not say who descends from whom, and arrows are not
+individual trajectories.
+
+## Configuration of the runs
+
+50 individuals, 80 generations, 25 parents, no crossover, no elitism; network
+2 -> 16 -> 1 with no biases (48 weights); initial std 0.5; mutation std 0.003 (low),
+0.1 (reference) or 1.0 (high); data seed equals search seed; joint UMAP with 15
+neighbours, min_dist 0.1, Euclidean, seed 42, on raw weights.
+
+## Run
 
 ```bash
 pixi install
+pixi run build-data     # precompute site/data/*.json (about 30 s per run, 27 runs)
+pixi run serve          # http://localhost:8000
+pixi run deploy         # Firebase Hosting (needs `firebase login` and a project)
 ```
 
-## Run
-```bash
-pixi run app
-```
-Or equivalently:
-```bash
-pixi run streamlit run app.py
-```
-Click **Run / Refresh** in the sidebar after adjusting parameters; evolution and alignment are cached for faster iteration.
-
-## Available tasks
-| Task | Command | Description |
-|------|---------|-------------|
-| `app` | `pixi run app` | Launch the Streamlit app |
-| `figs` | `pixi run figs` | Generate static figures |
-| `alignment-demo` | `pixi run alignment-demo` | Run alignment demo script |
-
-## Controls at a glance
-- **Neuroevolution:** population size, generations, hidden neurons, mutation rate, seed.
-- **UMAP / coloring:** lambda (alignment strength), fitness/generation colormaps, normalization (`power`, `clipped`, `equalized`), gamma, fitness quantile bins.
-- **Vector Field:** grid resolution, show points, normalize vectors, Gaussian smoothing (sigma), subsample, mode (`stream` or `quiver`), speed quantization bins.
-- **Trajectory Bundling:** control points (K), beta, iterations, neighbor radius (as a fraction of embedding diameter), highlight best trajectory, temporal smoothing window, curve type (`catmull-rom` or `polyline`), clusters, max trajectories rendered.
-- **Bilingual UI:** toggle Português/English in the sidebar; each tab describes the visualization and its parameters.
-
-## Notes
-- Neighbor radius from the UI is scaled by the embedding diameter before bundling.
-- Dependencies are pinned to keep numpy < 2.0 and a matching numba/llvmlite pair; pixi handles isolation automatically so no venv management is needed.
-- Numba threading is forced to `omp` to avoid the non-threadsafe `workqueue` backend that can crash under Streamlit reruns. Remove any `NUMBA_NUM_THREADS` env var if set.
-- Plotly é usado nas versões interativas; Matplotlib permanece como opção estática.
+The browser only draws precomputed data; nothing is computed live. `core.py` holds the
+pipeline and `build_data.py` the list of runs.
