@@ -1,7 +1,9 @@
 <script>
   import { drawTask, lossAcc } from "./draw.js";
+  import { evaluate } from "./mnist.js";
+  import MnistBody from "./MnistBody.svelte";
 
-  let { D, sel, w, data, t, dark, onpick, ongoto, onclear } = $props();
+  let { D, sel, w, data, wfail = false, t, dark, onpick, ongoto, onclear } = $props();
   const s = $derived(t.sel);
   let taskEl;
 
@@ -13,8 +15,10 @@
     return better + 1;
   });
   const topPct = $derived(Math.max(1, Math.round((1 - D.fitness_rank[sel.g * N + sel.i]) * 100)));
-  const noW = $derived(!D.wscale);
-  const metrics = $derived(w && data ? lossAcc(w, data.X, data.y) : null);
+  const isMnist = $derived(!!D.hid);
+  const noW = $derived(isMnist ? wfail : !D.wscale);
+  const ev = $derived(isMnist && w && data ? evaluate(w, data, D.hid) : null);
+  const metrics = $derived(isMnist ? (ev ? { acc: ev.acc } : null) : w && data ? lossAcc(w, data.X, data.y) : null);
   let wrong = $state(0);
 
   $effect(() => {
@@ -68,7 +72,7 @@
       <div class="text-xl font-bold">{s.topPct(topPct)}</div>
     </div>
     {#if !noW}
-    <div class="rounded-xl p-3" style="background:var(--bg);border:1px solid var(--line)" title={s.accHelp}>
+    <div class="rounded-xl p-3" style="background:var(--bg);border:1px solid var(--line)" title={isMnist ? t.mnist.accHelp : s.accHelp}>
       <div class="text-[11px] font-semibold uppercase tracking-wider muted">{s.accuracy}</div>
       <div class="text-xl font-bold tabular-nums">{metrics ? (metrics.acc * 100).toFixed(1) + "%" : "…"}</div>
     </div>
@@ -76,9 +80,12 @@
   </div>
 
   {#if noW}
-    <div class="rounded-xl p-4 text-sm muted" style="background:var(--bg);border:1px solid var(--line)">{s.noWeights}</div>
-  {:else if !w || !data}
+    <div class="rounded-xl p-4 text-sm muted" style="background:var(--bg);border:1px solid var(--line)">{isMnist ? t.mnist.noWeights : s.noWeights}</div>
+  {:else if !w || !data || (isMnist && !ev)}
     <div class="py-10 text-center muted text-sm">{s.loading}</div>
+  {:else if isMnist}
+    <MnistBody {D} {w} {data} {ev} {t} {dark} />
+    <p class="text-xs muted mt-4">{t.mnist.quant}</p>
   {:else}
     <div class="grid gap-5 lg:grid-cols-2">
       <div>

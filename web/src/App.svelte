@@ -5,6 +5,8 @@
   import Seg from "./lib/Seg.svelte";
   import Field from "./lib/Field.svelte";
   import Detail from "./lib/Detail.svelte";
+  import { parseMnist, dequantize } from "./lib/mnist.js";
+  const WB = import.meta.env.VITE_WEIGHTS_BASE || "weights/";
 
   let lang = $state(localStorage.lang || (navigator.language?.startsWith("pt") ? "pt" : "en"));
   let dark = $state(document.documentElement.classList.contains("dark"));
@@ -12,7 +14,7 @@
   let color = $state("gen"), win = $state("all"), markers = $state("hex"), flow = $state(true), shade = $state("occ");
   let gen = $state(79), playing = $state(false), speed = $state("1");
   let D = $state(null), status = $state("loading"), hover = $state(null);
-  let sel = $state(null), wbuf = $state(null), dataset = $state(null), mapGeo = null;
+  let sel = $state(null), wbuf = $state(null), dataset = $state(null), mapGeo = null, wmn = $state(null), wfail = $state(false);
   const wcache = new Map(), dcache = new Map();
 
   let mapEl, fieldEl, curveEl, fieldGeo = null;
@@ -23,11 +25,11 @@
   $effect(() => { document.documentElement.classList.toggle("dark", dark); localStorage.theme = dark ? "dark" : "light"; });
   $effect(() => { if ((!moons && algo.startsWith("ga-")) || (task === "mnist" && algo === "cma")) algo = "ga"; });
 
-  $effect(() => { task; algo; seed; sel = null; wbuf = null; dataset = null; });  // a new run clears the selection
+  $effect(() => { task; algo; seed; sel = null; wbuf = null; dataset = null; wmn = null; wfail = false; });  // a new run clears the selection
 
   // weights (int16) and dataset are fetched only when an individual is selected
   $effect(() => {
-    if (!sel || task.startsWith("mnist")) return;
+    if (!sel || task.startsWith("mnist")) return;  // MNIST is handled below
     const id = `${task}_${algo}_${seed}`, did = `${task}_${seed}`;
     let live = true;
     (wcache.has(id) ? Promise.resolve(wcache.get(id)) : fetch(`data/${id}.w.bin`).then((r) => r.arrayBuffer()).then((b) => { const a = new Int16Array(b); wcache.set(id, a); return a; }))
@@ -36,7 +38,22 @@
       .then((d) => { if (live) dataset = d; });
     return () => (live = false);
   });
+  // MNIST: one individual is read from the big int8 file with a byte-range request
+  $effect(() => {
+    if (!sel || !task.startsWith("mnist") || !D || !D.wq || D.task !== task || D.algo !== algo || String(D.seed) !== seed) return;
+    const id = `${task}_${algo}_${seed}`, d = D.hid * 794, off = (sel.g * D.N + sel.i) * d, k = sel.g * D.N + sel.i;
+    let live = true; wmn = null; wfail = false;
+    fetch(`${WB}${id}.w8.bin`, { headers: { Range: `bytes=${off}-${off + d - 1}` } })
+      .then((r) => { if (r.status !== 206) throw new Error("range not honoured"); return r.arrayBuffer(); })
+      .then((b) => { if (live) wmn = dequantize(new Int8Array(b), [D.wq[2 * k], D.wq[2 * k + 1]], D.hid); })
+      .catch(() => { if (live) wfail = true; });
+    const did = `mnist_${seed}`;
+    (dcache.has(did) ? Promise.resolve(dcache.get(did)) : fetch(`data/mnist_data_${seed}.bin`).then((r) => r.arrayBuffer()).then((b) => { const p = parseMnist(b); dcache.set(did, p); return p; }))
+      .then((p) => { if (live) dataset = p; });
+    return () => (live = false);
+  });
   const wsel = $derived.by(() => {
+    if (task.startsWith("mnist")) return wmn;
     if (!sel || !wbuf || !D) return null;
     const o = (sel.g * D.N + sel.i) * 48, out = new Float64Array(48);
     for (let q = 0; q < 48; q++) out[q] = wbuf[o + q] * D.wscale;
@@ -217,7 +234,7 @@
 
       <!-- selected individual -->
       {#if sel && D}
-        <Detail {D} {sel} w={wsel} data={dataset} {t} {dark} onpick={pick} ongoto={(g) => (gen = g)} onclear={() => (sel = null)} />
+        <Detail {D} {sel} w={wsel} data={dataset} {wfail} {t} {dark} onpick={pick} ongoto={(g) => (gen = g)} onclear={() => (sel = null)} />
       {:else if D}
         <div class="card px-5 py-4 text-sm muted flex items-center gap-3"><span class="text-lg">☝</span>{t.sel.empty}</div>
       {/if}

@@ -37,6 +37,15 @@ export const T = {
       selectParent: "Ver o pai", best: "Melhor da geração", worst: "Pior da geração", goto: "Ir para esta geração", clear: "Limpar seleção",
       inputs: ["x₁", "x₂"], output: "saída", loading: "Carregando pesos…", noWeights: "Para o MNIST os pesos de cada indivíduo (12.704 ou 3.176 números) não são publicados nesta página; a fitness, a posição e o pai registrado continuam disponíveis.",
     },
+    mnist: {
+      filters: "Filtros da camada oculta", filtersSub: "Cada quadrado mostra os 784 pesos de um neurônio oculto sobre os pixels da imagem 28×28. Vermelho: o pixel aumenta a resposta do neurônio; azul: diminui.",
+      out: "Dos neurônios ocultos aos dígitos", outSub: "Peso de cada neurônio oculto (linhas) sobre cada dígito de saída (colunas).",
+      confusion: "Matriz de confusão", confSub: "Linhas: dígito verdadeiro. Colunas: o que a rede respondeu. Nos 3.000 exemplos de treino que definem a fitness.",
+      examples: "Exemplos", exSub: "O número embaixo é a resposta da rede; vermelho indica erro. Clique em um dígito para ver as probabilidades.",
+      onlyWrong: "só erros", all: "todos", probs: "Probabilidades da rede", truth: "dígito verdadeiro",
+      accHelp: "fração dos 3.000 exemplos de treino classificados corretamente (pesos em 8 bits)", quant: "Acurácia e matriz calculadas no navegador a partir dos pesos em 8 bits; a fitness mostrada é a registrada.",
+      noWeights: "Os pesos deste indivíduo não estão acessíveis agora; a fitness, a posição e o pai registrado continuam disponíveis.",
+    },
     reading: "Como ler",
     read: [
       "As setas mostram para onde cada região da população se moveu, em média, entre gerações. É um mapa de vento, não o caminho de cada rede.",
@@ -87,6 +96,15 @@ export const T = {
       parent: "Recorded parent", noParent: "initial generation, no parent", noParentAlgo: "this algorithm does not record parents",
       selectParent: "Show the parent", best: "Best of generation", worst: "Worst of generation", goto: "Go to this generation", clear: "Clear selection",
       inputs: ["x₁", "x₂"], output: "output", loading: "Loading weights…", noWeights: "For MNIST the weights of each individual (12,704 or 3,176 numbers) are not published on this page; fitness, rank and the recorded parent are still available.",
+    },
+    mnist: {
+      filters: "Hidden-layer filters", filtersSub: "Each square shows the 784 weights of one hidden neuron over the pixels of the 28×28 image. Red: the pixel raises the neuron's response; blue: lowers it.",
+      out: "From hidden neurons to digits", outSub: "Weight of each hidden neuron (rows) on each output digit (columns).",
+      confusion: "Confusion matrix", confSub: "Rows: true digit. Columns: the network's answer. On the 3,000 training examples that define the fitness.",
+      examples: "Examples", exSub: "The number below is the network's answer; red marks a mistake. Click a digit to see the probabilities.",
+      onlyWrong: "mistakes only", all: "all", probs: "Network probabilities", truth: "true digit",
+      accHelp: "fraction of the 3,000 training examples classified correctly (8-bit weights)", quant: "Accuracy and matrix are computed in the browser from 8-bit weights; the fitness shown is the recorded one.",
+      noWeights: "The weights of this individual are not reachable right now; fitness, rank and the recorded parent are still available.",
     },
     reading: "How to read it",
     read: [

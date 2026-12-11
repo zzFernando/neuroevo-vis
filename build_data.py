@@ -26,6 +26,7 @@ SEEDS = [42, 7, 123]
 ALGOS = {"ga": "simple_ga_tuned", "openes": "open_es", "cma": "cma_es", "sepcma": "sep_cma_es"}
 GRID = 22
 OUT = Path(__file__).parent / "site" / "data"
+WEIGHTS = Path(__file__).parent / "weights"  # large per-individual MNIST weights, not in git or in dist
 
 
 def run_file(task, algo, seed):
@@ -61,12 +62,43 @@ def field_json(f):
             "tier": f.tier.astype(int).ravel().tolist()}
 
 
+def export_mnist_data(seed):
+    """The 3,000-example training subset the MNIST fitness is computed on, as raw bytes:
+    per-pixel mean and std (float32), labels (uint8), pixels (uint8). Same sampling as the
+    run generator (numpy default_rng(seed) choice without replacement)."""
+    path = OUT / f"mnist_data_{seed}.bin"
+    if path.exists():
+        return
+    sys.path.insert(0, str(RUNS.parent / "src"))
+    from mnist_raw import load_mnist_raw
+
+    X, y = load_mnist_raw()
+    idx = np.random.default_rng(seed).choice(len(X), size=3000, replace=False)
+    sub = X[idx].astype(np.float32)
+    mean, std = sub.mean(0), sub.std(0)
+    std[std == 0] = 1.0
+    path.write_bytes(mean.astype("<f4").tobytes() + std.astype("<f4").tobytes()
+                     + y[idx].astype(np.uint8).tobytes() + sub.astype(np.uint8).tobytes())
+
+
 def export_extras(task, algo, seed, name, d=None):
     """Per-individual data for the details panel: int16 weights (<id>.w.bin), the fitness of
     every individual, the recorded parent (SimpleGA only) and the 2D dataset of the task."""
     rec = np.load(run_file(task, algo, seed), allow_pickle=True)
     pops = rec["populations"].astype(np.float32)
     extras = {"fitness": nn(rec["fitnesses"], 4)}
+    if pops.shape[-1] != 48:
+        hid = 16 if pops.shape[-1] == 12704 else 4
+        # int8 per individual and per layer; the browser reads one individual with a byte-range request
+        w1, w2 = pops[..., : 784 * hid], pops[..., 784 * hid :]
+        s1 = np.abs(w1).max(-1) / 127.0
+        s2 = np.abs(w2).max(-1) / 127.0
+        q = np.concatenate([np.round(w1 / s1[..., None]), np.round(w2 / s2[..., None])], -1).astype(np.int8)
+        WEIGHTS.mkdir(exist_ok=True)
+        (WEIGHTS / f"{name}.w8.bin").write_bytes(q.reshape(-1, pops.shape[-1]).tobytes())
+        extras["hid"] = hid
+        extras["wq"] = [round(float(v), 7) for v in np.stack([s1, s2], -1).ravel()]
+        export_mnist_data(seed)
     if pops.shape[-1] == 48:  # per-individual weights are exported for the 2D tasks only
         scale = float(np.abs(pops).max()) / 32767.0
         (OUT / f"{name}.w.bin").write_bytes(np.round(pops.ravel() / scale).astype("<i2").tobytes())
@@ -125,12 +157,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", type=Path, default=RUNS)
     ap.add_argument("--only", help="build a single id, e.g. moons_ga_42")
+    ap.add_argument("--tasks", nargs="*", help="restrict to these tasks")
     ap.add_argument("--extras-only", action="store_true", help="add weights/fitness/dataset to already built runs")
     args = ap.parse_args()
     RUNS = args.runs
     OUT.mkdir(parents=True, exist_ok=True)
     index = []
-    for task in TASKS:
+    for task in (args.tasks or TASKS):
         for algo in task_algos(task):
             for seed in SEEDS:
                 name = f"{task}_{algo}_{seed}"

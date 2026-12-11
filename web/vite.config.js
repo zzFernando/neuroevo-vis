@@ -1,11 +1,32 @@
 import { defineConfig } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import tailwindcss from "@tailwindcss/vite";
+import fs from "node:fs";
+import path from "node:path";
+
+// Serves ../weights/* under /weights/ with Range support (local dev and preview only; in
+// production the files live on a static host that honours byte ranges).
+function weightsServer() {
+  const dir = path.resolve("../weights");
+  const handler = (req, res, next) => {
+    if (!req.url.startsWith("/weights/")) return next();
+    const file = path.join(dir, decodeURIComponent(req.url.slice(9).split("?")[0]));
+    if (!file.startsWith(dir) || !fs.existsSync(file)) { res.statusCode = 404; return res.end(); }
+    const size = fs.statSync(file).size, m = /bytes=(\d+)-(\d*)/.exec(req.headers.range || "");
+    res.setHeader("Accept-Ranges", "bytes"); res.setHeader("Access-Control-Allow-Origin", "*");
+    if (m) {
+      const a = +m[1], b = m[2] ? Math.min(+m[2], size - 1) : size - 1;
+      res.statusCode = 206; res.setHeader("Content-Range", `bytes ${a}-${b}/${size}`); res.setHeader("Content-Length", b - a + 1);
+      fs.createReadStream(file, { start: a, end: b }).pipe(res);
+    } else { res.setHeader("Content-Length", size); fs.createReadStream(file).pipe(res); }
+  };
+  return { name: "weights-server", configureServer(s) { s.middlewares.use(handler); }, configurePreviewServer(s) { s.middlewares.use(handler); } };
+}
 
 // publicDir holds only site/data (precomputed runs); it is copied into dist/data.
 export default defineConfig({
   base: "./",
-  plugins: [tailwindcss(), svelte()],
+  plugins: [tailwindcss(), svelte(), weightsServer()],
   publicDir: "../site",
   build: { outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: 1500 },
 });
