@@ -16,4 +16,3 @@ numba = ">=0.60,<1"
 [tasks]
 build-data = "python build_data.py"
 serve = "python -m http.server 8000 --directory site"
-deploy = "firebase deploy --only hosting"

@@ -6,6 +6,8 @@ Fields* (UFRGS/PPGC, 2026). The full reproduction package is in
 [beyond-fitness-curves](https://github.com/zzFernando/beyond-fitness-curves); this
 repository is a small, explorable companion and is not part of the evaluated results.
 
+Live: <https://kavinsky.net/population-field>
+
 It replaces the earlier Streamlit prototype, which used a per-generation aligned UMAP
 with a temporal-alignment parameter (lambda). That method was removed from the
 dissertation, and so was the app that implemented it.
@@ -40,7 +42,6 @@ neighbours, min_dist 0.1, Euclidean, seed 42, on raw weights.
 pixi install
 pixi run build-data     # precompute site/data/*.json (about 30 s per run, 27 runs)
 pixi run serve          # http://localhost:8000
-pixi run deploy         # Firebase Hosting (needs `firebase login` and a project)
 ```
 
 The browser only draws precomputed data; nothing is computed live. `core.py` holds the
