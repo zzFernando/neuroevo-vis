@@ -4,6 +4,7 @@
   import { drawMap, drawField, drawCurve, viridis, fitColor } from "./lib/draw.js";
   import Seg from "./lib/Seg.svelte";
   import Field from "./lib/Field.svelte";
+  import Detail from "./lib/Detail.svelte";
 
   let lang = $state(localStorage.lang || (navigator.language?.startsWith("pt") ? "pt" : "en"));
   let dark = $state(document.documentElement.classList.contains("dark"));
@@ -11,6 +12,8 @@
   let color = $state("gen"), win = $state("all"), markers = $state("hex"), flow = $state(true), shade = $state("occ");
   let gen = $state(79), playing = $state(false), speed = $state("1");
   let D = $state(null), status = $state("loading"), hover = $state(null);
+  let sel = $state(null), wbuf = $state(null), dataset = $state(null), mapGeo = null;
+  const wcache = new Map(), dcache = new Map();
 
   let mapEl, fieldEl, curveEl, fieldGeo = null;
   const t = $derived(T[lang]);
@@ -19,6 +22,26 @@
   $effect(() => { document.documentElement.lang = lang === "pt" ? "pt-BR" : "en"; localStorage.lang = lang; });
   $effect(() => { document.documentElement.classList.toggle("dark", dark); localStorage.theme = dark ? "dark" : "light"; });
   $effect(() => { if (!moons && algo.startsWith("ga-")) algo = "ga"; });
+
+  $effect(() => { task; algo; seed; sel = null; wbuf = null; dataset = null; });  // a new run clears the selection
+
+  // weights (int16) and dataset are fetched only when an individual is selected
+  $effect(() => {
+    if (!sel) return;
+    const id = `${task}_${algo}_${seed}`, did = `${task}_${seed}`;
+    let live = true;
+    (wcache.has(id) ? Promise.resolve(wcache.get(id)) : fetch(`data/${id}.w.bin`).then((r) => r.arrayBuffer()).then((b) => { const a = new Int16Array(b); wcache.set(id, a); return a; }))
+      .then((a) => { if (live) wbuf = a; });
+    (dcache.has(did) ? Promise.resolve(dcache.get(did)) : fetch(`data/data_${did}.json`).then((r) => r.json()).then((d) => { dcache.set(did, d); return d; }))
+      .then((d) => { if (live) dataset = d; });
+    return () => (live = false);
+  });
+  const wsel = $derived.by(() => {
+    if (!sel || !wbuf || !D) return null;
+    const o = (sel.g * D.N + sel.i) * 48, out = new Float64Array(48);
+    for (let q = 0; q < 48; q++) out[q] = wbuf[o + q] * D.wscale;
+    return out;
+  });
 
   $effect(() => {
     const id = `${task}_${algo}_${seed}`;
@@ -32,12 +55,12 @@
   const bg = $derived(dark ? "#101c23" : "#ffffff");
   function render() {
     if (!D || !mapEl) return;
-    const o = { gen, color, win, markers, flow, shade, dark, bg, hover };
-    drawMap(mapEl, D, o);
+    const o = { gen, color, win, markers, flow, shade, dark, bg, hover, sel };
+    mapGeo = drawMap(mapEl, D, o);
     fieldGeo = drawField(fieldEl, D, o);
     drawCurve(curveEl, D, { gen, line: dark ? "#26363f" : "#e4e8ec", muted: dark ? "#93a4ae" : "#62727d", fg: dark ? "#e8eef1" : "#1d2f38" });
   }
-  $effect(() => { gen; color; win; markers; flow; shade; dark; hover; D; lang; render(); });
+  $effect(() => { gen; color; win; markers; flow; shade; dark; hover; D; lang; sel; render(); });
   onMount(() => { const ro = new ResizeObserver(render); [mapEl, fieldEl, curveEl].forEach((e) => ro.observe(e)); return () => ro.disconnect(); });
 
   // playback
@@ -53,6 +76,20 @@
     else if (e.key === "ArrowRight") gen = Math.min(D.T - 1, gen + 1);
     else if (e.key === "ArrowLeft") gen = Math.max(0, gen - 1);
   }
+
+  // pick an individual on the joint map (nearest marker; the highlighted generation wins ties)
+  function onMapClick(e) {
+    if (!mapGeo || !D) return;
+    const r = mapEl.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, { m, P } = mapGeo, N = D.N;
+    let best = null, bd = 16 * 16;
+    for (let k = 0; k < D.T; k++) for (let i = 0; i < N; i++) {
+      const dx = m.X(P[(k * N + i) * 2]) - px, dy = m.Y(P[(k * N + i) * 2 + 1]) - py;
+      const d = (dx * dx + dy * dy) * (k === gen ? 0.4 : 1);
+      if (d < bd) { bd = d; best = { g: k, i }; }
+    }
+    if (best) { sel = best; gen = best.g; }
+  }
+  function pick(g, i) { sel = { g, i }; gen = g; }
 
   // field hover
   function onFieldMove(e) {
@@ -145,7 +182,7 @@
         <section class="card p-4">
           <h2 class="font-semibold">{t.map}</h2>
           <p class="text-sm muted mb-3">{t.mapSub}</p>
-          <canvas bind:this={mapEl} class="w-full aspect-square rounded-xl" style="background:var(--canvas);border:1px solid var(--line)"></canvas>
+          <canvas bind:this={mapEl} class="w-full aspect-square rounded-xl cursor-crosshair" style="background:var(--canvas);border:1px solid var(--line)" onclick={onMapClick}></canvas>
           <div class="mt-3 text-xs muted">
             {#if color === "gen"}
               <div class="flex items-center gap-2"><span>{T[lang].generation(0)}</span><span class="h-2.5 flex-1 rounded-full" style="background:linear-gradient(90deg,{stops((x) => viridis(x))})"></span><span>{T[lang].generation(79)}</span></div>
@@ -177,6 +214,13 @@
           <p class="text-xs muted mt-2 leading-snug">{hover ? "" : t.hoverHint + " · "}{t.tierHelp}</p>
         </section>
       </div>
+
+      <!-- selected individual -->
+      {#if sel && D}
+        <Detail {D} {sel} w={wsel} data={dataset} {t} {dark} onpick={pick} ongoto={(g) => (gen = g)} onclear={() => (sel = null)} />
+      {:else if D}
+        <div class="card px-5 py-4 text-sm muted flex items-center gap-3"><span class="text-lg">☝</span>{t.sel.empty}</div>
+      {/if}
 
       <!-- timeline -->
       <section class="card p-4">

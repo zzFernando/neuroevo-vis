@@ -50,6 +50,28 @@ def field_json(f):
             "tier": f.tier.astype(int).ravel().tolist()}
 
 
+def export_extras(task, algo, seed, name, d=None):
+    """Per-individual data for the details panel: int16 weights (<id>.w.bin), the fitness of
+    every individual, the recorded parent (SimpleGA only) and the 2D dataset of the task."""
+    rec = np.load(run_file(task, algo, seed), allow_pickle=True)
+    pops = rec["populations"].astype(np.float32)
+    scale = float(np.abs(pops).max()) / 32767.0
+    (OUT / f"{name}.w.bin").write_bytes(np.round(pops.ravel() / scale).astype("<i2").tobytes())
+    extras = {"wscale": scale, "fitness": nn(rec["fitnesses"], 4)}
+    if algo.startswith("ga"):
+        extras["parent"] = rec["parent_index"].astype(int).ravel().tolist()
+    dpath = OUT / f"data_{task}_{seed}.json"
+    if not dpath.exists():
+        ds = np.load(RUNS / f"{task}_data_seed{seed}.npz")
+        dpath.write_text(json.dumps({"X": nn(ds["X"], 3), "y": ds["y"].astype(int).tolist()}, separators=(",", ":")))
+    if d is not None:
+        d.update(extras)
+        return d
+    p = OUT / f"{name}.json"
+    data = json.loads(p.read_text()); data.update(extras)
+    p.write_text(json.dumps(data, separators=(",", ":")))
+
+
 def build_one(task, algo, seed):
     rec = np.load(run_file(task, algo, seed), allow_pickle=True)
     pops, fit = rec["populations"].astype(float), rec["fitnesses"].astype(float)
@@ -90,6 +112,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", type=Path, default=RUNS)
     ap.add_argument("--only", help="build a single id, e.g. moons_ga_42")
+    ap.add_argument("--extras-only", action="store_true", help="add weights/fitness/dataset to already built runs")
     args = ap.parse_args()
     RUNS = args.runs
     OUT.mkdir(parents=True, exist_ok=True)
@@ -101,8 +124,13 @@ def main():
                 if args.only and args.only != name:
                     continue
                 path = OUT / f"{name}.json"
-                if not path.exists():
-                    path.write_text(json.dumps(build_one(task, algo, seed), separators=(",", ":")))
+                if args.extras_only:
+                    export_extras(task, algo, seed, name)
+                    print("extras", name, flush=True)
+                elif not path.exists():
+                    d = build_one(task, algo, seed)
+                    export_extras(task, algo, seed, name, d)
+                    path.write_text(json.dumps(d, separators=(",", ":")))
                     print("built", name, flush=True)
                 index.append({"id": name, "task": task, "algo": algo, "seed": seed})
     if not args.only:
