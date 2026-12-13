@@ -22,7 +22,7 @@
   let wrong = $state(0);
 
   $effect(() => {
-    if (w && data && taskEl) wrong = drawTask(taskEl, w, data, { bg: dark ? "#101c23" : "#ffffff", dark });
+    if (w && data && taskEl) wrong = drawTask(taskEl, w, data, { bg: dark ? "#0c1016" : "#fbfaf7", dark });
   });
 
   // parent (recorded only by SimpleGA)

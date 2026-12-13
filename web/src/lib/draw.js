@@ -107,7 +107,7 @@ export function drawMap(canvas, D, o) {
       }
     }
   }
-  ctx.strokeStyle = o.dark ? "#ffffff" : "#1d2f38"; ctx.lineWidth = 1.3;
+  ctx.strokeStyle = o.dark ? "#ffffff" : "#14130f"; ctx.lineWidth = 1.3;
   for (let i = 0; i < N; i++) { ctx.beginPath(); ctx.arc(m.X(P[(g * N + i) * 2]), m.Y(P[(g * N + i) * 2 + 1]), rad * 1.4, 0, 7); ctx.stroke(); }
   if (o.sel) {
     const x = m.X(P[(o.sel.g * N + o.sel.i) * 2]), y = m.Y(P[(o.sel.g * N + o.sel.i) * 2 + 1]);
@@ -144,7 +144,7 @@ export function drawField(canvas, D, o) {
   for (let iy = 0; iy < G; iy++) for (let ix = 0; ix < G; ix++) {
     const k = iy * G + ix, t = W.tier[k]; if (t < 2) continue;
     const cx = m.X(D.xc[ix]), cy = m.Y(D.yc[iy]), dx = W.u[k] * scale, dy = -W.v[k] * scale;
-    const strong = o.dark ? "#f2f6f8" : "#1d2f38", soft = o.dark ? "rgba(190,205,214,.5)" : "rgba(98,114,125,.55)";
+    const strong = o.dark ? "#f4f6f8" : "#14130f", soft = o.dark ? "rgba(190,205,214,.5)" : "rgba(98,114,125,.55)";
     arrow(ctx, cx - dx / 2, cy - dy / 2, cx + dx / 2, cy + dy / 2, t === 3 ? strong : soft, t === 3 ? 2.1 : 1.3);
   }
   ctx.strokeStyle = o.dark ? "rgba(255,255,255,.55)" : "rgba(29,47,56,.5)"; ctx.lineWidth = 1;
@@ -211,14 +211,14 @@ export function drawTask(canvas, w, data, o) {
   for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
     const p = 1 / (1 + Math.exp(-forward(w, x0 + (i + 0.5) * cw, y0 + (j + 0.5) * ch)));
     // class 0 in blue, class 1 in orange, white at p = 0.5
-    const t = Math.abs(p - 0.5) * 2, c = p >= 0.5 ? [244, 162, 97] : [69, 123, 157], base = o.dark ? [16, 28, 35] : [255, 255, 255];
+    const t = Math.abs(p - 0.5) * 2, c = p >= 0.5 ? [244, 162, 97] : [69, 123, 157], base = o.dark ? [12, 16, 22] : [251, 250, 247];
     ctx.fillStyle = `rgb(${c.map((v, q) => Math.round(base[q] + (v - base[q]) * (0.12 + 0.55 * t))).join(",")})`;
     ctx.fillRect(PX(x0 + i * cw), PY(y0 + (j + 1) * ch), cw * s + 0.7, ch * s + 0.7);
   }
   let wrong = 0;
   for (let k = 0; k < n; k++) {
     const z = forward(w, X[2 * k], X[2 * k + 1]), bad = (z > 0 ? 1 : 0) !== y[k];
-    ctx.fillStyle = y[k] ? "#f4a261" : "#457b9d"; ctx.strokeStyle = bad ? "#d62828" : (o.dark ? "#0f1a20" : "#ffffff"); ctx.lineWidth = bad ? 1.6 : 0.8;
+    ctx.fillStyle = y[k] ? "#f4a261" : "#457b9d"; ctx.strokeStyle = bad ? "#d62828" : (o.dark ? "#0c1016" : "#fbfaf7"); ctx.lineWidth = bad ? 1.6 : 0.8;
     ctx.beginPath(); ctx.arc(PX(X[2 * k]), PY(X[2 * k + 1]), bad ? 3.4 : 2.6, 0, 7); ctx.fill(); ctx.stroke();
     wrong += bad;
   }

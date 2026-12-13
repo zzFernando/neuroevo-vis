@@ -42,7 +42,7 @@ export function evaluate(w, data, hid) {
 
 // diverging colour for a weight: blue (negative) - white - red (positive)
 export function divColor(v, m, dark) {
-  const t = Math.max(-1, Math.min(1, v / (m || 1))), a = Math.abs(t), base = dark ? [22, 36, 44] : [255, 255, 255];
+  const t = Math.max(-1, Math.min(1, v / (m || 1))), a = Math.abs(t), base = dark ? [22, 36, 44] : [251, 250, 247];
   const c = t < 0 ? [43, 108, 176] : [192, 57, 43];
   return base.map((b, i) => Math.round(b + (c[i] - b) * a));
 }

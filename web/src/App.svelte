@@ -3,6 +3,7 @@
   import { T } from "./lib/i18n.js";
   import { drawMap, drawField, drawCurve, viridis, fitColor } from "./lib/draw.js";
   import Seg from "./lib/Seg.svelte";
+  import Backdrop from "./lib/Backdrop.svelte";
   import Field from "./lib/Field.svelte";
   import Detail from "./lib/Detail.svelte";
   import { parseMnist, dequantize } from "./lib/mnist.js";
@@ -69,13 +70,13 @@
     return () => (live = false);
   });
 
-  const bg = $derived(dark ? "#101c23" : "#ffffff");
+  const bg = $derived(dark ? "#0c1016" : "#fbfaf7");
   function render() {
     if (!D || !mapEl) return;
     const o = { gen, color, win, markers, flow, shade, dark, bg, hover, sel };
     mapGeo = drawMap(mapEl, D, o);
     fieldGeo = drawField(fieldEl, D, o);
-    drawCurve(curveEl, D, { gen, line: dark ? "#26363f" : "#e4e8ec", muted: dark ? "#93a4ae" : "#62727d", fg: dark ? "#e8eef1" : "#1d2f38" });
+    drawCurve(curveEl, D, { gen, line: dark ? "rgba(255,255,255,.1)" : "#d8d4ca", muted: dark ? "#8a919c" : "#6f6b60", fg: dark ? "#eef1f5" : "#14130f" });
   }
   $effect(() => { gen; color; win; markers; flow; shade; dark; hover; D; lang; sel; render(); });
   onMount(() => { const ro = new ResizeObserver(render); [mapEl, fieldEl, curveEl].forEach((e) => ro.observe(e)); return () => ro.disconnect(); });
@@ -138,12 +139,14 @@
 
 <svelte:window onkeydown={onKey} />
 
+<Backdrop {dark} />
+
 <div class="mx-auto max-w-[1480px] px-4 sm:px-6 py-6">
   <!-- header -->
   <header class="flex items-start justify-between gap-6 mb-6">
     <div class="max-w-3xl">
-      <div class="text-xs font-semibold tracking-widest uppercase" style="color:var(--color-teal)">Beyond Fitness Curves</div>
-      <h1 class="text-2xl sm:text-3xl font-bold mt-1 tracking-tight">{t.title}</h1>
+      <div class="text-xs font-semibold uppercase flex items-center gap-3" style="color:var(--muted)"><a href="/" class="hover:underline" style="color:var(--accent)">kavinsky.net</a><span aria-hidden="true">/</span><span class="hidden sm:inline">Beyond Fitness Curves</span></div>
+      <h1 class="brand-h1 text-2xl sm:text-4xl font-semibold mt-2">{t.title}</h1>
       <p class="muted mt-2 leading-relaxed">{t.subtitle}</p>
     </div>
     <div class="flex gap-2 shrink-0">
@@ -161,7 +164,7 @@
           {#each algoOpts as o}
             <button disabled={o.disabled} onclick={() => (algo = o.v)}
               class="text-left rounded-lg px-3 py-1.5 text-sm font-medium transition disabled:opacity-35 disabled:cursor-not-allowed"
-              style={algo === o.v ? "background:var(--color-teal);color:#fff" : "background:var(--bg);border:1px solid var(--line)"}>{o.label}</button>
+              style={algo === o.v ? "background:var(--on);color:var(--on-fg);border:1px solid var(--line)" : "background:transparent;border:1px solid var(--line)"}>{o.label}</button>
           {/each}
         </div>
       </Field>
@@ -224,7 +227,7 @@
             {/if}
           </div>
           <div class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs muted">
-            <span class="inline-flex items-center gap-1.5"><svg width="26" height="10"><line x1="2" y1="5" x2="20" y2="5" stroke={dark ? "#f2f6f8" : "#1d2f38"} stroke-width="2.2" stroke-linecap="round" /><path d="M24 5 L17 1.5 L17 8.5 Z" fill={dark ? "#f2f6f8" : "#1d2f38"} /></svg>{t.tier3}</span>
+            <span class="inline-flex items-center gap-1.5"><svg width="26" height="10"><line x1="2" y1="5" x2="20" y2="5" stroke={dark ? "#f4f6f8" : "#14130f"} stroke-width="2.2" stroke-linecap="round" /><path d="M24 5 L17 1.5 L17 8.5 Z" fill={dark ? "#f4f6f8" : "#14130f"} /></svg>{t.tier3}</span>
             <span class="inline-flex items-center gap-1.5"><svg width="26" height="10"><line x1="2" y1="5" x2="20" y2="5" stroke="#8fa0ab" stroke-width="1.4" stroke-linecap="round" /><path d="M24 5 L17 2 L17 8 Z" fill="#8fa0ab" /></svg>{t.tier2}</span>
             <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-5 rounded-sm" style="background:rgba(42,157,143,.25)"></span>{t.tier1}</span>
           </div>
@@ -242,7 +245,7 @@
       <!-- timeline -->
       <section class="card p-4">
         <div class="flex flex-wrap items-center gap-3 mb-3">
-          <button class="h-10 w-10 grid place-items-center rounded-full text-white text-lg" style="background:var(--color-teal)" onclick={togglePlay} aria-label={playing ? t.pause : t.play} title="{playing ? t.pause : t.play} (space)">{playing ? "❚❚" : "▶"}</button>
+          <button class="h-10 w-10 grid place-items-center rounded-full text-lg" style="background:var(--accent);color:var(--accent-fg)" onclick={togglePlay} aria-label={playing ? t.pause : t.play} title="{playing ? t.pause : t.play} (space)">{playing ? "❚❚" : "▶"}</button>
           <div class="font-semibold tabular-nums min-w-28">{t.generation(gen)} <span class="muted font-normal">{t.of} {D ? D.T - 1 : 79}</span></div>
           <input type="range" min="0" max={D ? D.T - 1 : 79} bind:value={gen} class="slim flex-1 min-w-48" aria-label="generation" />
           <div class="flex items-center gap-2 text-xs muted">{t.speed}<Seg small bind:value={speed} options={["1", "2", "4"].map((s) => ({ v: s, label: s + "×" }))} /></div>
