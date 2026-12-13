@@ -1,0 +1,276 @@
+<script>
+  import { onMount } from "svelte";
+  import { T } from "./lib/i18n.js";
+  import { drawMap, drawField, drawCurve, viridis, fitColor } from "./lib/draw.js";
+  import Seg from "./lib/Seg.svelte";
+  import Backdrop from "./lib/Backdrop.svelte";
+  import Field from "./lib/Field.svelte";
+  import Detail from "./lib/Detail.svelte";
+  import { parseMnist, dequantize } from "./lib/mnist.js";
+  const WB = import.meta.env.VITE_WEIGHTS_BASE || "weights/";
+
+  let lang = $state(localStorage.lang || (navigator.language?.startsWith("pt") ? "pt" : "en"));
+  let dark = $state(document.documentElement.classList.contains("dark"));
+  let task = $state("moons"), algo = $state("ga"), seed = $state("42");
+  let color = $state("gen"), win = $state("all"), markers = $state("hex"), flow = $state(true), shade = $state("occ");
+  let gen = $state(79), playing = $state(false), speed = $state("1");
+  let D = $state(null), status = $state("loading"), hover = $state(null);
+  let sel = $state(null), wbuf = $state(null), dataset = $state(null), mapGeo = null, wmn = $state(null), wfail = $state(false);
+  const wcache = new Map(), dcache = new Map();
+
+  let mapEl, fieldEl, curveEl, fieldGeo = null;
+  const t = $derived(T[lang]);
+  const moons = $derived(task === "moons");
+
+  $effect(() => { document.documentElement.lang = lang === "pt" ? "pt-BR" : "en"; localStorage.lang = lang; });
+  $effect(() => { document.documentElement.classList.toggle("dark", dark); localStorage.theme = dark ? "dark" : "light"; });
+  $effect(() => { if ((!moons && algo.startsWith("ga-")) || (task === "mnist" && algo === "cma")) algo = "ga"; });
+
+  $effect(() => { task; algo; seed; sel = null; wbuf = null; dataset = null; wmn = null; wfail = false; });  // a new run clears the selection
+
+  // weights (int16) and dataset are fetched only when an individual is selected
+  $effect(() => {
+    if (!sel || task.startsWith("mnist")) return;  // MNIST is handled below
+    const id = `${task}_${algo}_${seed}`, did = `${task}_${seed}`;
+    let live = true;
+    (wcache.has(id) ? Promise.resolve(wcache.get(id)) : fetch(`data/${id}.w.bin`).then((r) => r.arrayBuffer()).then((b) => { const a = new Int16Array(b); wcache.set(id, a); return a; }))
+      .then((a) => { if (live) wbuf = a; });
+    (dcache.has(did) ? Promise.resolve(dcache.get(did)) : fetch(`data/data_${did}.json`).then((r) => r.json()).then((d) => { dcache.set(did, d); return d; }))
+      .then((d) => { if (live) dataset = d; });
+    return () => (live = false);
+  });
+  // MNIST: one individual is read from the big int8 file with a byte-range request
+  $effect(() => {
+    if (!sel || !task.startsWith("mnist") || !D || !D.wq || D.task !== task || D.algo !== algo || String(D.seed) !== seed) return;
+    const id = `${task}_${algo}_${seed}`, d = D.hid * 794, off = (sel.g * D.N + sel.i) * d, k = sel.g * D.N + sel.i;
+    let live = true; wmn = null; wfail = false;
+    fetch(`${WB}${id}.w8.bin`, { headers: { Range: `bytes=${off}-${off + d - 1}` } })
+      .then((r) => { if (r.status !== 206) throw new Error("range not honoured"); return r.arrayBuffer(); })
+      .then((b) => { if (live) wmn = dequantize(new Int8Array(b), [D.wq[2 * k], D.wq[2 * k + 1]], D.hid); })
+      .catch(() => { if (live) wfail = true; });
+    const did = `mnist_${seed}`;
+    (dcache.has(did) ? Promise.resolve(dcache.get(did)) : fetch(`data/mnist_data_${seed}.bin`).then((r) => r.arrayBuffer()).then((b) => { const p = parseMnist(b); dcache.set(did, p); return p; }))
+      .then((p) => { if (live) dataset = p; });
+    return () => (live = false);
+  });
+  const wsel = $derived.by(() => {
+    if (task.startsWith("mnist")) return wmn;
+    if (!sel || !wbuf || !D) return null;
+    const o = (sel.g * D.N + sel.i) * 48, out = new Float64Array(48);
+    for (let q = 0; q < 48; q++) out[q] = wbuf[o + q] * D.wscale;
+    return out;
+  });
+
+  $effect(() => {
+    const id = `${task}_${algo}_${seed}`;
+    status = "loading";
+    let live = true;
+    fetch(`data/${id}.json`).then((r) => r.json()).then((d) => { if (live) { D = d; gen = Math.min(gen, d.T - 1); status = "ok"; } })
+      .catch(() => { if (live) status = "error"; });
+    return () => (live = false);
+  });
+
+  const bg = $derived(dark ? "#0c1016" : "#fbfaf7");
+  function render() {
+    if (!D || !mapEl) return;
+    const o = { gen, color, win, markers, flow, shade, dark, bg, hover, sel };
+    mapGeo = drawMap(mapEl, D, o);
+    fieldGeo = drawField(fieldEl, D, o);
+    drawCurve(curveEl, D, { gen, line: dark ? "rgba(255,255,255,.1)" : "#d8d4ca", muted: dark ? "#8a919c" : "#6f6b60", fg: dark ? "#eef1f5" : "#14130f" });
+  }
+  $effect(() => { gen; color; win; markers; flow; shade; dark; hover; D; lang; sel; render(); });
+  onMount(() => { const ro = new ResizeObserver(render); [mapEl, fieldEl, curveEl].forEach((e) => ro.observe(e)); return () => ro.disconnect(); });
+
+  // playback
+  $effect(() => {
+    if (!playing || !D) return;
+    const id = setInterval(() => { if (gen >= D.T - 1) { playing = false; } else gen += 1; }, 160 / Number(speed));
+    return () => clearInterval(id);
+  });
+  function togglePlay() { if (!D) return; if (!playing && gen >= D.T - 1) gen = 0; playing = !playing; }
+  function onKey(e) {
+    if (["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName) && e.target.type !== "range") return;
+    if (e.code === "Space") { e.preventDefault(); togglePlay(); }
+    else if (e.key === "ArrowRight") gen = Math.min(D.T - 1, gen + 1);
+    else if (e.key === "ArrowLeft") gen = Math.max(0, gen - 1);
+  }
+
+  // pick an individual on the joint map (nearest marker; the highlighted generation wins ties)
+  function onMapClick(e) {
+    if (!mapGeo || !D) return;
+    const r = mapEl.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, { m, P } = mapGeo, N = D.N;
+    let best = null, bd = 16 * 16;
+    for (let k = 0; k < D.T; k++) for (let i = 0; i < N; i++) {
+      const dx = m.X(P[(k * N + i) * 2]) - px, dy = m.Y(P[(k * N + i) * 2 + 1]) - py;
+      const d = (dx * dx + dy * dy) * (k === gen ? 0.4 : 1);
+      if (d < bd) { bd = d; best = { g: k, i }; }
+    }
+    if (best) { sel = best; gen = best.g; }
+  }
+  function pick(g, i) { sel = { g, i }; gen = g; }
+
+  // field hover
+  function onFieldMove(e) {
+    if (!fieldGeo || !D) return;
+    const r = fieldEl.getBoundingClientRect(), { m, cw, ch, b } = fieldGeo;
+    const [x, y] = m.inv(e.clientX - r.left, e.clientY - r.top);
+    const ix = Math.floor((x - b.x0) / cw), iy = Math.floor((y - b.y0) / ch), G = D.grid;
+    if (ix < 0 || iy < 0 || ix >= G || iy >= G || !D.windows[win].count[iy * G + ix]) { hover = null; return; }
+    hover = { ix, iy, px: e.clientX - r.left, py: e.clientY - r.top };
+  }
+  const cellInfo = $derived.by(() => {
+    if (!hover || !D) return null;
+    const W = D.windows[win], k = hover.iy * D.grid + hover.ix;
+    return { count: W.count[k], nt: W.n_trans[k], disp: W.disp[k], tier: W.tier[k] };
+  });
+  function seekCurve(e) {
+    if (!D) return;
+    const r = curveEl.getBoundingClientRect(), padL = 40, padR = 12;
+    const f = (e.clientX - r.left - padL) / (r.width - padL - padR);
+    gen = Math.max(0, Math.min(D.T - 1, Math.round(f * (D.T - 1))));
+  }
+
+  const algoOpts = $derived(Object.keys(t.algos).map((k) => ({ v: k, label: t.algos[k], disabled: (k.startsWith("ga-") && !moons) || (task === "mnist" && k === "cma") })));
+  const kpis = $derived(D ? ["mean_displacement", "spread", "occupied", "stable_cells"].map((k) => ({
+    k, label: t.kpi[k], value: k === "occupied" ? `${Math.round(D.summary[k] * 100)}%` : k === "stable_cells" ? D.summary[k] : D.summary[k].toFixed(2),
+    help: t.kpiHelp[k].replace("{n}", D.summary.eligible_cells) })) : []);
+  const stops = (f, n = 8) => Array.from({ length: n }, (_, i) => f(i / (n - 1))).join(",");
+</script>
+
+<svelte:window onkeydown={onKey} />
+
+<Backdrop {dark} />
+
+<div class="mx-auto max-w-[1480px] px-4 sm:px-6 py-6">
+  <!-- header -->
+  <header class="flex items-start justify-between gap-6 mb-6">
+    <div class="max-w-3xl">
+      <div class="text-xs font-semibold uppercase flex items-center gap-3" style="color:var(--muted)"><a href="/" class="hover:underline" style="color:var(--accent)">kavinsky.net</a><span aria-hidden="true">/</span><span class="hidden sm:inline">Beyond Fitness Curves</span></div>
+      <h1 class="brand-h1 text-2xl sm:text-4xl font-semibold mt-2">{t.title}</h1>
+      <p class="muted mt-2 leading-relaxed">{t.subtitle}</p>
+    </div>
+    <div class="flex gap-2 shrink-0">
+      <button class="card px-3 py-2 text-sm font-semibold" onclick={() => (lang = lang === "pt" ? "en" : "pt")} aria-label="language">{lang === "pt" ? "EN" : "PT"}</button>
+      <button class="card px-3 py-2 text-sm" onclick={() => (dark = !dark)} aria-label="theme">{dark ? "☀" : "☾"}</button>
+    </div>
+  </header>
+
+  <div class="grid gap-5 lg:grid-cols-[300px_1fr]">
+    <!-- sidebar -->
+    <aside class="card p-5 space-y-5 h-fit lg:sticky lg:top-4">
+      <Field label={t.task}><Seg small wrap bind:value={task} options={Object.keys(t.tasks).map((k) => ({ v: k, label: t.tasks[k] }))} /></Field>
+      <Field label={t.algo} hint={!moons || task === "mnist" ? t.algoNote : ""}>
+        <div class="flex flex-col gap-1">
+          {#each algoOpts as o}
+            <button disabled={o.disabled} onclick={() => (algo = o.v)}
+              class="text-left rounded-lg px-3 py-1.5 text-sm font-medium transition disabled:opacity-35 disabled:cursor-not-allowed"
+              style={algo === o.v ? "background:var(--on);color:var(--on-fg);border:1px solid var(--line)" : "background:transparent;border:1px solid var(--line)"}>{o.label}</button>
+          {/each}
+        </div>
+      </Field>
+      <Field label={t.seed}><Seg small bind:value={seed} options={["42", "7", "123"].map((s) => ({ v: s, label: s }))} /></Field>
+      <hr style="border-color:var(--line)" />
+      <Field label={t.color}><Seg small bind:value={color} options={Object.keys(t.colors).map((k) => ({ v: k, label: t.colors[k] }))} /></Field>
+      <Field label={t.window} hint={t.windowHelp[win]}><Seg small wrap bind:value={win} options={Object.keys(t.windows).map((k) => ({ v: k, label: t.windows[k] }))} /></Field>
+      <Field label={t.markers}><Seg small bind:value={markers} options={Object.keys(t.markersOpt).map((k) => ({ v: k, label: t.markersOpt[k] }))} /></Field>
+      <Field label={t.shade}><Seg small bind:value={shade} options={Object.keys(t.shades).map((k) => ({ v: k, label: t.shades[k] }))} /></Field>
+      <label class="flex items-center justify-between gap-3 text-sm font-medium cursor-pointer select-none">
+        <span>{t.flow}{#if markers !== "hex"}<span class="muted text-xs"> ({t.markersOpt.hex})</span>{/if}</span>
+        <input type="checkbox" bind:checked={flow} class="peer sr-only" />
+        <span class="relative h-6 w-11 rounded-full transition peer-checked:[&>i]:translate-x-5" style="background:{flow ? 'var(--color-teal)' : 'var(--line)'}"><i class="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition" style="transform:translateX({flow ? 20 : 0}px)"></i></span>
+      </label>
+    </aside>
+
+    <!-- main -->
+    <main class="space-y-5 min-w-0">
+      <!-- KPIs -->
+      <div class="grid grid-cols-2 xl:grid-cols-4 gap-3">
+        {#each kpis as k}
+          <div class="card px-4 py-3" title={k.help}>
+            <div class="text-[11px] font-semibold uppercase tracking-wider muted">{k.label}</div>
+            <div class="text-2xl font-bold mt-0.5">{k.value}</div>
+            <div class="text-[11px] muted leading-tight mt-0.5">{k.help}</div>
+          </div>
+        {/each}
+      </div>
+
+      <!-- canvases -->
+      <div class="grid gap-5 xl:grid-cols-2 relative">
+        {#if status !== "ok"}
+          <div class="absolute inset-0 z-10 grid place-items-center rounded-2xl text-sm muted" style="background:color-mix(in srgb,var(--bg) 70%,transparent)">{status === "error" ? t.error : t.loading}</div>
+        {/if}
+        <section class="card p-4">
+          <h2 class="font-semibold">{t.map}</h2>
+          <p class="text-sm muted mb-3">{t.mapSub}</p>
+          <canvas bind:this={mapEl} class="w-full aspect-square rounded-xl cursor-crosshair" style="background:var(--canvas);border:1px solid var(--line)" onclick={onMapClick}></canvas>
+          <div class="mt-3 text-xs muted">
+            {#if color === "gen"}
+              <div class="flex items-center gap-2"><span>{T[lang].generation(0)}</span><span class="h-2.5 flex-1 rounded-full" style="background:linear-gradient(90deg,{stops((x) => viridis(x))})"></span><span>{T[lang].generation(79)}</span></div>
+            {:else}
+              <div class="flex items-center gap-2"><span>{t.legendFitRed}</span><span class="h-2.5 flex-1 rounded-full" style="background:linear-gradient(90deg,{stops((x) => fitColor(x * 0.69), 6)},{stops((x) => fitColor(0.71 + x * 0.29), 4)})"></span><span>{t.legendFitGreen}</span></div>
+            {/if}
+          </div>
+        </section>
+        <section class="card p-4">
+          <h2 class="font-semibold">{t.field}</h2>
+          <p class="text-sm muted mb-3">{t.fieldSub}</p>
+          <div class="relative">
+            <canvas bind:this={fieldEl} class="w-full aspect-square rounded-xl" style="background:var(--canvas);border:1px solid var(--line)"
+              onpointermove={onFieldMove} onpointerleave={() => (hover = null)}></canvas>
+            {#if hover && cellInfo}
+              <div class="pointer-events-none absolute z-20 rounded-lg px-3 py-2 text-xs shadow-lg" style="left:{Math.min(hover.px + 14, 9999)}px;top:{hover.py + 14}px;background:var(--fg);color:var(--bg);max-width:220px">
+                <div class="font-semibold mb-0.5">{t.cell}</div>
+                <div>{cellInfo.count} {t.segments} · {cellInfo.nt} {t.transitions}</div>
+                <div>{t.dispersion}: {cellInfo.disp == null ? "–" : cellInfo.disp.toFixed(2)}</div>
+                <div>{t.evidence}: {cellInfo.tier === 3 ? t.tier3 : cellInfo.tier === 2 ? t.tier2 : t.tier1}</div>
+              </div>
+            {/if}
+          </div>
+          <div class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs muted">
+            <span class="inline-flex items-center gap-1.5"><svg width="26" height="10"><line x1="2" y1="5" x2="20" y2="5" stroke={dark ? "#f4f6f8" : "#14130f"} stroke-width="2.2" stroke-linecap="round" /><path d="M24 5 L17 1.5 L17 8.5 Z" fill={dark ? "#f4f6f8" : "#14130f"} /></svg>{t.tier3}</span>
+            <span class="inline-flex items-center gap-1.5"><svg width="26" height="10"><line x1="2" y1="5" x2="20" y2="5" stroke="#8fa0ab" stroke-width="1.4" stroke-linecap="round" /><path d="M24 5 L17 2 L17 8 Z" fill="#8fa0ab" /></svg>{t.tier2}</span>
+            <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-5 rounded-sm" style="background:rgba(42,157,143,.25)"></span>{t.tier1}</span>
+          </div>
+          <p class="text-xs muted mt-2 leading-snug">{hover ? "" : t.hoverHint + " · "}{t.tierHelp}</p>
+        </section>
+      </div>
+
+      <!-- selected individual -->
+      {#if sel && D}
+        <Detail {D} {sel} w={wsel} data={dataset} {wfail} {t} {dark} onpick={pick} ongoto={(g) => (gen = g)} onclear={() => (sel = null)} />
+      {:else if D}
+        <div class="card px-5 py-4 text-sm muted flex items-center gap-3"><span class="text-lg">☝</span>{t.sel.empty}</div>
+      {/if}
+
+      <!-- timeline -->
+      <section class="card p-4">
+        <div class="flex flex-wrap items-center gap-3 mb-3">
+          <button class="h-10 w-10 grid place-items-center rounded-full text-lg" style="background:var(--accent);color:var(--accent-fg)" onclick={togglePlay} aria-label={playing ? t.pause : t.play} title="{playing ? t.pause : t.play} (space)">{playing ? "❚❚" : "▶"}</button>
+          <div class="font-semibold tabular-nums min-w-28">{t.generation(gen)} <span class="muted font-normal">{t.of} {D ? D.T - 1 : 79}</span></div>
+          <input type="range" min="0" max={D ? D.T - 1 : 79} bind:value={gen} class="slim flex-1 min-w-48" aria-label="generation" />
+          <div class="flex items-center gap-2 text-xs muted">{t.speed}<Seg small bind:value={speed} options={["1", "2", "4"].map((s) => ({ v: s, label: s + "×" }))} /></div>
+        </div>
+        <div class="flex items-center justify-between text-xs muted mb-1">
+          <span>{t.fitness}</span>
+          <span class="inline-flex gap-3"><span><i class="inline-block h-0.5 w-4 align-middle mr-1" style="background:#2a9d8f"></i>{t.best}</span><span><i class="inline-block h-0.5 w-4 align-middle mr-1" style="background:#f4a261"></i>{t.mean}</span></span>
+        </div>
+        <canvas bind:this={curveEl} class="w-full h-40 cursor-pointer" onpointerdown={(e) => { seekCurve(e); e.currentTarget.setPointerCapture(e.pointerId); }} onpointermove={(e) => e.buttons && seekCurve(e)}></canvas>
+      </section>
+
+      <!-- reading guide -->
+      <details class="card p-5" open>
+        <summary class="font-semibold cursor-pointer">{t.reading}</summary>
+        <ul class="mt-3 space-y-2 text-sm leading-relaxed list-disc pl-5">
+          {#each t.read as r}<li>{r}</li>{/each}
+        </ul>
+        <p class="text-xs muted mt-4 leading-relaxed">{t.about}</p>
+      </details>
+
+      <footer class="text-xs muted pb-6">
+        {t.links}:
+        <a class="underline" href="https://github.com/zzFernando/beyond-fitness-curves" target="_blank" rel="noopener">beyond-fitness-curves</a> ·
+        <a class="underline" href="https://doi.org/10.5281/zenodo.24443810" target="_blank" rel="noopener">Zenodo</a>
+      </footer>
+    </main>
+  </div>
+</div>

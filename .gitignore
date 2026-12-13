@@ -208,3 +208,10 @@ __marimo__/
 
 # Results directory
 results/
+
+web/node_modules/
+web/dist/
+
+# the Python template above ignores lib/, but web/src/lib holds the front-end components
+!web/src/lib/
+weights/

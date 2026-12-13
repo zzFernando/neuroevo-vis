@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Campos de redistribuição da população</title>
+  <meta name="theme-color" content="#07090d" />
+  <meta name="description" content="Visualizador interativo dos campos de redistribuição da população em neuroevolução (UFRGS/PPGC)." />
+  <script>
+    // served at /population-field (no trailing slash): make relative URLs resolve inside that folder
+    if (!/\/$|\.html$/.test(location.pathname)) document.write('<base href="' + location.pathname + '/">');
+    try { if (localStorage.theme !== 'light') document.documentElement.classList.add('dark'); } catch (e) {}
+  </script>
+</head>
+<body>
+  <div id="app"></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
