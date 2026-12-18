@@ -22,13 +22,17 @@ pixi install                      # Python environment, from pixi.lock
 pixi run lint                     # ruff
 pixi run test                     # pytest
 pixi run web-install              # npm ci in web/
-(cd web && npm test)              # Node.js tests
+(cd web && npm test)               # Node.js unit tests
+(cd web && npm run test:smoke)     # Chrome against the built site with recorded data
 pixi run web-dev                  # dev server; serves ../site and ../weights if present
 pixi run web-build                # web/dist
 ```
 
-CI runs `pixi run lint`, `pixi run test`, `npm ci`, `npm test` and `npm run build`.
-Run them before pushing.
+CI runs actionlint, `pixi run lint` and `pixi run test`. Its web check installs npm
+dependencies, builds with the data pinned in `data.lock`, and runs the unit and browser
+tests. To run the browser tests locally, install Google Chrome and build with recorded
+data in `site/data`. Set the same `VITE_WEIGHTS_BASE` for the build and smoke command to
+include MNIST. Use `weights/` for local weights or the pinned Hugging Face base URL.
 
 ## Data
 
