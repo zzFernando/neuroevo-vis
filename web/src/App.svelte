@@ -183,6 +183,19 @@
   }
   function pick(g, i) { sel = { g, i }; gen = g; }
 
+  // keyboard path to a selection: an index in the current generation, or its best or worst member
+  let pickNo = $state(1);
+  function pickExtreme(best) {
+    if (!D) return;
+    let k = 0;
+    for (let q = 1; q < D.N; q++) { const f = D.fitness[gen * D.N + q], v = D.fitness[gen * D.N + k]; if (best ? f > v : f < v) k = q; }
+    pick(gen, k);
+  }
+  function pickIndex(e) {
+    e.preventDefault();
+    if (D && Number.isInteger(pickNo) && pickNo >= 1 && pickNo <= D.N) pick(gen, pickNo - 1);
+  }
+
   // field hover
   function onFieldMove(e) {
     if (!fieldGeo || !D) return;
@@ -191,8 +204,35 @@
     const ix = Math.floor((x - b.x0) / cw), iy = Math.floor((y - b.y0) / ch), G = D.grid;
     if (ix < 0 || iy < 0 || ix >= G || iy >= G || !D.windows[win].count[iy * G + ix]) { hover = null; return; }
     // the field is redrawn only when the hovered cell changes; within a cell only the tooltip moves
-    if (hover?.ix !== ix || hover?.iy !== iy) hover = { ix, iy };
+    if (hover?.key || hover?.ix !== ix || hover?.iy !== iy) hover = { ix, iy };
     tip = { px: e.clientX - r.left, py: e.clientY - r.top };
+  }
+  // keyboard inspection of the field: arrows move to the next cell with data in that direction
+  const hasData = (ix, iy) => ix >= 0 && iy >= 0 && ix < D.grid && iy < D.grid && D.windows[win].count[iy * D.grid + ix] > 0;
+  function showCell(ix, iy) {
+    const { m, cw, ch, b } = fieldGeo;
+    hover = { ix, iy, key: true };
+    tip = { px: m.X(b.x0 + (ix + 0.5) * cw), py: m.Y(b.y0 + (iy + 0.5) * ch) };
+  }
+  function nearestCell() {
+    const G = D.grid, c = (G - 1) / 2;
+    let best = null, bd = Infinity;
+    for (let iy = 0; iy < G; iy++) for (let ix = 0; ix < G; ix++) {
+      const d = (ix - c) ** 2 + (iy - c) ** 2;
+      if (hasData(ix, iy) && d < bd) { bd = d; best = [ix, iy]; }
+    }
+    return best;
+  }
+  function onFieldKey(e) {
+    if (!fieldGeo || !D || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === "Escape") { if (hover) { hover = null; e.preventDefault(); } return; }
+    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+    if (!step) return;
+    e.preventDefault();  // the arrows inspect cells here instead of changing the generation
+    if (!hover || !hasData(hover.ix, hover.iy)) { const c = nearestCell(); if (c) showCell(...c); return; }
+    let { ix, iy } = hover;
+    do { ix += step[0]; iy += step[1]; } while (ix >= 0 && iy >= 0 && ix < D.grid && iy < D.grid && !hasData(ix, iy));
+    if (hasData(ix, iy)) showCell(ix, iy);
   }
   const cellInfo = $derived.by(() => {
     if (!hover || !D) return null;
@@ -280,13 +320,28 @@
               <div class="flex items-center gap-2"><span>{t.legendFitRed}</span><span class="h-2.5 flex-1 rounded-full" style="background:linear-gradient(90deg,{stops((x) => fitColor(x * 0.69), 6)},{stops((x) => fitColor(0.71 + x * 0.29), 4)})"></span><span>{t.legendFitGreen}</span></div>
             {/if}
           </div>
+          <form class="mt-3 flex flex-wrap items-center gap-2 text-sm" onsubmit={pickIndex}>
+            <label class="inline-flex items-center gap-2">{t.pickLabel}
+              <input type="number" min="1" max={D ? D.N : 50} step="1" bind:value={pickNo} aria-describedby="pick-hint"
+                class="w-16 rounded-lg px-2 py-1 tabular-nums" style="background:var(--canvas);border:1px solid var(--line);color:var(--fg)" />
+            </label>
+            <button type="submit" class="card px-3 py-1">{t.pickGo}</button>
+            <span id="pick-hint" class="text-xs muted">{t.pickHint(gen, D ? D.N : 50)}</span>
+            <span class="flex gap-2 sm:ml-auto">
+              <button type="button" class="card px-3 py-1" onclick={() => pickExtreme(true)}>{t.sel.best}</button>
+              <button type="button" class="card px-3 py-1" onclick={() => pickExtreme(false)}>{t.sel.worst}</button>
+            </span>
+          </form>
         </section>
         <section class="card p-4">
           <h2 class="font-semibold">{t.field}</h2>
           <p class="text-sm muted mb-3">{t.fieldSub}</p>
           <div class="relative">
             <canvas bind:this={fieldEl} class="w-full aspect-square rounded-xl" style="background:var(--canvas);border:1px solid var(--line)"
-              onpointermove={onFieldMove} onpointerleave={() => (hover = null)}></canvas>
+              tabindex="0" role="application" aria-label={t.fieldKeys} aria-describedby="cell-live"
+              onpointermove={onFieldMove} onpointerleave={() => { if (!hover?.key) hover = null; }}
+              onkeydown={onFieldKey} onblur={() => { if (hover?.key) hover = null; }}></canvas>
+            <div id="cell-live" class="sr-only" aria-live="polite">{#if hover?.key && cellInfo}{t.cellAt(hover.ix, hover.iy)}. {cellInfo.count} {t.segments}, {cellInfo.nt} {t.transitions}. {t.dispersion}: {cellInfo.disp == null ? "–" : cellInfo.disp.toFixed(2)}. {t.evidence}: {cellInfo.tier === 3 ? t.tier3 : cellInfo.tier === 2 ? t.tier2 : t.tier1}.{/if}</div>
             {#if hover && cellInfo}
               <div class="pointer-events-none absolute z-20 rounded-lg px-3 py-2 text-xs shadow-lg" style="left:{Math.min(tip.px + 14, 9999)}px;top:{tip.py + 14}px;background:var(--fg);color:var(--bg);max-width:220px">
                 <div class="font-semibold mb-0.5">{t.cell}</div>
