@@ -13,6 +13,7 @@
   import PlayerCard from "./lib/PlayerCard.svelte";
   import ReadingGuide from "./lib/ReadingGuide.svelte";
   import Sheet from "./lib/Sheet.svelte";
+  import GenerationBar from "./lib/GenerationBar.svelte";
   import Detail from "./lib/Detail.svelte";
   import { readMnist, dequantize } from "./lib/mnist.js";
   const WB = import.meta.env.VITE_WEIGHTS_BASE || "weights/";
@@ -285,10 +286,10 @@
 
 <Backdrop {dark} />
 
-<div class="mx-auto max-w-[1480px] px-4 sm:px-6 py-4 lg:py-6">
+<div class="mx-auto max-w-[1480px] px-4 sm:px-6 pt-3 pb-4 lg:py-6" class:genbar-pad={!wide}>
   <Header {t} bind:lang bind:dark />
 
-  <div class="grid gap-5 lg:grid-cols-[300px_1fr]">
+  <div class="grid gap-4 lg:gap-5 lg:grid-cols-[300px_1fr]">
     {#if wide}
       <!-- sidebar -->
       <aside class="card p-5 space-y-5 h-fit lg:sticky lg:top-4">
@@ -296,12 +297,9 @@
       </aside>
     {:else}
       <!-- below lg: a button that summarises the run and opens the controls in a sheet -->
-      <button bind:this={controlsButton} type="button" class="card w-full min-h-11 px-4 py-2.5 text-left flex items-center justify-between gap-3" aria-haspopup="dialog" onclick={openControls}>
-        <span class="min-w-0">
-          <span class="block text-[11px] font-semibold uppercase tracking-wider muted">{t.controls}</span>
-          <span class="block text-sm font-medium truncate">{runSummary}</span>
-        </span>
-        <span class="muted text-lg" aria-hidden="true">☰</span>
+      <button bind:this={controlsButton} type="button" class="card w-full min-h-11 px-4 py-2 text-left flex items-center gap-3" aria-haspopup="dialog" onclick={openControls}>
+        <span class="muted text-lg leading-none" aria-hidden="true">☰</span>
+        <span class="min-w-0 text-sm font-medium truncate"><span class="sr-only">{t.controls}: </span>{runSummary}</span>
       </button>
       <Sheet bind:open={controlsOpen} opener={controlsButton} title={t.controls} closeLabel={t.close} height="50dvh">
         <div class="space-y-5">
@@ -334,7 +332,7 @@
       {#if !wide}<SummaryCards {t} {D} />{/if}
 
       <!-- timeline -->
-      <PlayerCard {t} {playing} {lastGen} bind:gen bind:speed bind:curveEl ontoggle={togglePlay} onseek={seekCurve} />
+      <PlayerCard {t} compact={!wide} {playing} {lastGen} bind:gen bind:speed bind:curveEl ontoggle={togglePlay} onseek={seekCurve} />
 
       <!-- reading guide -->
       <ReadingGuide {t} open={wide} />
@@ -347,3 +345,5 @@
     </main>
   </div>
 </div>
+
+{#if !wide}<GenerationBar {t} {playing} {lastGen} bind:gen ontoggle={togglePlay} />{/if}
