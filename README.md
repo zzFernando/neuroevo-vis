@@ -96,7 +96,8 @@ with Vite and Tailwind CSS, rendering to canvas.
 
 ## Release and deploy
 
-Releases are versioned, and the live site is updated through a pull request in the
-[kavinsky.net](https://github.com/zzFernando/kavinsky.net) repository. The steps, the
-role of `data.lock` and how to publish new data are described in
-[docs/deploy.md](docs/deploy.md).
+Deployment is automatic: a merge into `main` that touches `web/` or `data.lock` releases
+the next patch version, and the release is committed to
+[kavinsky.net](https://github.com/zzFernando/kavinsky.net) and deployed a few minutes
+later. The steps, the role of `data.lock`, rollback and how to publish new data are
+described in [docs/deploy.md](docs/deploy.md).

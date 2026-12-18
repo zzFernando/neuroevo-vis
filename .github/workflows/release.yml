@@ -1,23 +1,46 @@
-# Builds the static site for a version tag and attaches it to the GitHub release.
+# Builds the static site, publishes it as a GitHub release and asks kavinsky.net to deploy it.
+#
+# - A merge into main that touches web/ or data.lock releases the next patch version.
+# - A v* tag pushed by hand releases that version (use it for minor and major versions).
+# - workflow_dispatch releases the next patch version (for example after WEIGHTS_BASE changes).
+#
 # The precomputed data is not built here (it needs the Zenodo run bundle): it is the
 # site-data.tar.gz asset of the data release pinned in data.lock. See docs/deploy.md.
 name: Release
 
 on:
   push:
+    branches: [main]
+    paths: ["web/**", "data.lock"]
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   site:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v7
+      - name: Choose the version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            TAG="$GITHUB_REF_NAME"
+          else
+            last="$(gh release view --json tagName --jq .tagName)"
+            IFS=. read -r major minor patch <<< "${last#v}"
+            TAG="v$major.$minor.$((patch + 1))"
+          fi
+          case "$TAG" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "::error::bad version $TAG"; exit 1 ;; esac
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "releasing $TAG from $GITHUB_SHA"
       - name: Fetch the pinned data release
         run: |
           source data.lock
@@ -46,6 +69,21 @@ jobs:
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" population-field-"$TAG".tar.gz* --clobber
-          else
+          elif [ "$GITHUB_REF_TYPE" = tag ]; then
             gh release create "$TAG" population-field-"$TAG".tar.gz* --verify-tag --generate-notes --title "$TAG"
+          else
+            gh release create "$TAG" population-field-"$TAG".tar.gz* --target "$GITHUB_SHA" --generate-notes --title "$TAG"
           fi
+      # A release made with GITHUB_TOKEN starts no workflow, and kavinsky.net is another
+      # repository, so its sync is dispatched with a fine-grained token (Actions: write on
+      # kavinsky.net only). Without the secret, the daily sync of kavinsky.net picks it up.
+      - name: Deploy to kavinsky.net
+        env:
+          DISPATCH_TOKEN: ${{ secrets.KAVINSKY_NET_DISPATCH }}
+        run: |
+          if [ -z "$DISPATCH_TOKEN" ]; then
+            echo "::warning::KAVINSKY_NET_DISPATCH is not set; kavinsky.net will sync on its daily schedule"
+            exit 0
+          fi
+          GH_TOKEN="$DISPATCH_TOKEN" gh workflow run sync-population-field.yml --repo zzFernando/kavinsky.net -f version="$TAG"
+          echo "dispatched the kavinsky.net sync for $TAG"
