@@ -17,6 +17,8 @@ test("local weights server handles satisfiable and unsatisfiable byte ranges", a
   await mkdir(root);
   await mkdir(path.join(fixture, "weights"));
   await writeFile(path.join(fixture, "weights", "fixture.w8.bin"), Buffer.from([1, 2, 3, 4]));
+  await mkdir(path.join(fixture, "weights-other"));
+  await writeFile(path.join(fixture, "weights-other", "fixture.w8.bin"), Buffer.from([5]));
 
   process.chdir(root);
   const { default: config } = await import("../vite.config.js");
@@ -30,6 +32,10 @@ test("local weights server handles satisfiable and unsatisfiable byte ranges", a
     await server.listen();
     const { port } = server.httpServer.address();
     const url = `http://127.0.0.1:${port}/weights/fixture.w8.bin`;
+
+    const sibling = await fetch(`http://127.0.0.1:${port}/weights/..%2fweights-other/fixture.w8.bin`);
+    assert.equal(sibling.status, 404);
+    assert.equal(await sibling.text(), "");
 
     for (const range of ["bytes=4-", "bytes=99-100", "bytes=3-1"]) {
       const response = await fetch(url, { headers: { Range: range } });
