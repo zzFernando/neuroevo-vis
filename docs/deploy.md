@@ -124,9 +124,10 @@ release.
 ## One-time settings
 
 - This repository: secret `FIREBASE_SERVICE_ACCOUNT_STAGING`, the JSON key of a service
-  account of the project `kavinsky-net` with the roles Firebase Hosting Admin, Firebase
-  Authentication Admin, API Keys Viewer and Cloud Run Viewer (the roles that
-  `firebase init hosting:github` grants). IAM
+  account of the project `kavinsky-net` (`gh-staging-deploy`) with the roles Firebase
+  Hosting Admin, Firebase Authentication Admin, API Keys Viewer, Service Usage Consumer
+  and Cloud Run Viewer (those of the production deploy account, without Cloud Functions
+  Developer). IAM
   cannot restrict the role to one Hosting site, so the key could also deploy the
   production site; keep it only in this repository's secrets.
 - This repository: secret `KAVINSKY_NET_DISPATCH`, a fine-grained personal access token
