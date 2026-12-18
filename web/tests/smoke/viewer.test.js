@@ -126,10 +126,14 @@ if (!updateDesktop) {
       const run = await openViewer(page);
       const map = canvasAfterHeading(page, labels.map);
       const generation = page.getByRole("slider", { name: labels.generationLabel });
+      await waitForPaint(map);
+      await page.getByRole("button", { name: new RegExp(`^${labels.controls}`) }).tap();
+      const sheet = controlsSheet(page);
+      await sheet.waitFor({ timeout });
       for (const control of [
-        page.getByRole("radio", { name: labels.colors.fit, exact: true }),
-        page.getByText(labels.flow, { exact: true }),
-        page.getByRole("radio", { name: labels.markersOpt.orig, exact: true }),
+        sheet.getByRole("radio", { name: labels.colors.fit, exact: true }),
+        sheet.getByText(labels.flow, { exact: true }),
+        sheet.getByRole("radio", { name: labels.markersOpt.orig, exact: true }),
       ]) {
         await control.scrollIntoViewIfNeeded();
         const previousImage = await map.evaluate((canvas) => canvas.toDataURL());
@@ -315,6 +319,29 @@ if (!updateDesktop) {
           await sheet.waitFor({ state: "hidden", timeout });
           assert.ok(await opener.evaluate((el) => el === document.activeElement), "Return focus to the run summary button");
           assert.match(await opener.textContent(), new RegExp(labels.tasks.circles));
+
+          // A swipe on the exposed map must not scroll the page behind the sheet, and closing
+          // the sheet must not move the page.
+          const mapTop = () => map.evaluate((el) => el.getBoundingClientRect().top);
+          await opener.tap();
+          await sheet.waitFor({ timeout });
+          const before = await mapTop();
+          const session = await page.context().newCDPSession(page);
+          await session.send("Input.synthesizeScrollGesture", {
+            x: 195, y: Math.max(40, before + 60), yDistance: -300, gestureSourceType: "touch", speed: 2000,
+          });
+          assert.equal(await mapTop(), before, "Keep the page still behind the open sheet");
+          await sheet.getByRole("button", { name: labels.close, exact: true }).tap();
+          await sheet.waitFor({ state: "hidden", timeout });
+          assert.equal(await mapTop(), before, "Keep the page where it was when the sheet closes");
+
+          // Safari does not focus a tapped button; focus must still return to the opener.
+          await page.evaluate(() => document.activeElement?.blur());
+          await opener.dispatchEvent("click");
+          await sheet.waitFor({ timeout });
+          await sheet.getByRole("button", { name: labels.close, exact: true }).dispatchEvent("click");
+          await sheet.waitFor({ state: "hidden", timeout });
+          await page.waitForFunction((el) => el === document.activeElement, await opener.elementHandle(), { timeout });
         }),
       );
     }

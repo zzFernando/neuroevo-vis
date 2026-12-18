@@ -1,6 +1,6 @@
 <script>
   import { onMount, untrack } from "svelte";
-  import { compactRendering } from "./lib/device.js";
+  import { compactRendering, wideLayout } from "./lib/device.js";
   import { T } from "./lib/i18n.js";
   import { drawMap, drawField, drawCurve } from "./lib/draw.js";
   import { nextCell, NAV_KEYS } from "./lib/cellnav.js";
@@ -55,12 +55,11 @@
   }
 
   // below lg the run controls live in a bottom sheet and the long texts start collapsed
-  const lgQuery = matchMedia("(min-width: 1024px)");
-  let wide = $state(lgQuery.matches), controlsOpen = $state(false);
+  let wide = $state(wideLayout.matches), controlsOpen = $state(false), controlsButton = $state();
   $effect(() => {
-    const update = () => { wide = lgQuery.matches; if (wide) controlsOpen = false; };
-    lgQuery.addEventListener("change", update);
-    return () => lgQuery.removeEventListener("change", update);
+    const update = () => { wide = wideLayout.matches; if (wide) controlsOpen = false; };
+    wideLayout.addEventListener("change", update);
+    return () => wideLayout.removeEventListener("change", update);
   });
   // the map is scrolled to the top so that it stays in view above the half-height sheet
   function openControls() {
@@ -297,14 +296,14 @@
       </aside>
     {:else}
       <!-- below lg: a button that summarises the run and opens the controls in a sheet -->
-      <button type="button" class="card w-full min-h-11 px-4 py-2.5 text-left flex items-center justify-between gap-3" aria-haspopup="dialog" onclick={openControls}>
+      <button bind:this={controlsButton} type="button" class="card w-full min-h-11 px-4 py-2.5 text-left flex items-center justify-between gap-3" aria-haspopup="dialog" onclick={openControls}>
         <span class="min-w-0">
           <span class="block text-[11px] font-semibold uppercase tracking-wider muted">{t.controls}</span>
           <span class="block text-sm font-medium truncate">{runSummary}</span>
         </span>
         <span class="muted text-lg" aria-hidden="true">☰</span>
       </button>
-      <Sheet bind:open={controlsOpen} title={t.controls} closeLabel={t.close} height="50dvh">
+      <Sheet bind:open={controlsOpen} opener={controlsButton} title={t.controls} closeLabel={t.close} height="50dvh">
         <div class="space-y-5">
           <RunControls {t} {D} bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:shade bind:flow />
         </div>

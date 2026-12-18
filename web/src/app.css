@@ -33,7 +33,7 @@ input[type="range"].slim::-moz-range-thumb { width: 14px; height: 14px; border-r
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
 /* bottom sheet (Sheet.svelte); used below lg only */
-dialog.sheet { position: fixed; inset: auto 0 0 0; margin: 0; padding: 0; width: 100%; max-width: none; max-height: 100dvh; border: 0; background: transparent; color: var(--fg); overflow: visible; }
+dialog.sheet { position: fixed; inset: auto 0 0 0; overscroll-behavior: contain; margin: 0; padding: 0; width: 100%; max-width: none; max-height: 100dvh; border: 0; background: transparent; color: var(--fg); overflow: visible; }
 dialog.sheet::backdrop { background: rgba(0,0,0,.15); }
 .sheet-panel { display: flex; flex-direction: column; height: var(--sheet-h); max-height: min(85dvh, 100dvh - 1.5rem); border-radius: 20px 20px 0 0; border-bottom: 0; background: var(--bg);
   padding-bottom: env(safe-area-inset-bottom); animation: sheet-in .22s ease-out; }

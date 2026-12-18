@@ -1,23 +1,43 @@
 <script>
   // Bottom sheet built on a modal <dialog>: the browser makes the rest of the page inert and
-  // closes it on Escape. This component adds a close button, keeps Tab inside the sheet and
-  // returns focus to the element that had it before the sheet opened.
-  let { open = $bindable(false), title, closeLabel, height = "auto", children } = $props();
-  let el, opener = null;
+  // closes it on Escape. This component adds a close button, keeps Tab inside the sheet, locks
+  // the page scroll while open and returns focus to `opener` (Safari does not focus a tapped
+  // button, so the active element cannot stand in for it) or else to the element that had focus.
+  let { open = $bindable(false), opener = null, title, closeLabel, height = "auto", children } = $props();
+  let el, returnTo = null, scrollLock = null;
   const titleId = $props.id();
 
   $effect(() => {
     if (!el) return;
     if (open && !el.open) {
-      opener = document.activeElement;
+      returnTo = opener ?? document.activeElement;
+      lockScroll();
       el.showModal();
     } else if (!open && el.open) el.close();
   });
 
+  // The body is fixed at its scroll offset, which stops touch and wheel scrolling of the page
+  // behind the sheet in iOS Safari too; the offset is restored without a jump on close.
+  function lockScroll() {
+    if (scrollLock) return;
+    const { body } = document, y = scrollY;
+    scrollLock = { y, style: body.getAttribute("style") };
+    Object.assign(body.style, { position: "fixed", top: `${-y}px`, left: "0", right: "0" });
+  }
+  function unlockScroll() {
+    if (!scrollLock) return;
+    const { body } = document;
+    if (scrollLock.style == null) body.removeAttribute("style"); else body.setAttribute("style", scrollLock.style);
+    scrollTo({ top: scrollLock.y, behavior: "instant" });
+    scrollLock = null;
+  }
+  $effect(() => unlockScroll);  // also when the sheet is removed while open
+
   function onclose() {
     open = false;
-    if (opener?.isConnected) opener.focus({ preventScroll: true });
-    opener = null;
+    unlockScroll();
+    if (returnTo?.isConnected) returnTo.focus({ preventScroll: true });
+    returnTo = null;
   }
 
   function trap(e) {
