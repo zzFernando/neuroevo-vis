@@ -1,0 +1,73 @@
+import numpy as np
+import pytest
+
+import build_data
+
+
+def _patch_paths(monkeypatch, tmp_path):
+    out = tmp_path / "site_data"
+    weights = tmp_path / "weights"
+    runs = tmp_path / "runs"
+    out.mkdir()
+    weights.mkdir()
+    runs.mkdir()
+    monkeypatch.setattr(build_data, "OUT", out)
+    monkeypatch.setattr(build_data, "WEIGHTS", weights)
+    monkeypatch.setattr(build_data, "RUNS", runs)
+    monkeypatch.setattr(build_data, "export_mnist_data", lambda seed: None)
+    return out, weights, runs
+
+
+def test_export_extras_2d_valid_and_zero(monkeypatch, tmp_path):
+    out, _, runs = _patch_paths(monkeypatch, tmp_path)
+
+    # Valid non-zero 2D population (G=2, N=3, D=48)
+    rng = np.random.default_rng(0)
+    pops = rng.normal(0.0, 0.5, size=(2, 3, 48)).astype(np.float32)
+    fit = rng.uniform(0.0, 1.0, size=(2, 3)).astype(np.float32)
+    np.savez(runs / "moons_cma_es_seed0.npz", populations=pops, fitnesses=fit)
+    np.savez(runs / "moons_data_seed0.npz", X=np.zeros((4, 2)), y=np.zeros(4, dtype=int))
+
+    d = build_data.export_extras("moons", "cma", 0, "moons_cma_0", d={})
+    expected_scale = float(np.abs(pops).max()) / 32767.0
+    assert d["wscale"] == pytest.approx(expected_scale)
+    q = np.frombuffer((out / "moons_cma_0.w.bin").read_bytes(), dtype="<i2").reshape(pops.shape)
+    assert np.allclose(q * d["wscale"], pops, atol=expected_scale)
+
+    # All-zero 2D population: scale falls back to 1.0, no NaN/warning
+    zero_pops = np.zeros((2, 3, 48), dtype=np.float32)
+    np.savez(runs / "moons_cma_es_seed1.npz", populations=zero_pops, fitnesses=fit)
+    np.savez(runs / "moons_data_seed1.npz", X=np.zeros((4, 2)), y=np.zeros(4, dtype=int))
+
+    d_zero = build_data.export_extras("moons", "cma", 1, "moons_cma_1", d={})
+    assert d_zero["wscale"] == 1.0
+    q_zero = np.frombuffer((out / "moons_cma_1.w.bin").read_bytes(), dtype="<i2")
+    assert np.all(q_zero == 0)
+
+
+def test_export_extras_mnist_zero_and_tiny_scale(monkeypatch, tmp_path):
+    _, weights, runs = _patch_paths(monkeypatch, tmp_path)
+
+    # MNIST hid=4 -> 784*4 + 4*10 + ... use 784*4 + 100 = 3236 != 48 and != 12704
+    dim = 784 * 4 + 100
+    pops = np.zeros((1, 2, dim), dtype=np.float32)
+    # Individual 0: all zero in both layers
+    # Individual 1: tiny non-zero in layer 1 (scale < 5e-8), normal in layer 2
+    pops[0, 1, 0] = 1e-8 * 127.0
+    pops[0, 1, 784 * 4] = 0.5
+    fit = np.zeros((1, 2), dtype=np.float32)
+    np.savez(runs / "mnist_cma_es_seed0.npz", populations=pops, fitnesses=fit)
+
+    d = build_data.export_extras("mnist", "cma", 0, "mnist_cma_0", d={})
+    assert d["hid"] == 4
+    # Individual 0: both scales fall back to 1.0
+    assert d["wq"][0] == 1.0
+    assert d["wq"][1] == 1.0
+    # Individual 1: tiny layer-1 scale is preserved with significant digits (not rounded to 0)
+    assert d["wq"][2] == pytest.approx(1e-8, rel=1e-6)
+    assert d["wq"][3] == pytest.approx(0.5 / 127.0, rel=1e-6)
+
+    q = np.frombuffer((weights / "mnist_cma_0.w8.bin").read_bytes(), dtype=np.int8).reshape(1, 2, dim)
+    assert np.all(q[0, 0] == 0)
+    assert q[0, 1, 0] == 127
+    assert q[0, 1, 784 * 4] == 127

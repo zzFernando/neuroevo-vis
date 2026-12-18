@@ -92,14 +92,18 @@ def export_extras(task, algo, seed, name, d=None):
         w1, w2 = pops[..., : 784 * hid], pops[..., 784 * hid :]
         s1 = np.abs(w1).max(-1) / 127.0
         s2 = np.abs(w2).max(-1) / 127.0
+        s1[s1 == 0] = 1.0
+        s2[s2 == 0] = 1.0
         q = np.concatenate([np.round(w1 / s1[..., None]), np.round(w2 / s2[..., None])], -1).astype(np.int8)
         WEIGHTS.mkdir(exist_ok=True)
         (WEIGHTS / f"{name}.w8.bin").write_bytes(q.reshape(-1, pops.shape[-1]).tobytes())
         extras["hid"] = hid
-        extras["wq"] = [round(float(v), 7) for v in np.stack([s1, s2], -1).ravel()]
+        extras["wq"] = [float(f"{v:.7g}") for v in np.stack([s1, s2], -1).ravel()]
         export_mnist_data(seed)
     if pops.shape[-1] == 48:  # per-individual weights are exported for the 2D tasks only
         scale = float(np.abs(pops).max()) / 32767.0
+        if scale == 0:
+            scale = 1.0
         (OUT / f"{name}.w.bin").write_bytes(np.round(pops.ravel() / scale).astype("<i2").tobytes())
         extras["wscale"] = scale
     if algo.startswith("ga"):
