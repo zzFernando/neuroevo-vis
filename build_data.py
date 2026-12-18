@@ -95,8 +95,11 @@ def _check_weight_dim(dim):
 
 
 def export_extras(task, algo, seed, name, d=None, rec=None):
-    """Per-individual data for the details panel: int16 weights (<id>.w.bin), the fitness of
-    every individual, the recorded parent (SimpleGA only) and the 2D dataset of the task."""
+    """Export fitness, recorded parents (SimpleGA only), datasets, and quantized weights.
+
+    The 2D tasks use int16 weights (<id>.w.bin). MNIST uses int8 weights (<id>.w8.bin)
+    with a scale for each layer of each individual.
+    """
     if rec is None:
         rec = np.load(run_file(task, algo, seed))
     pops = rec["populations"].astype(np.float32)
@@ -117,7 +120,7 @@ def export_extras(task, algo, seed, name, d=None, rec=None):
         extras["hid"] = hid
         extras["wq"] = [round(float(v), 7) if v >= 1e-3 else float(f"{v:.7g}") for v in np.stack([s1, s2], -1).ravel()]
         export_mnist_data(seed)
-    if dim == 48:  # per-individual weights are exported for the 2D tasks only
+    if dim == 48:  # The 2D tasks use one scale for the run and an int16 file.
         scale = float(np.abs(pops).max()) / 32767.0
         if scale == 0:
             scale = 1.0

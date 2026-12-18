@@ -23,7 +23,7 @@
   let dark = $state(document.documentElement.classList.contains("dark"));
   let task = $state("moons"), algo = $state("ga"), seed = $state("42");
   let color = $state("gen"), win = $state("all"), markers = $state("hex"), flow = $state(true), shade = $state("occ");
-  let gen = $state(79), playing = $state(false), speed = $state("1");
+  let gen = $state(0), playing = $state(false), speed = $state("1");
   let D = $state(null), status = $state("loading"), hover = $state(null), tip = $state(null);
   let sel = $state(null), wbuf = $state(null), dataset = $state(null), mapGeo = null, wmn = $state(null), wmnFor = $state(""), wfail = $state(false);
   const wcache = new Map(), dcache = new Map();
@@ -49,6 +49,18 @@
   let mapEl, fieldEl, curveEl, fieldGeo = null;
   const t = $derived(T[lang]);
   const moons = $derived(task === "moons");
+  const lastGen = $derived(D ? D.T - 1 : 0);
+  const windowHint = $derived.by(() => {
+    if (!D) return "";
+    // Match the exporter's split, giving spare transitions to the earliest windows.
+    const third = Math.floor(lastGen / 3);
+    const earlyEnd = third + Number(lastGen % 3 > 0);
+    const middleEnd = earlyEnd + third + Number(lastGen % 3 > 1);
+    if (win === "all") return t.windowHelp.all(lastGen);
+    if (win === "early") return t.windowHelp.span(1, earlyEnd);
+    if (win === "middle") return t.windowHelp.span(earlyEnd + 1, middleEnd);
+    return t.windowHelp.span(middleEnd + 1, lastGen);
+  });
 
   $effect(() => {
     document.documentElement.lang = lang === "pt" ? "pt-BR" : "en";
@@ -111,7 +123,7 @@
     const id = `${task}_${algo}_${seed}`;
     status = "loading";
     let live = true;
-    get(`data/${id}.json`).then((r) => r.json()).then((d) => { if (live) { D = d; gen = Math.min(gen, d.T - 1); status = "ok"; } })
+    get(`data/${id}.json`).then((r) => r.json()).then((d) => { if (live) { gen = D ? Math.min(gen, d.T - 1) : d.T - 1; D = d; status = "ok"; } })
       .catch(() => { if (live) status = "error"; });
     return () => (live = false);
   });
@@ -235,7 +247,7 @@
       <Field label={t.seed}><Seg small bind:value={seed} options={["42", "7", "123"].map((s) => ({ v: s, label: s }))} /></Field>
       <hr style="border-color:var(--line)" />
       <Field label={t.color}><Seg small bind:value={color} options={Object.keys(t.colors).map((k) => ({ v: k, label: t.colors[k] }))} /></Field>
-      <Field label={t.window} hint={t.windowHelp[win]}><Seg small wrap bind:value={win} options={Object.keys(t.windows).map((k) => ({ v: k, label: t.windows[k] }))} /></Field>
+      <Field label={t.window} hint={windowHint}><Seg small wrap bind:value={win} options={Object.keys(t.windows).map((k) => ({ v: k, label: t.windows[k] }))} /></Field>
       <Field label={t.markers}><Seg small bind:value={markers} options={Object.keys(t.markersOpt).map((k) => ({ v: k, label: t.markersOpt[k] }))} /></Field>
       <Field label={t.shade}><Seg small bind:value={shade} options={Object.keys(t.shades).map((k) => ({ v: k, label: t.shades[k] }))} /></Field>
       <label class="flex items-center justify-between gap-3 text-sm font-medium cursor-pointer select-none">
@@ -269,7 +281,7 @@
           <canvas bind:this={mapEl} class="w-full aspect-square rounded-xl cursor-crosshair" style="background:var(--canvas);border:1px solid var(--line)" onclick={onMapClick}></canvas>
           <div class="mt-3 text-xs muted">
             {#if color === "gen"}
-              <div class="flex items-center gap-2"><span>{T[lang].generation(0)}</span><span class="h-2.5 flex-1 rounded-full" style="background:linear-gradient(90deg,{stops((x) => viridis(x))})"></span><span>{T[lang].generation(79)}</span></div>
+              <div class="flex items-center gap-2"><span>{t.generation(0)}</span><span class="h-2.5 flex-1 rounded-full" style="background:linear-gradient(90deg,{stops((x) => viridis(x))})"></span><span>{t.generation(lastGen)}</span></div>
             {:else}
               <div class="flex items-center gap-2"><span>{t.legendFitRed}</span><span class="h-2.5 flex-1 rounded-full" style="background:linear-gradient(90deg,{stops((x) => fitColor(x * 0.69), 6)},{stops((x) => fitColor(0.71 + x * 0.29), 4)})"></span><span>{t.legendFitGreen}</span></div>
             {/if}
@@ -310,8 +322,8 @@
       <section class="card p-4">
         <div class="flex flex-wrap items-center gap-3 mb-3">
           <button class="h-10 w-10 grid place-items-center rounded-full text-lg" style="background:var(--accent);color:var(--accent-fg)" onclick={togglePlay} aria-label={playing ? t.pause : t.play} title="{playing ? t.pause : t.play} ({t.spaceKey})">{playing ? "❚❚" : "▶"}</button>
-          <div class="font-semibold tabular-nums min-w-28">{t.generation(gen)} <span class="muted font-normal">{t.of} {D ? D.T - 1 : 79}</span></div>
-          <input type="range" min="0" max={D ? D.T - 1 : 79} bind:value={gen} class="slim flex-1 min-w-48" aria-label={t.generationLabel} />
+          <div class="font-semibold tabular-nums min-w-28">{t.generation(gen)} <span class="muted font-normal">{t.of} {lastGen}</span></div>
+          <input type="range" min="0" max={lastGen} bind:value={gen} class="slim flex-1 min-w-48" aria-label={t.generationLabel} />
           <div class="flex items-center gap-2 text-xs muted">{t.speed}<Seg small bind:value={speed} options={["1", "2", "4"].map((s) => ({ v: s, label: s + "×" }))} /></div>
         </div>
         <div class="flex items-center justify-between text-xs muted mb-1">

@@ -174,7 +174,9 @@ export function drawCurve(canvas, D, o) {
     ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke(); ctx.fillText(v.toFixed(2), padL - 6, y + 4);
   }
   ctx.textAlign = "center";
-  for (const k of [0, 20, 40, 60, T - 1]) ctx.fillText(String(k), X(k), h - 4);
+  const tickStep = Math.ceil((T - 1) / 4);
+  for (let k = 0; k < T - 1; k += tickStep) ctx.fillText(String(k), X(k), h - 4);
+  ctx.fillText(String(T - 1), X(T - 1), h - 4);
   const line = (arr, c) => { ctx.strokeStyle = c; ctx.lineWidth = 2.2; ctx.beginPath(); arr.forEach((v, k) => (k ? ctx.lineTo(X(k), Y(v)) : ctx.moveTo(X(k), Y(v)))); ctx.stroke(); };
   line(D.mean_fitness, "#f4a261"); line(D.best_fitness, "#2a9d8f");
   ctx.strokeStyle = o.fg; ctx.lineWidth = 1.2; ctx.setLineDash([4, 4]);

@@ -138,9 +138,7 @@ def collect_transitions(z: np.ndarray, hexpos: np.ndarray, grid: int = 22) -> Tr
 
 
 def _cell_arrays(tr: Transitions, ts, grid: int):
-    su = np.zeros((grid, grid)); sv = np.zeros((grid, grid)); cnt = np.zeros((grid, grid))
     ru = np.zeros((grid, grid)); rv = np.zeros((grid, grid)); mc = np.zeros((grid, grid))
-    nt = np.zeros((grid, grid), dtype=int)
     per_t = np.zeros((len(ts), grid, grid, 3))  # sum u, sum v, count per transition
     for a, t in enumerate(ts):
         iy, ix = tr.cell[t]; d = tr.disp[t]
