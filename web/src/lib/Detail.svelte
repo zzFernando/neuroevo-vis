@@ -5,7 +5,7 @@
 
   let { D, sel, w, data, wfail = false, t, dark, onpick, ongoto, onclear } = $props();
   const s = $derived(t.sel);
-  let taskEl;
+  let taskEl = $state();
 
   const N = $derived(D.N);
   const fit = $derived(D.fitness[sel.g * N + sel.i]);
