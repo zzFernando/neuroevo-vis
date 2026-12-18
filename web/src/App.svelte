@@ -27,6 +27,24 @@
   let D = $state(null), status = $state("loading"), hover = $state(null), tip = $state(null);
   let sel = $state(null), wbuf = $state(null), dataset = $state(null), mapGeo = null, wmn = $state(null), wmnFor = $state(""), wfail = $state(false);
   const wcache = new Map(), dcache = new Map();
+  const mnistDownloads = new Map();
+
+  function loadMnistDataset(seed) {
+    const id = `mnist_${seed}`;
+    if (dcache.has(id)) return Promise.resolve(dcache.get(id));
+    if (!mnistDownloads.has(id)) {
+      const download = get(`data/mnist_data_${seed}.bin`)
+        .then((r) => r.arrayBuffer())
+        .then((buf) => {
+          const data = { ...readMnist(buf), key: id, buf };
+          dcache.set(id, data);
+          return data;
+        })
+        .finally(() => mnistDownloads.delete(id));
+      mnistDownloads.set(id, download);
+    }
+    return mnistDownloads.get(id);
+  }
 
   let mapEl, fieldEl, curveEl, fieldGeo = null;
   const t = $derived(T[lang]);
@@ -61,7 +79,7 @@
   $effect(() => {
     if (!sel || !task.startsWith("mnist") || !D || !D.wq || D.task !== task || D.algo !== algo || String(D.seed) !== seed) return;
     const id = `${task}_${algo}_${seed}`, d = D.hid * 794, off = (sel.g * D.N + sel.i) * d, k = sel.g * D.N + sel.i, own = `${id}/${sel.g}/${sel.i}`;
-    const weightsRequest = new AbortController(), datasetRequest = new AbortController();
+    const weightsRequest = new AbortController();
     let live = true; wmn = null; wfail = false;
     fetch(`${WB}${id}.w8.bin`, { signal: weightsRequest.signal, headers: { Range: `bytes=${off}-${off + d - 1}` } })
       .then((r) => {
@@ -73,13 +91,11 @@
       })
       .then((b) => { if (live) { wmn = dequantize(new Int8Array(b), [D.wq[2 * k], D.wq[2 * k + 1]], D.hid); wmnFor = own; } })
       .catch(() => { if (live) wfail = true; });
-    const did = `mnist_${seed}`;
-    (dcache.has(did) ? Promise.resolve(dcache.get(did)) : get(`data/mnist_data_${seed}.bin`, { signal: datasetRequest.signal }).then((r) => r.arrayBuffer()).then((b) => { const p = { ...readMnist(b), key: did, buf: b }; dcache.set(did, p); return p; }))
+    loadMnistDataset(seed)
       .then((p) => { if (live) dataset = p; }).catch(() => { if (live) wfail = true; });
     return () => {
       live = false;
       weightsRequest.abort();
-      datasetRequest.abort();
     };
   });
   const wsel = $derived.by(() => {
