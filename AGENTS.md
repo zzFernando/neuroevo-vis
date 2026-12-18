@@ -13,7 +13,8 @@ shows and docs/deploy.md for releases.
   `src/lib/draw.js` the canvas rendering, `src/lib/mnist.js` the in-browser MNIST
   evaluation, `src/lib/i18n.js` every user-facing string in Portuguese and English.
 - `tests/` contains pytest coverage for synthetic populations. `web/tests/` contains
-  Node.js tests for the web app. Neither suite needs the run bundle or UMAP.
+  Node.js tests for the web app. Neither suite needs the run bundle. The UMAP test uses
+  a small synthetic array.
 
 ## Commands
 
