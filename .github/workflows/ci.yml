@@ -18,6 +18,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Lint GitHub Actions workflows
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
       - uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa # v0.11.4
         with:
           cache: true
@@ -33,11 +35,11 @@ jobs:
         working-directory: web
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/build-site
         with:
-          node-version-file: web/package.json
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - run: npm ci
+          version: ci-${{ github.run_id }}
+          weights-base: ${{ vars.WEIGHTS_BASE }}
       - run: npm test
-      - run: npm run build
+      - run: npm run test:smoke
+        env:
+          VITE_WEIGHTS_BASE: ${{ vars.WEIGHTS_BASE }}
