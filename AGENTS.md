@@ -45,9 +45,11 @@ pushing.
 - `main` is protected: branch, open a pull request, wait for both CI checks. No force
   pushes, no direct pushes, no rewriting of `v*` tags.
 - One topic per pull request; reference the issue (`Fixes #n`).
-- **Merging into `main` deploys.** A merge that touches `web/` or `data.lock` releases the
-  next patch version and puts it live on kavinsky.net within minutes (docs/deploy.md).
-  Treat such a merge as a production deploy: do not merge without being asked.
+- **Merging into `main` deploys to staging, not to production.** A merge that touches
+  `web/` or `data.lock` publishes the next patch version as a pre-release and deploys it
+  to <https://kavinsky-net-staging.web.app/population-field> (docs/deploy.md). Production
+  changes only through the Promote workflow. Do not merge, and never run Promote, without
+  being asked; check a change on its pull request preview or on staging before asking.
 - Do not create tags or releases unless asked. Never push to kavinsky.net by hand; its
   sync workflow is the only writer of `public/population-field`.
 

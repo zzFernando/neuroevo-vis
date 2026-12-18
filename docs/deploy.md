@@ -2,9 +2,18 @@
 
 The viewer is served at <https://kavinsky.net/population-field> from the folder
 `public/population-field` of the [kavinsky.net](https://github.com/zzFernando/kavinsky.net)
-repository, which Firebase Hosting deploys from its `main`. Deployment is fully automatic:
-**a merge into `main` here that touches `web/` or `data.lock` is live a few minutes
-later.** This repository never deploys directly. It publishes a versioned release, and a
+repository, which Firebase Hosting deploys from its `main`. There are three environments:
+
+| Environment | URL | Receives |
+|---|---|---|
+| Preview | `https://kavinsky-net-staging--pr-N-<hash>.web.app/population-field`, commented on the pull request | every pull request that touches the viewer, before the merge |
+| Staging | <https://kavinsky-net-staging.web.app/population-field> | every release, right after a merge into `main` that touches `web/` or `data.lock` |
+| Production | <https://kavinsky.net/population-field> | the release promoted by hand with the Promote workflow |
+
+Preview and staging are the Firebase Hosting site `kavinsky-net-staging` of the project
+`kavinsky-net`, separate from the production site. **A merge into `main` does not reach
+production;** it publishes a pre-release and deploys it to staging. This repository never
+deploys production directly: the Promote workflow marks a release as the latest, and a
 workflow in kavinsky.net commits that release to its `main` and deploys it, so the live
 state is always one commit in the kavinsky.net history.
 
@@ -32,28 +41,41 @@ commit and data tag).
 
 1. **Change:** branch from `main`, open a pull request. CI (`python (lint, tests)` and
    `web (build)`) must pass before merging; `main` accepts changes only through pull
-   requests.
+   requests. The Preview workflow deploys the pull request to its own preview channel
+   (below).
 2. **Release:** when the merge touches `web/` or `data.lock`, the Release workflow takes
-   the latest release, increments the patch number, downloads the pinned data, verifies
-   its checksum, builds the site (with `WEIGHTS_BASE` as `VITE_WEIGHTS_BASE`) and
-   publishes release `vX.Y.Z` with the tarball and its checksum. Changes elsewhere (docs,
-   `core.py`, workflows) release nothing. For a minor or major version, push the tag by
-   hand: `git tag -a v1.1.0 -m "v1.1.0" && git push origin v1.1.0`. To release without a
-   code change, for example after `WEIGHTS_BASE` changes, run the Release workflow from
-   the Actions tab.
-3. **Promotion:** the Release workflow dispatches `sync-population-field` in kavinsky.net
-   with the new version, using the secret `KAVINSKY_NET_DISPATCH`. The sync downloads
-   the release, verifies its checksum, replaces `public/population-field` and commits it
-   to `main` as github-actions[bot]. Without the secret, the daily run of the sync
-   (06:17 UTC) promotes the latest release instead.
-4. **Deploy:** the sync then dispatches the Firebase workflow of kavinsky.net (its own
+   the highest `v*` tag, increments the patch number, downloads the pinned data, verifies
+   its checksum, builds the site (with `WEIGHTS_BASE` as `VITE_WEIGHTS_BASE`; an empty
+   variable fails the build) and publishes **pre-release** `vX.Y.Z` with the tarball and
+   its checksum. The build runs with a read-only token; a separate job publishes. A re-run
+   for a commit that already has a `v*` tag republishes that version, and a release is
+   never overwritten with the build of another commit. Changes elsewhere (docs, `core.py`,
+   workflows) release nothing. For a minor or major version, push the tag by hand on a
+   commit of `main`: `git tag -a v1.1.0 -m "v1.1.0" && git push origin v1.1.0`. To
+   release without a code change, for example after `WEIGHTS_BASE` changes, run the
+   Release workflow on `main` from the Actions tab.
+3. **Staging:** the same build is deployed to the live channel of `kavinsky-net-staging`
+   (GitHub environment `staging`). Check it at
+   <https://kavinsky-net-staging.web.app/population-field>; its `VERSION` file names the
+   release.
+4. **Promotion:** run the Promote workflow (Actions tab, input `version`; empty means the
+   newest `v*` release). It verifies the tarball checksum, marks the release as the latest
+   and dispatches `sync-population-field` in kavinsky.net with that version, using the
+   secret `KAVINSKY_NET_DISPATCH`. The sync downloads the release, verifies its checksum,
+   replaces `public/population-field` and commits it to `main` as github-actions[bot].
+   Without the secret, or if the dispatch fails, the daily run of the sync (06:17 UTC)
+   deploys the latest release instead. The job runs in the GitHub environment
+   `production`, which can require a reviewer.
+5. **Deploy:** the sync then dispatches the Firebase workflow of kavinsky.net (its own
    commit starts no workflow, because it is pushed with `GITHUB_TOKEN`). That workflow
    runs one production deploy at a time, so the latest `main` always ends up live.
-5. **Rollback:** revert the change here; the merge of the revert releases a new patch
-   version that deploys itself. A revert in kavinsky.net does not last, because the next
-   sync promotes the latest release again. To withdraw a release immediately, mark it as
-   a pre-release (`gh release edit vX.Y.Z --prerelease`) and run the sync without a
-   version: the previous release becomes the latest and goes live.
+6. **Rollback:** promote the previous version (Promote with `version` set to it). It
+   becomes the latest release, so the daily sync keeps it. Version numbers are never
+   reused, because the next release follows the highest tag. Revert the faulty change
+   here as usual; its release goes to staging and waits for promotion.
+
+Pre-releases are never "latest" on GitHub, so the daily sync of kavinsky.net cannot deploy
+a version that was not promoted.
 
 Versions follow semantic versioning from the reader's point of view: a patch fixes the
 viewer without changing what it shows, a minor adds runs, views or controls, and a major
@@ -94,8 +116,9 @@ uvx --from huggingface_hub hf upload zzfernando/neuroevo-vis-weights hf . --repo
 gh variable set WEIGHTS_BASE --body "https://huggingface.co/datasets/zzfernando/neuroevo-vis-weights/resolve/<commit>/data-v2/"
 ```
 
-Then update `data.lock` (tag and checksum) in a pull request and release a new version.
-Data releases must not be marked as latest, because the sync workflow promotes the latest
+Then update `data.lock` (tag and checksum) in a pull request; its merge releases a new
+version to staging, to be promoted as above.
+Data releases must not be marked as latest, because the sync workflow deploys the latest
 release.
 
 ## One-time settings
@@ -108,8 +131,11 @@ release.
   production site; keep it only in this repository's secrets.
 - This repository: secret `KAVINSKY_NET_DISPATCH`, a fine-grained personal access token
   limited to the kavinsky.net repository with the permission Actions: read and write.
-  It expires; when it does, the release still succeeds with a warning and the daily sync
-  deploys it. Renew it with `gh secret set KAVINSKY_NET_DISPATCH --repo zzFernando/neuroevo-vis`.
+  It expires; when it does, Promote still marks the release as the latest, warns, and the
+  daily sync deploys it. Renew it with `gh secret set KAVINSKY_NET_DISPATCH --repo zzFernando/neuroevo-vis`.
+- This repository: the GitHub environments `staging` and `production`, created by the
+  first run of Release and Promote. Add a required reviewer to `production`
+  (Settings, Environments) to make each promotion wait for an approval.
 - This repository: the `main` ruleset requires a pull request and both CI checks, and
   blocks force pushes and deletion; `v*` and `data-v*` tags cannot be moved or deleted.
 - kavinsky.net: `main` is not protected, which lets the sync push to it.
