@@ -320,21 +320,27 @@ if (!updateDesktop) {
           assert.ok(await opener.evaluate((el) => el === document.activeElement), "Return focus to the run summary button");
           assert.match(await opener.textContent(), new RegExp(labels.tasks.circles));
 
-          // A swipe on the exposed map must not scroll the page behind the sheet, and closing
-          // the sheet must not move the page.
+          // The sheet body scrolls by touch. A swipe on the exposed map must not scroll the page
+          // behind the sheet, now or through its momentum after the sheet closes.
           const mapTop = () => map.evaluate((el) => el.getBoundingClientRect().top);
           await opener.tap();
           await sheet.waitFor({ timeout });
-          const before = await mapTop();
           const session = await page.context().newCDPSession(page);
+          const body = await sheet.locator(".sheet-body").boundingBox();
+          await session.send("Input.synthesizeScrollGesture", {
+            x: body.x + body.width / 2, y: body.y + body.height - 20, yDistance: -150, gestureSourceType: "touch", speed: 1000,
+          });
+          assert.ok(await sheet.locator(".sheet-body").evaluate((el) => el.scrollTop > 0), "Scroll the sheet body by touch");
+          const before = await mapTop();
           await session.send("Input.synthesizeScrollGesture", {
             x: 195, y: Math.max(40, before + 60), yDistance: -300, gestureSourceType: "touch", speed: 2000,
           });
           assert.equal(await mapTop(), before, "Keep the page still behind the open sheet");
           await sheet.getByRole("button", { name: labels.close, exact: true }).tap();
           await sheet.waitFor({ state: "hidden", timeout });
-          assert.equal(await mapTop(), before, "Keep the page where it was when the sheet closes");
           await page.waitForFunction((el) => el === document.activeElement, await opener.elementHandle(), { timeout });
+          await page.waitForTimeout(500);
+          assert.equal(await mapTop(), before, "Keep the page where it was after the sheet closes");
 
           // Safari does not focus a tapped button; focus must still return to the opener.
           await page.evaluate(() => document.activeElement?.blur());
