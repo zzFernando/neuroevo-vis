@@ -114,7 +114,7 @@
       <div>
         <h3 class="font-semibold">{s.network}</h3>
         <p class="text-sm muted mb-2">{s.networkSub}</p>
-        <svg viewBox="0 0 430 308" class="w-full rounded-xl" style="background:var(--canvas);border:1px solid var(--line)" role="img" aria-label={s.network}>
+        <svg viewBox="0 0 430 308" class="network-diagram w-full rounded-xl" style="background:var(--canvas);border:1px solid var(--line)" role="img" aria-label={s.network}>
           {#each IN as n, k}
             {#each Array(16) as _, h}
               <line x1={n.x} y1={n.y} x2={HX} y2={Hy(h)} {...ex(w[k * 16 + h])} />
@@ -132,7 +132,7 @@
           {/each}
           <circle cx={OUT.x} cy={OUT.y} r="15" fill="var(--card)" stroke="var(--fg)" stroke-width="1.8" />
           <text x={OUT.x} y={OUT.y + 4} text-anchor="middle" font-size="11" fill="var(--fg)">σ</text>
-          <text x={OUT.x} y={OUT.y + 32} text-anchor="middle" font-size="11" fill="var(--muted)">{s.output}</text>
+          <text class="network-output-label" x={OUT.x} y={OUT.y + 32} text-anchor="middle" font-size="11" fill="var(--muted)">{s.output}</text>
           <text x={HX} y="300" text-anchor="middle" font-size="11" fill="var(--muted)">tanh × 16</text>
         </svg>
       </div>
