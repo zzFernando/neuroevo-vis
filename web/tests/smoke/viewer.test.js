@@ -107,6 +107,25 @@ async function withProfile(profile, run) {
 }
 
 if (!updateDesktop) {
+  test("iPhone 13: map controls repaint without a generation change", () =>
+    withProfile(profiles.find(({ name }) => name === "iPhone 13"), async (page) => {
+      const run = await openViewer(page);
+      const map = canvasAfterHeading(page, labels.map);
+      const generation = page.getByRole("slider", { name: labels.generationLabel });
+      for (const control of [
+        page.getByRole("radio", { name: labels.colors.fit, exact: true }),
+        page.getByText(labels.flow, { exact: true }),
+        page.getByRole("radio", { name: labels.markersOpt.orig, exact: true }),
+      ]) {
+        await control.scrollIntoViewIfNeeded();
+        const previousImage = await map.evaluate((canvas) => canvas.toDataURL());
+        await control.tap();
+        await waitForPaint(map, previousImage);
+        assert.equal(await generation.inputValue(), String(run.T - 1));
+      }
+    }),
+  );
+
   for (const profile of profiles) {
     const phone = profile.options.hasTouch;
     const action = phone ? "tap" : "click";
