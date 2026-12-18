@@ -48,7 +48,7 @@ commit and data tag).
    its checksum, builds the site (with `WEIGHTS_BASE` as `VITE_WEIGHTS_BASE`; an empty
    variable fails the build) and publishes **pre-release** `vX.Y.Z` with the tarball and
    its checksum. The build runs with a read-only token; a separate job publishes. A re-run
-   for a commit that already has a `v*` tag republishes that version, and a release is
+   of a failed Release run republishes the version it created, and a release is
    never overwritten with the build of another commit. Changes elsewhere (docs, `core.py`,
    workflows) release nothing. For a minor or major version, push the tag by hand on a
    commit of `main`: `git tag -a v1.1.0 -m "v1.1.0" && git push origin v1.1.0`. To

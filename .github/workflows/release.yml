@@ -7,8 +7,8 @@
 #   WEIGHTS_BASE changes).
 #
 # The next version follows the highest v* tag, not the latest release: pre-releases and
-# rollbacks never make a version number be reused. A re-run for a commit that already has
-# a v* tag republishes that version instead of creating a new one.
+# rollbacks never make a version number be reused. A re-run (run attempt > 1) of a commit
+# that already has a v* tag republishes that version instead of creating a new one.
 #
 # The precomputed data is not built here (it needs the Zenodo run bundle): it is the
 # site-data.tar.gz asset of the data release pinned in data.lock. See docs/deploy.md.
@@ -50,7 +50,12 @@ jobs:
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             TAG="$GITHUB_REF_NAME"
           else
-            TAG="$(git tag --points-at "$GITHUB_SHA" --list 'v*' --sort=-v:refname | head -n 1)"
+            TAG=""
+            # A re-run republishes the version its first attempt created; a new run (a merge
+            # or a dispatch, for example after WEIGHTS_BASE changes) always takes a new one.
+            if [ "$GITHUB_RUN_ATTEMPT" -gt 1 ]; then
+              TAG="$(git tag --points-at "$GITHUB_SHA" --list 'v*' --sort=-v:refname | head -n 1)"
+            fi
             if [ -z "$TAG" ]; then
               last="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1)"
               IFS=. read -r major minor patch <<< "${last#v}"
