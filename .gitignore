@@ -216,3 +216,4 @@ web/dist/
 !web/src/lib/
 weights/
 site-data.tar.gz
+staging/public/

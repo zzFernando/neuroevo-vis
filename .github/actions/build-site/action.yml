@@ -1,0 +1,44 @@
+# Builds the viewer exactly as a release does: the data release pinned in data.lock
+# (checksum verified) and the MNIST weights base from the repository variable.
+name: Build the site
+description: Fetch the pinned data, build web/dist and write VERSION and BUILD into it.
+inputs:
+  version:
+    description: Label written to web/dist/VERSION (a release tag, or pr-N for a preview).
+    required: true
+  weights-base:
+    description: Value of VITE_WEIGHTS_BASE (the repository variable WEIGHTS_BASE).
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Fetch the pinned data release
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        source data.lock
+        gh release download "$DATA_TAG" --pattern site-data.tar.gz --clobber
+        echo "$DATA_SHA256  site-data.tar.gz" | sha256sum --check
+        mkdir -p site && tar -xzf site-data.tar.gz -C site
+        test -f site/data/moons_ga_42.json
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 22
+        cache: npm
+        cache-dependency-path: web/package-lock.json
+    - name: Build
+      shell: bash
+      working-directory: web
+      env:
+        VITE_WEIGHTS_BASE: ${{ inputs.weights-base }}
+      run: npm ci && npm run build
+    - name: Stamp the build
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        source data.lock
+        printf '%s\n' "$VERSION" > web/dist/VERSION
+        printf 'version=%s\ncommit=%s\ndata=%s\n' "$VERSION" "$GITHUB_SHA" "$DATA_TAG" > web/dist/BUILD

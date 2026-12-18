@@ -59,6 +59,23 @@ Versions follow semantic versioning from the reader's point of view: a patch fix
 viewer without changing what it shows, a minor adds runs, views or controls, and a major
 changes the method or the meaning of what is drawn.
 
+## Preview of a pull request
+
+A pull request that touches `web/`, `data.lock`, `staging/` or the build is deployed by the
+Preview workflow to a preview channel `pr-N` of the Firebase Hosting site
+`kavinsky-net-staging` (project `kavinsky-net`), which is separate from the production
+site. The build is the one a release would produce: the data pinned in `data.lock`,
+checksum verified, and `WEIGHTS_BASE` as `VITE_WEIGHTS_BASE`. The files are served under
+`/population-field` with the URL rules and cache headers of the production site
+(`staging/firebase.json` mirrors `firebase.json` of kavinsky.net), so relative paths and
+the trailing-slash handling behave as in production; the root redirects to the viewer and
+every response carries `X-Robots-Tag: noindex`. The workflow comments the channel URL on
+the pull request; the channel expires seven days after the last deploy.
+
+Pull requests from forks and from Dependabot receive no secrets and get no preview. Without
+the secret `FIREBASE_SERVICE_ACCOUNT_STAGING`, the workflow builds the site and ends with a
+warning. The preview is not a required check.
+
 ## Publishing new data
 
 ```bash
@@ -82,6 +99,11 @@ release.
 
 ## One-time settings
 
+- This repository: secret `FIREBASE_SERVICE_ACCOUNT_STAGING`, the JSON key of a service
+  account of the project `kavinsky-net` with the roles Firebase Hosting Admin, API Keys
+  Viewer and Cloud Run Viewer (the roles that `firebase init hosting:github` grants). IAM
+  cannot restrict the role to one Hosting site, so the key could also deploy the
+  production site; keep it only in this repository's secrets.
 - This repository: secret `KAVINSKY_NET_DISPATCH`, a fine-grained personal access token
   limited to the kavinsky.net repository with the permission Actions: read and write.
   It expires; when it does, the release still succeeds with a warning and the daily sync

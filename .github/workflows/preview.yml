@@ -1,0 +1,58 @@
+# Deploys each pull request that touches the viewer to a preview channel of the staging
+# site (kavinsky-net-staging), built exactly as a release: the data pinned in data.lock
+# and the MNIST weights base. The action comments the URL on the pull request; the
+# viewer is at <url>/population-field. Channels expire after 7 days. See docs/deploy.md.
+#
+# Pull requests from forks and from Dependabot receive no secrets, so they get no
+# preview; without the secret the job ends with a warning instead of failing.
+name: Preview
+
+on:
+  pull_request:
+    paths:
+      - "web/**"
+      - "data.lock"
+      - "staging/**"
+      - ".github/actions/build-site/**"
+      - ".github/workflows/preview.yml"
+
+permissions:
+  contents: read
+  checks: write
+  pull-requests: write
+
+concurrency:
+  group: preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    env:
+      FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_STAGING }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/build-site
+        with:
+          version: pr-${{ github.event.pull_request.number }}
+          weights-base: ${{ vars.WEIGHTS_BASE }}
+      - name: Lay out the site as in production
+        run: |
+          mkdir -p staging/public/population-field
+          cp -R web/dist/. staging/public/population-field/
+          test -f staging/public/population-field/index.html
+          test -f staging/public/population-field/data/moons_ga_42.json
+      - name: Check the deploy credentials
+        if: env.FIREBASE_SA == ''
+        run: echo "::warning::FIREBASE_SERVICE_ACCOUNT_STAGING is not set; the site was built but not deployed"
+      - name: Deploy to a preview channel
+        if: env.FIREBASE_SA != ''
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_STAGING }}
+          projectId: kavinsky-net
+          entryPoint: staging
+          channelId: pr-${{ github.event.pull_request.number }}
+          expires: 7d
