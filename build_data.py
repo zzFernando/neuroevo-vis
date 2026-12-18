@@ -98,7 +98,7 @@ def export_extras(task, algo, seed, name, d=None):
         WEIGHTS.mkdir(exist_ok=True)
         (WEIGHTS / f"{name}.w8.bin").write_bytes(q.reshape(-1, pops.shape[-1]).tobytes())
         extras["hid"] = hid
-        extras["wq"] = [float(f"{v:.7g}") for v in np.stack([s1, s2], -1).ravel()]
+        extras["wq"] = [round(float(v), 7) if v >= 1e-3 else float(f"{v:.7g}") for v in np.stack([s1, s2], -1).ravel()]
         export_mnist_data(seed)
     if pops.shape[-1] == 48:  # per-individual weights are exported for the 2D tasks only
         scale = float(np.abs(pops).max()) / 32767.0

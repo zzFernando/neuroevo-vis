@@ -3,6 +3,8 @@ import pytest
 
 import build_data
 
+pytestmark = pytest.mark.filterwarnings("error")
+
 
 def _patch_paths(monkeypatch, tmp_path):
     out = tmp_path / "site_data"
@@ -48,13 +50,13 @@ def test_export_extras_2d_valid_and_zero(monkeypatch, tmp_path):
 def test_export_extras_mnist_zero_and_tiny_scale(monkeypatch, tmp_path):
     _, weights, runs = _patch_paths(monkeypatch, tmp_path)
 
-    # MNIST hid=4 -> 784*4 + 4*10 + ... use 784*4 + 100 = 3236 != 48 and != 12704
+    # Any dimension other than 48 or 12704 is treated as hid=4.
     dim = 784 * 4 + 100
     pops = np.zeros((1, 2, dim), dtype=np.float32)
     # Individual 0: all zero in both layers
-    # Individual 1: tiny non-zero in layer 1 (scale < 5e-8), normal in layer 2
+    # Individual 1: tiny non-zero in layer 1 (scale < 5e-8), normal in layer 2 (>= 1e-3)
     pops[0, 1, 0] = 1e-8 * 127.0
-    pops[0, 1, 784 * 4] = 0.5
+    pops[0, 1, 784 * 4] = 0.0011764123 * 127.0
     fit = np.zeros((1, 2), dtype=np.float32)
     np.savez(runs / "mnist_cma_es_seed0.npz", populations=pops, fitnesses=fit)
 
@@ -65,7 +67,8 @@ def test_export_extras_mnist_zero_and_tiny_scale(monkeypatch, tmp_path):
     assert d["wq"][1] == 1.0
     # Individual 1: tiny layer-1 scale is preserved with significant digits (not rounded to 0)
     assert d["wq"][2] == pytest.approx(1e-8, rel=1e-6)
-    assert d["wq"][3] == pytest.approx(0.5 / 127.0, rel=1e-6)
+    # Individual 1: layer-2 scale >= 1e-3 pins round(v, 7) behaviour
+    assert d["wq"][3] == 0.0011764
 
     q = np.frombuffer((weights / "mnist_cma_0.w8.bin").read_bytes(), dtype=np.int8).reshape(1, 2, dim)
     assert np.all(q[0, 0] == 0)
