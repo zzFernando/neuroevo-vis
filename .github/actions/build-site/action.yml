@@ -23,7 +23,7 @@ runs:
         echo "$DATA_SHA256  site-data.tar.gz" | sha256sum --check
         mkdir -p site && tar -xzf site-data.tar.gz -C site
         test -f site/data/moons_ga_42.json
-    - uses: actions/setup-node@v7
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: 22
         cache: npm
