@@ -11,6 +11,10 @@ export function parseMnist(buf) {
 }
 
 export function dequantize(q, scales, hid) {
+  if (q.length !== hid * 794) throw new Error("invalid MNIST weight record length");
+  if (!Number.isFinite(scales[0]) || !Number.isFinite(scales[1])) {
+    throw new Error("invalid MNIST weight scales");
+  }
   const w = new Float32Array(q.length), n1 = 784 * hid;
   for (let k = 0; k < n1; k++) w[k] = q[k] * scales[0];
   for (let k = n1; k < q.length; k++) w[k] = q[k] * scales[1];
