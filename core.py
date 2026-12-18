@@ -189,14 +189,28 @@ def stable_cells(per_t, eligible, n_boot: int = 500, block: int = 5, seed: int =
     return out
 
 
-def window_field(tr: Transitions, ts, grid: int = 22) -> Field:
+def window_field(
+    tr: Transitions,
+    ts,
+    grid: int = 22,
+    min_cnt: int = 10,
+    min_nt: int = 5,
+    n_boot: int | None = None,
+    block: int | None = None,
+    seed: int | None = None,
+) -> Field:
     su, sv, cnt, nt, ru, rv, mc, per_t = _cell_arrays(tr, ts, grid)
     with np.errstate(invalid="ignore", divide="ignore"):
         u = np.where(cnt > 0, su / cnt, np.nan)
         v = np.where(cnt > 0, sv / cnt, np.nan)
         R = np.hypot(ru, rv) / np.where(mc > 0, mc, np.nan)
-    eligible = (cnt >= 10) & (nt >= 5)
-    stable = stable_cells(per_t, eligible) if eligible.any() and len(ts) >= 5 else np.zeros_like(eligible)
+    eligible = (cnt >= min_cnt) & (nt >= min_nt)
+    boot_kw = {k: v for k, v in (("n_boot", n_boot), ("block", block), ("seed", seed)) if v is not None}
+    stable = (
+        stable_cells(per_t, eligible, **boot_kw)
+        if eligible.any() and len(ts) >= 5  # minimum window length, independent of min_nt
+        else np.zeros_like(eligible)
+    )
     tier = np.where(stable, 3, np.where(eligible, 2, np.where(cnt > 0, 1, 0)))
     return Field(cnt, nt, u, v, 1.0 - R, tier)
 

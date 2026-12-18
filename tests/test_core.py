@@ -126,3 +126,11 @@ def test_summary_stats_requires_two_generations():
     tr = core.collect_transitions(np.zeros((2, 5, 2)), np.zeros((2, 5, 2)), grid=22)
     with pytest.raises(ValueError, match="T >= 2"):
         core.summary_stats(z, tr)
+
+
+def test_window_field_accepts_bootstrap_kwargs():
+    z = drifting_population()
+    tr = core.collect_transitions(z, z, grid=22)
+    f_default = core.window_field(tr, list(range(T - 1)), grid=22)
+    f_explicit = core.window_field(tr, list(range(T - 1)), grid=22, min_cnt=10, min_nt=5, n_boot=500, block=5, seed=0)
+    assert np.array_equal(f_default.tier, f_explicit.tier)
