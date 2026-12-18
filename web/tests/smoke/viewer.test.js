@@ -200,6 +200,60 @@ if (!updateDesktop) {
           await close.waitFor();
         }),
       );
+
+      test(`${profile.name}: joint map taps pick the nearest marker and preserve selection on a miss`, () =>
+        withProfile(profile, async (page) => {
+          const run = await openViewer(page);
+          const canvas = canvasAfterHeading(page, labels.map);
+          const { width, height } = await canvas.evaluate((el) => ({
+            width: el.clientWidth, height: el.clientHeight,
+          }));
+          const bbox = bounds(run.hex);
+          const projection = mapper(width, height, bbox);
+          const points = Array.from({ length: run.N * run.T }, (_, index) => ({
+            x: projection.X(run.hex[2 * index]),
+            y: projection.Y(run.hex[2 * index + 1]),
+            index,
+          }));
+          const nearest = (x, y) => points.reduce((best, point) => {
+            const distance = Math.hypot(point.x - x, point.y - y);
+            return distance < best.distance ? { point, distance } : best;
+          }, { distance: Infinity });
+          const expectSelection = (index) => page.getByRole("heading", {
+            name: labels.sel.individual(index % run.N, Math.floor(index / run.N)),
+            exact: true,
+          }).waitFor();
+
+          const samples = [
+            points.find(({ x }) => x === projection.X(bbox.x0)),
+            nearest(width / 2, height / 2).point,
+            points.find(({ x }) => x === projection.X(bbox.x1)),
+          ];
+          for (const { x, y, index } of samples) {
+            await canvas.tap({ position: { x, y } });
+            await expectSelection(index);
+          }
+
+          let near;
+          let miss;
+          for (let y = 4; y < height - 4 && !(near && miss); y += 4) {
+            for (let x = 4; x < width - 4 && !(near && miss); x += 4) {
+              const { point, distance } = nearest(x, y);
+              // A tap can be rounded to a whole CSS pixel. Use an offset with an unambiguous nearest marker.
+              if (!near && distance > 20 && distance < 24 && point.index !== samples.at(-1).index &&
+                  [[-1, -1], [-1, 1], [1, -1], [1, 1]].every(([dx, dy]) => nearest(x + dx, y + dy).point === point)) {
+                near = { x, y, index: point.index };
+              }
+              if (distance > 30) miss ??= { x, y };
+            }
+          }
+          assert.ok(near && miss, "The recorded map has a near tap and an empty area");
+          await canvas.tap({ position: { x: near.x, y: near.y } });
+          await expectSelection(near.index);
+          await canvas.tap({ position: miss });
+          await expectSelection(near.index);
+        }),
+      );
     }
 
     const task = phone ? "mnist" : "mnist-h4";

@@ -176,8 +176,12 @@
   // pick an individual on the joint map (nearest marker; the highlighted generation wins ties)
   function onMapClick(e) {
     if (!mapGeo || !D) return;
-    const r = mapEl.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, { m, P } = mapGeo, N = D.N;
-    const radiusSquared = 16 * 16, tieTolerance = 1e-6;
+    const coarse = e.pointerType === "touch" || (!e.pointerType && matchMedia("(pointer: coarse)").matches);
+    const r = mapEl.getBoundingClientRect();
+    const px = e.clientX - r.left - (coarse ? mapEl.clientLeft : 0);
+    const py = e.clientY - r.top - (coarse ? mapEl.clientTop : 0);
+    const { m, P } = mapGeo, N = D.N;
+    const radiusSquared = coarse ? 26 ** 2 : 16 ** 2, tieTolerance = 1e-6;
     let best = null, bestDistance = radiusSquared, highlighted = null, highlightedDistance = radiusSquared;
     for (let k = 0; k < D.T; k++) for (let i = 0; i < N; i++) {
       const dx = m.X(P[(k * N + i) * 2]) - px, dy = m.Y(P[(k * N + i) * 2 + 1]) - py;
