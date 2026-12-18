@@ -106,9 +106,15 @@
   });
   function togglePlay() { if (!D) return; if (!playing && gen >= D.T - 1) gen = 0; playing = !playing; }
   function onKey(e) {
-    if (!D || e.defaultPrevented || e.target.closest?.("button, summary, input, select, textarea")) return;
-    if (e.code === "Space") { e.preventDefault(); togglePlay(); }
-    else if (e.key === "ArrowRight") gen = Math.min(D.T - 1, gen + 1);
+    if (!D || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.code === "Space") {
+      if (e.target.closest?.("button, summary, input:not([type=range]), select, textarea")) return;
+      e.preventDefault();
+      togglePlay();
+      return;
+    }
+    if (e.target.closest?.("input, select, textarea")) return;
+    if (e.key === "ArrowRight") gen = Math.min(D.T - 1, gen + 1);
     else if (e.key === "ArrowLeft") gen = Math.max(0, gen - 1);
   }
 
