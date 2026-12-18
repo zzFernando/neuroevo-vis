@@ -3,6 +3,7 @@
   import { T } from "./lib/i18n.js";
   import { drawMap, drawField, drawCurve, viridis, fitColor } from "./lib/draw.js";
   import Seg from "./lib/Seg.svelte";
+  import { nextCell, NAV_KEYS } from "./lib/cellnav.js";
   import Backdrop from "./lib/Backdrop.svelte";
   import Field from "./lib/Field.svelte";
   import Detail from "./lib/Detail.svelte";
@@ -131,7 +132,12 @@
   const bg = $derived(dark ? "#0c1016" : "#fbfaf7");
   // each canvas is redrawn only when one of its own inputs changes
   function renderMap() { if (D && mapEl) mapGeo = drawMap(mapEl, D, { gen, color, win, markers, flow, dark, bg, sel }); }
-  function renderField() { if (D && fieldEl) fieldGeo = drawField(fieldEl, D, { gen, win, shade, dark, bg, hover, sel }); }
+  function renderField() {
+    if (!D || !fieldEl) return;
+    fieldGeo = drawField(fieldEl, D, { gen, win, shade, dark, bg, hover, sel });
+    if (hover?.key) tip = cellCentre(hover.ix, hover.iy);  // keeps a keyboard tooltip on its cell after a resize
+  }
+  const cellCentre = (ix, iy) => { const { m, cw, ch, b } = fieldGeo; return { px: m.X(b.x0 + (ix + 0.5) * cw), py: m.Y(b.y0 + (iy + 0.5) * ch) }; };
   function renderCurve() { if (D && curveEl) drawCurve(curveEl, D, { gen, line: dark ? "rgba(255,255,255,.1)" : "#d8d4ca", muted: dark ? "#8a919c" : "#6f6b60", fg: dark ? "#eef1f5" : "#14130f" }); }
   $effect(renderMap);
   $effect(renderField);
@@ -183,6 +189,19 @@
   }
   function pick(g, i) { sel = { g, i }; gen = g; }
 
+  // keyboard path to a selection: an index in the current generation, or its best or worst member
+  let pickNo = $state(1);
+  function pickExtreme(best) {
+    if (!D) return;
+    let k = 0;
+    for (let q = 1; q < D.N; q++) { const f = D.fitness[gen * D.N + q], v = D.fitness[gen * D.N + k]; if (best ? f > v : f < v) k = q; }
+    pick(gen, k);
+  }
+  function pickIndex(e) {
+    e.preventDefault();
+    if (D && Number.isInteger(pickNo) && pickNo >= 1 && pickNo <= D.N) pick(gen, pickNo - 1);
+  }
+
   // field hover
   function onFieldMove(e) {
     if (!fieldGeo || !D) return;
@@ -191,8 +210,19 @@
     const ix = Math.floor((x - b.x0) / cw), iy = Math.floor((y - b.y0) / ch), G = D.grid;
     if (ix < 0 || iy < 0 || ix >= G || iy >= G || !D.windows[win].count[iy * G + ix]) { hover = null; return; }
     // the field is redrawn only when the hovered cell changes; within a cell only the tooltip moves
-    if (hover?.ix !== ix || hover?.iy !== iy) hover = { ix, iy };
+    if (hover?.key || hover?.ix !== ix || hover?.iy !== iy) hover = { ix, iy };
     tip = { px: e.clientX - r.left, py: e.clientY - r.top };
+  }
+  // keyboard inspection of the field (cellnav.js); the tooltip of a keyboard cell is anchored
+  // at the cell centre by renderField, so it follows the canvas when it is resized
+  function onFieldKey(e) {
+    if (!D || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === "Escape") { if (hover) { hover = null; e.preventDefault(); } return; }
+    if (!NAV_KEYS.includes(e.key)) return;
+    e.preventDefault();  // these keys inspect cells here instead of changing the generation
+    const W = D.windows[win], G = D.grid, has = (ix, iy) => W.count[iy * G + ix] > 0;
+    const n = nextCell(has, G, hover ? [hover.ix, hover.iy] : null, e.key);
+    if (n && fieldGeo) { tip = cellCentre(n[0], n[1]); hover = { ix: n[0], iy: n[1], key: true }; }
   }
   const cellInfo = $derived.by(() => {
     if (!hover || !D) return null;
@@ -280,13 +310,30 @@
               <div class="flex items-center gap-2"><span>{t.legendFitRed}</span><span class="h-2.5 flex-1 rounded-full" style="background:linear-gradient(90deg,{stops((x) => fitColor(x * 0.69), 6)},{stops((x) => fitColor(0.71 + x * 0.29), 4)})"></span><span>{t.legendFitGreen}</span></div>
             {/if}
           </div>
+          <form class="mt-3 flex flex-wrap items-center gap-2 text-sm" onsubmit={pickIndex}>
+            <label class="inline-flex items-center gap-2">{t.pickLabel}
+              <input type="number" min="1" max={D ? D.N : 50} step="1" bind:value={pickNo} aria-describedby="pick-hint"
+                class="w-16 rounded-lg px-2 py-1 tabular-nums" style="background:var(--canvas);border:1px solid var(--line);color:var(--fg)" />
+            </label>
+            <button type="submit" class="card px-3 py-1">{t.pickGo}</button>
+            <span id="pick-hint" class="text-xs muted">{t.pickHint(gen, D ? D.N : 50)}</span>
+            <span class="flex gap-2 sm:ml-auto">
+              <button type="button" class="card px-3 py-1" onclick={() => pickExtreme(true)}>{t.sel.best}</button>
+              <button type="button" class="card px-3 py-1" onclick={() => pickExtreme(false)}>{t.sel.worst}</button>
+            </span>
+          </form>
         </section>
         <section class="card p-4">
           <h2 class="font-semibold">{t.field}</h2>
           <p class="text-sm muted mb-3">{t.fieldSub}</p>
-          <div class="relative">
+          <!-- The wrapper takes focus and the keys, since a canvas cannot have an interactive role.
+               ARIA "application" hands the keys to this element; Svelte counts it as non-interactive. -->
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+          <div class="field-keys relative rounded-xl" tabindex="0" role="application" aria-label={t.fieldKeys} aria-describedby="cell-live"
+            onkeydown={onFieldKey} onblur={() => { if (hover?.key) hover = null; }}>
             <canvas bind:this={fieldEl} class="w-full aspect-square rounded-xl" style="background:var(--canvas);border:1px solid var(--line)"
-              onpointermove={onFieldMove} onpointerleave={() => (hover = null)}></canvas>
+              onpointermove={onFieldMove} onpointerleave={() => { if (!hover?.key) hover = null; }}></canvas>
+            <div id="cell-live" class="sr-only" aria-live="polite">{#if hover?.key && cellInfo}{t.cellAt(hover.ix, hover.iy)}. {cellInfo.count} {t.segments}, {cellInfo.nt} {t.transitions}. {t.dispersion}: {cellInfo.disp == null ? "–" : cellInfo.disp.toFixed(2)}. {t.evidence}: {cellInfo.tier === 3 ? t.tier3 : cellInfo.tier === 2 ? t.tier2 : t.tier1}.{/if}</div>
             {#if hover && cellInfo}
               <div class="pointer-events-none absolute z-20 rounded-lg px-3 py-2 text-xs shadow-lg" style="left:{Math.min(tip.px + 14, 9999)}px;top:{tip.py + 14}px;background:var(--fg);color:var(--bg);max-width:220px">
                 <div class="font-semibold mb-0.5">{t.cell}</div>
