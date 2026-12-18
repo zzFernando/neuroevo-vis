@@ -1,8 +1,14 @@
-# Builds the static site, publishes it as a GitHub release and asks kavinsky.net to deploy it.
+# Builds the static site, publishes it as a pre-release and deploys it to the staging site.
+# Production receives a version only through the Promote workflow (promote.yml).
 #
 # - A merge into main that touches web/ or data.lock releases the next patch version.
 # - A v* tag pushed by hand releases that version (use it for minor and major versions).
-# - workflow_dispatch releases the next patch version (for example after WEIGHTS_BASE changes).
+# - workflow_dispatch on main releases the next patch version (for example after
+#   WEIGHTS_BASE changes).
+#
+# The next version follows the highest v* tag, not the latest release: pre-releases and
+# rollbacks never make a version number be reused. A re-run (run attempt > 1) of a commit
+# that already has a v* tag republishes that version instead of creating a new one.
 #
 # The precomputed data is not built here (it needs the Zenodo run bundle): it is the
 # site-data.tar.gz asset of the data release pinned in data.lock. See docs/deploy.md.
@@ -16,74 +22,128 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: release
+  group: release-${{ github.ref_type }}
   cancel-in-progress: false
 
 jobs:
-  site:
+  # Runs third-party code (npm ci) with a read-only token and no stored credentials.
+  build:
     runs-on: ubuntu-latest
-    env:
-      GH_TOKEN: ${{ github.token }}
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
-      - name: Choose the version
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: v
+        name: Choose the version
         run: |
+          git fetch --quiet origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_SHA is not on main; releases are built only from main"
+            exit 1
+          fi
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             TAG="$GITHUB_REF_NAME"
           else
-            last="$(gh release view --json tagName --jq .tagName)"
-            IFS=. read -r major minor patch <<< "${last#v}"
-            TAG="v$major.$minor.$((patch + 1))"
+            TAG=""
+            # A re-run republishes the version its first attempt created; a new run (a merge
+            # or a dispatch, for example after WEIGHTS_BASE changes) always takes a new one.
+            if [ "$GITHUB_RUN_ATTEMPT" -gt 1 ]; then
+              TAG="$(git tag --points-at "$GITHUB_SHA" --list 'v*' --sort=-v:refname | head -n 1)"
+            fi
+            if [ -z "$TAG" ]; then
+              last="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1)"
+              IFS=. read -r major minor patch <<< "${last#v}"
+              TAG="v${major:-0}.${minor:-0}.$(( ${patch:-0} + 1 ))"
+            fi
           fi
           case "$TAG" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "::error::bad version $TAG"; exit 1 ;; esac
-          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "releasing $TAG from $GITHUB_SHA"
-      - name: Fetch the pinned data release
-        run: |
-          source data.lock
-          gh release download "$DATA_TAG" --pattern site-data.tar.gz
-          echo "$DATA_SHA256  site-data.tar.gz" | sha256sum --check
-          mkdir -p site && tar -xzf site-data.tar.gz -C site
-          test -f site/data/moons_ga_42.json
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - name: Build
-        working-directory: web
+      - name: Require the weights base
         env:
-          VITE_WEIGHTS_BASE: ${{ vars.WEIGHTS_BASE }}
-        run: npm ci && npm run build
+          WEIGHTS_BASE: ${{ vars.WEIGHTS_BASE }}
+        run: |
+          if [ -z "$WEIGHTS_BASE" ]; then
+            echo "::error::the repository variable WEIGHTS_BASE is empty; MNIST details would fail"
+            exit 1
+          fi
+      - uses: ./.github/actions/build-site
+        with:
+          version: ${{ steps.v.outputs.tag }}
+          weights-base: ${{ vars.WEIGHTS_BASE }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: site
+          path: web/dist
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.build.outputs.tag }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: site
+          path: dist
       - name: Package
         run: |
-          source data.lock
-          printf '%s\n' "$TAG" > web/dist/VERSION
-          printf 'version=%s\ncommit=%s\ndata=%s\n' "$TAG" "$GITHUB_SHA" "$DATA_TAG" > web/dist/BUILD
-          tar -czf "population-field-$TAG.tar.gz" -C web/dist .
+          tar -czf "population-field-$TAG.tar.gz" -C dist .
           sha256sum "population-field-$TAG.tar.gz" > "population-field-$TAG.tar.gz.sha256"
-      - name: Publish the release
+      - name: Publish the pre-release
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
+            commit="$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)"
+            if [ "$commit" != "$GITHUB_SHA" ]; then
+              echo "::error::release $TAG exists for $commit, not for $GITHUB_SHA; refusing to overwrite it"
+              exit 1
+            fi
             gh release upload "$TAG" population-field-"$TAG".tar.gz* --clobber
           elif [ "$GITHUB_REF_TYPE" = tag ]; then
-            gh release create "$TAG" population-field-"$TAG".tar.gz* --verify-tag --generate-notes --title "$TAG"
+            gh release create "$TAG" population-field-"$TAG".tar.gz* --verify-tag --prerelease --generate-notes --title "$TAG"
           else
-            gh release create "$TAG" population-field-"$TAG".tar.gz* --target "$GITHUB_SHA" --generate-notes --title "$TAG"
+            gh release create "$TAG" population-field-"$TAG".tar.gz* --target "$GITHUB_SHA" --prerelease --generate-notes --title "$TAG"
           fi
-      # A release made with GITHUB_TOKEN starts no workflow, and kavinsky.net is another
-      # repository, so its sync is dispatched with a fine-grained token (Actions: write on
-      # kavinsky.net only). Without the secret, the daily sync of kavinsky.net picks it up.
-      - name: Deploy to kavinsky.net
-        env:
-          DISPATCH_TOKEN: ${{ secrets.KAVINSKY_NET_DISPATCH }}
-        run: |
-          if [ -z "$DISPATCH_TOKEN" ]; then
-            echo "::warning::KAVINSKY_NET_DISPATCH is not set; kavinsky.net will sync on its daily schedule"
-            exit 0
-          fi
-          GH_TOKEN="$DISPATCH_TOKEN" gh workflow run sync-population-field.yml --repo zzFernando/kavinsky.net -f version="$TAG"
-          echo "dispatched the kavinsky.net sync for $TAG"
+
+  staging:
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: https://kavinsky-net-staging.web.app/population-field
+    concurrency:
+      group: staging-live
+      cancel-in-progress: false
+    env:
+      FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_STAGING }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: staging
+      - uses: actions/download-artifact@v8
+        with:
+          name: site
+          path: staging/public/population-field
+      - name: Check the deploy credentials
+        if: env.FIREBASE_SA == ''
+        run: echo "::warning::FIREBASE_SERVICE_ACCOUNT_STAGING is not set; ${{ needs.build.outputs.tag }} was released but not deployed to staging"
+      - name: Deploy to the staging site
+        if: env.FIREBASE_SA != ''
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_STAGING }}
+          projectId: kavinsky-net
+          entryPoint: staging
+          channelId: live

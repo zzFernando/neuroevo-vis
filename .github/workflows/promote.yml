@@ -1,0 +1,59 @@
+# Promotes a release to production: marks it as the latest release and asks kavinsky.net
+# to deploy it. Production serves the latest release, so promoting an older version is
+# also the rollback. See docs/deploy.md.
+name: Promote
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release tag to put in production (empty: the newest v* release)"
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: promote
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://kavinsky.net/population-field
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      REQUESTED: ${{ inputs.version }}
+    steps:
+      - name: Choose the version
+        run: |
+          TAG="${REQUESTED:-$(gh release list --exclude-drafts --limit 100 --json tagName --jq '.[].tagName' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)}"
+          case "$TAG" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "::error::not a viewer release: $TAG"; exit 1 ;; esac
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+      - name: Verify the release
+        run: |
+          gh release download "$TAG" --pattern "population-field-$TAG.tar.gz*"
+          sha256sum --check "population-field-$TAG.tar.gz.sha256"
+          tar -xzf "population-field-$TAG.tar.gz" ./VERSION
+          test "$(cat VERSION)" = "$TAG"
+      - name: Mark it as the latest release
+        run: gh release edit "$TAG" --prerelease=false --latest
+      # kavinsky.net is another repository, so its sync is dispatched with a fine-grained
+      # token (Actions: write on kavinsky.net only). Without it, or if it has expired, the
+      # daily sync of kavinsky.net deploys the latest release instead.
+      - name: Deploy to kavinsky.net
+        env:
+          DISPATCH_TOKEN: ${{ secrets.KAVINSKY_NET_DISPATCH }}
+        run: |
+          if [ -z "$DISPATCH_TOKEN" ]; then
+            echo "::warning::KAVINSKY_NET_DISPATCH is not set; kavinsky.net will deploy $TAG on its daily schedule"
+            exit 0
+          fi
+          if GH_TOKEN="$DISPATCH_TOKEN" gh workflow run sync-population-field.yml --repo zzFernando/kavinsky.net -f version="$TAG"; then
+            echo "dispatched the kavinsky.net sync for $TAG"
+          else
+            echo "::warning::the dispatch failed (expired token?); kavinsky.net will deploy $TAG on its daily schedule"
+          fi

@@ -96,8 +96,10 @@ with Vite and Tailwind CSS, rendering to canvas.
 
 ## Release and deploy
 
-Deployment is automatic: a merge into `main` that touches `web/` or `data.lock` releases
-the next patch version, and the release is committed to
-[kavinsky.net](https://github.com/zzFernando/kavinsky.net) and deployed a few minutes
-later. The steps, the role of `data.lock`, rollback and how to publish new data are
+Each pull request that touches the viewer gets a preview URL. A merge into `main` that
+touches `web/` or `data.lock` releases the next patch version as a pre-release and deploys
+it to the staging site <https://kavinsky-net-staging.web.app/population-field>. Production
+receives a version only when it is promoted with the Promote workflow, which commits the
+release to [kavinsky.net](https://github.com/zzFernando/kavinsky.net). The steps, the role
+of `data.lock`, rollback and how to publish new data are
 described in [docs/deploy.md](docs/deploy.md).
