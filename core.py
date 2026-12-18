@@ -16,6 +16,7 @@ import numpy as np
 from scipy.optimize import linear_sum_assignment
 from scipy.spatial.distance import cdist
 
+
 def joint_umap(weights: np.ndarray, seed: int = 42) -> np.ndarray:
     """One UMAP fitted to every individual of every generation (raw weights)."""
     import umap
@@ -156,7 +157,7 @@ def stable_cells(per_t, eligible, n_boot: int = 500, block: int = 5, seed: int =
     Stable: 2.5th percentile of the projection on the observed direction is positive,
     >= 95% of bootstrap vectors lie in the same half-plane, and the 95th percentile of
     the angular deviation is <= 45 degrees."""
-    A, G, _, _ = per_t.shape
+    A = per_t.shape[0]
     rng = np.random.default_rng(seed)
     nb = int(np.ceil(A / block))
     starts = rng.integers(0, A, size=(n_boot, nb))
