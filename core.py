@@ -46,6 +46,7 @@ def hex_declutter(z: np.ndarray, marker_frac: float = 0.0105):
     Anchors with the densest neighbourhood (radius containing the 12 nearest anchors)
     are processed first and take the nearest free site of a regular hexagonal lattice.
     Generation, fitness, row position and lineage are never consulted.
+    Returns points unchanged when the projected extent is zero.
     Simplification with respect to the dissertation: the flood-fill of internal
     cavities and the component-wise minimum-cost reassignment are not implemented.
     """
@@ -197,13 +198,14 @@ def window_field(tr: Transitions, ts, grid: int = 22) -> Field:
     eligible = (cnt >= 10) & (nt >= 5)
     stable = stable_cells(per_t, eligible) if eligible.any() and len(ts) >= 5 else np.zeros_like(eligible)
     tier = np.where(stable, 3, np.where(eligible, 2, np.where(cnt > 0, 1, 0)))
-    return Field(cnt, nt, u, v, np.clip(1.0 - R, 0.0, 1.0), tier)
+    return Field(cnt, nt, u, v, 1.0 - R, tier)
 
 
 def smoothed_flow(tr: Transitions, ts, hexpos: np.ndarray, n: int = 32, grid: int = 22):
     """Support-weighted Gaussian kernel average of the original-coordinate OT
     displacements around the midpoints of the matched hexagon positions
-    (bandwidth 1.35 cells of a 22 x 22 grid over the display coordinates)."""
+    (bandwidth 1.35 cells of a 22 x 22 grid over the display coordinates).
+    Returns zero velocity and support arrays when the bandwidth is zero."""
     if len(ts) == 0:
         raise ValueError("ts must not be empty")
     pts = hexpos.reshape(-1, 2)

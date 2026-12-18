@@ -80,14 +80,18 @@ def export_mnist_data(seed):
                      + y[idx].astype(np.uint8).tobytes() + sub.astype(np.uint8).tobytes())
 
 
+def _check_weight_dim(dim):
+    if dim not in (48, 3176, 12704):
+        raise ValueError(f"Unsupported weight dimension: {dim}")
+
+
 def export_extras(task, algo, seed, name, d=None):
     """Per-individual data for the details panel: int16 weights (<id>.w.bin), the fitness of
     every individual, the recorded parent (SimpleGA only) and the 2D dataset of the task."""
     rec = np.load(run_file(task, algo, seed), allow_pickle=True)
     pops = rec["populations"].astype(np.float32)
     dim = pops.shape[-1]
-    if dim not in (48, 3176, 12704):
-        raise ValueError(f"Unsupported weight dimension: {dim}")
+    _check_weight_dim(dim)
     extras = {"fitness": nn(rec["fitnesses"], 4)}
     if dim != 48:
         hid = 16 if dim == 12704 else 4
@@ -126,6 +130,7 @@ def export_extras(task, algo, seed, name, d=None):
 def build_one(task, algo, seed):
     rec = np.load(run_file(task, algo, seed), allow_pickle=True)
     pops, fit = rec["populations"].astype(float), rec["fitnesses"].astype(float)
+    _check_weight_dim(pops.shape[-1])
     z = core.joint_umap(pops, seed=42)
     hexpos = core.hex_declutter(z)
     tr = core.collect_transitions(z, hexpos, GRID)

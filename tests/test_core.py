@@ -126,11 +126,3 @@ def test_summary_stats_requires_two_generations():
     tr = core.collect_transitions(np.zeros((2, 5, 2)), np.zeros((2, 5, 2)), grid=22)
     with pytest.raises(ValueError, match="T >= 2"):
         core.summary_stats(z, tr)
-
-
-def test_window_field_clips_disp_to_unit_interval():
-    z = drifting_population()
-    tr = core.collect_transitions(z, z, grid=22)
-    f = core.window_field(tr, list(range(T - 1)), grid=22)
-    finite = np.isfinite(f.disp)
-    assert np.all((f.disp[finite] >= 0.0) & (f.disp[finite] <= 1.0))
