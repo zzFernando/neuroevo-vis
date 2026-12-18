@@ -21,7 +21,16 @@
   const metrics = $derived(isMnist ? (ev ? { acc: ev.acc } : null) : w && data ? lossAcc(w, data.X, data.y) : null);
   let wrong = $state(0);
 
+  // redraw when the canvas changes size; drawTask measures it and the device pixel ratio
+  let taskSize = $state(0);
   $effect(() => {
+    if (!taskEl) return;
+    const ro = new ResizeObserver(() => taskSize++);
+    ro.observe(taskEl);
+    return () => ro.disconnect();
+  });
+  $effect(() => {
+    taskSize;
     if (w && data && taskEl) wrong = drawTask(taskEl, w, data, { bg: dark ? "#0c1016" : "#fbfaf7", dark });
   });
 
