@@ -6,7 +6,7 @@
   import Backdrop from "./lib/Backdrop.svelte";
   import Field from "./lib/Field.svelte";
   import Detail from "./lib/Detail.svelte";
-  import { parseMnist, dequantize } from "./lib/mnist.js";
+  import { readMnist, dequantize } from "./lib/mnist.js";
   const WB = import.meta.env.VITE_WEIGHTS_BASE || "weights/";
   // fetch that rejects on HTTP errors, so a missing file reaches .catch instead of being parsed
   const get = (url, opts) => fetch(url, opts).then((r) => { if (!r.ok) throw new Error(`${r.status} ${url}`); return r; });
@@ -24,8 +24,8 @@
   let task = $state("moons"), algo = $state("ga"), seed = $state("42");
   let color = $state("gen"), win = $state("all"), markers = $state("hex"), flow = $state(true), shade = $state("occ");
   let gen = $state(79), playing = $state(false), speed = $state("1");
-  let D = $state(null), status = $state("loading"), hover = $state(null);
-  let sel = $state(null), wbuf = $state(null), dataset = $state(null), mapGeo = null, wmn = $state(null), wfail = $state(false);
+  let D = $state(null), status = $state("loading"), hover = $state(null), tip = $state(null);
+  let sel = $state(null), wbuf = $state(null), dataset = $state(null), mapGeo = null, wmn = $state(null), wmnFor = $state(""), wfail = $state(false);
   const wcache = new Map(), dcache = new Map();
 
   let mapEl, fieldEl, curveEl, fieldGeo = null;
@@ -59,7 +59,7 @@
   // MNIST: one individual is read from the big int8 file with a byte-range request
   $effect(() => {
     if (!sel || !task.startsWith("mnist") || !D || !D.wq || D.task !== task || D.algo !== algo || String(D.seed) !== seed) return;
-    const id = `${task}_${algo}_${seed}`, d = D.hid * 794, off = (sel.g * D.N + sel.i) * d, k = sel.g * D.N + sel.i;
+    const id = `${task}_${algo}_${seed}`, d = D.hid * 794, off = (sel.g * D.N + sel.i) * d, k = sel.g * D.N + sel.i, own = `${id}/${sel.g}/${sel.i}`;
     const weightsRequest = new AbortController(), datasetRequest = new AbortController();
     let live = true; wmn = null; wfail = false;
     fetch(`${WB}${id}.w8.bin`, { signal: weightsRequest.signal, headers: { Range: `bytes=${off}-${off + d - 1}` } })
@@ -70,10 +70,10 @@
         }
         return r.arrayBuffer();
       })
-      .then((b) => { if (live) wmn = dequantize(new Int8Array(b), [D.wq[2 * k], D.wq[2 * k + 1]], D.hid); })
+      .then((b) => { if (live) { wmn = dequantize(new Int8Array(b), [D.wq[2 * k], D.wq[2 * k + 1]], D.hid); wmnFor = own; } })
       .catch(() => { if (live) wfail = true; });
     const did = `mnist_${seed}`;
-    (dcache.has(did) ? Promise.resolve(dcache.get(did)) : get(`data/mnist_data_${seed}.bin`, { signal: datasetRequest.signal }).then((r) => r.arrayBuffer()).then((b) => { const p = parseMnist(b); dcache.set(did, p); return p; }))
+    (dcache.has(did) ? Promise.resolve(dcache.get(did)) : get(`data/mnist_data_${seed}.bin`, { signal: datasetRequest.signal }).then((r) => r.arrayBuffer()).then((b) => { const p = { ...readMnist(b), key: did, buf: b }; dcache.set(did, p); return p; }))
       .then((p) => { if (live) dataset = p; }).catch(() => { if (live) wfail = true; });
     return () => {
       live = false;
@@ -82,7 +82,8 @@
     };
   });
   const wsel = $derived.by(() => {
-    if (task.startsWith("mnist")) return wmn;
+    // only the weights of the current selection, so a stale record is never evaluated under a new one
+    if (task.startsWith("mnist")) return sel && wmnFor === `${task}_${algo}_${seed}/${sel.g}/${sel.i}` ? wmn : null;
     if (!sel || !wbuf || !D) return null;
     const o = (sel.g * D.N + sel.i) * 48, out = new Float64Array(48);
     for (let q = 0; q < 48; q++) out[q] = wbuf[o + q] * D.wscale;
@@ -99,15 +100,19 @@
   });
 
   const bg = $derived(dark ? "#0c1016" : "#fbfaf7");
-  function render() {
-    if (!D || !mapEl) return;
-    const o = { gen, color, win, markers, flow, shade, dark, bg, hover, sel };
-    mapGeo = drawMap(mapEl, D, o);
-    fieldGeo = drawField(fieldEl, D, o);
-    drawCurve(curveEl, D, { gen, line: dark ? "rgba(255,255,255,.1)" : "#d8d4ca", muted: dark ? "#8a919c" : "#6f6b60", fg: dark ? "#eef1f5" : "#14130f" });
-  }
-  $effect(() => { gen; color; win; markers; flow; shade; dark; hover; D; lang; sel; render(); });
-  onMount(() => { const ro = new ResizeObserver(render); [mapEl, fieldEl, curveEl].forEach((e) => ro.observe(e)); return () => ro.disconnect(); });
+  // each canvas is redrawn only when one of its own inputs changes
+  function renderMap() { if (D && mapEl) mapGeo = drawMap(mapEl, D, { gen, color, win, markers, flow, dark, bg, sel }); }
+  function renderField() { if (D && fieldEl) fieldGeo = drawField(fieldEl, D, { gen, win, shade, dark, bg, hover, sel }); }
+  function renderCurve() { if (D && curveEl) drawCurve(curveEl, D, { gen, line: dark ? "rgba(255,255,255,.1)" : "#d8d4ca", muted: dark ? "#8a919c" : "#6f6b60", fg: dark ? "#eef1f5" : "#14130f" }); }
+  $effect(renderMap);
+  $effect(renderField);
+  $effect(renderCurve);
+  onMount(() => {
+    const draw = new Map([[mapEl, renderMap], [fieldEl, renderField], [curveEl, renderCurve]]);
+    const ro = new ResizeObserver((es) => es.forEach((e) => draw.get(e.target)()));
+    draw.forEach((_, el) => ro.observe(el));
+    return () => ro.disconnect();
+  });
 
   // playback
   $effect(() => {
@@ -150,7 +155,9 @@
     const [x, y] = m.inv(e.clientX - r.left, e.clientY - r.top);
     const ix = Math.floor((x - b.x0) / cw), iy = Math.floor((y - b.y0) / ch), G = D.grid;
     if (ix < 0 || iy < 0 || ix >= G || iy >= G || !D.windows[win].count[iy * G + ix]) { hover = null; return; }
-    hover = { ix, iy, px: e.clientX - r.left, py: e.clientY - r.top };
+    // the field is redrawn only when the hovered cell changes; within a cell only the tooltip moves
+    if (hover?.ix !== ix || hover?.iy !== iy) hover = { ix, iy };
+    tip = { px: e.clientX - r.left, py: e.clientY - r.top };
   }
   const cellInfo = $derived.by(() => {
     if (!hover || !D) return null;
@@ -252,7 +259,7 @@
             <canvas bind:this={fieldEl} class="w-full aspect-square rounded-xl" style="background:var(--canvas);border:1px solid var(--line)"
               onpointermove={onFieldMove} onpointerleave={() => (hover = null)}></canvas>
             {#if hover && cellInfo}
-              <div class="pointer-events-none absolute z-20 rounded-lg px-3 py-2 text-xs shadow-lg" style="left:{Math.min(hover.px + 14, 9999)}px;top:{hover.py + 14}px;background:var(--fg);color:var(--bg);max-width:220px">
+              <div class="pointer-events-none absolute z-20 rounded-lg px-3 py-2 text-xs shadow-lg" style="left:{Math.min(tip.px + 14, 9999)}px;top:{tip.py + 14}px;background:var(--fg);color:var(--bg);max-width:220px">
                 <div class="font-semibold mb-0.5">{t.cell}</div>
                 <div>{cellInfo.count} {t.segments} · {cellInfo.nt} {t.transitions}</div>
                 <div>{t.dispersion}: {cellInfo.disp == null ? "–" : cellInfo.disp.toFixed(2)}</div>
