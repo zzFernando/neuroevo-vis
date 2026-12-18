@@ -47,9 +47,12 @@ commit and data tag).
    the highest `v*` tag, increments the patch number, downloads the pinned data, verifies
    its checksum, builds the site (with `WEIGHTS_BASE` as `VITE_WEIGHTS_BASE`; an empty
    variable fails the build) and publishes **pre-release** `vX.Y.Z` with the tarball and
-   its checksum. The build runs with a read-only token; a separate job publishes. A re-run
-   of a failed Release run republishes the version it created, and a release is
-   never overwritten with the build of another commit. Changes elsewhere (docs, `core.py`,
+   its checksum. The build runs with a read-only token; a separate job publishes. When
+   the highest release tag points to a descendant of the run's commit, a fresh build
+   attempt exits successfully as superseded and skips publishing and staging.
+   Otherwise, a re-run can republish the version already tagged at its commit. The publish
+   job retries GitHub operations up to three attempts and checks the tag's commit before
+   replacing assets of an existing release. Changes elsewhere (docs, `core.py`,
    workflows) release nothing. For a minor or major version, push the tag by hand on a
    commit of `main`: `git tag -a v1.1.0 -m "v1.1.0" && git push origin v1.1.0`. To
    release without a code change, for example after `WEIGHTS_BASE` changes, run the
@@ -80,6 +83,13 @@ a version that was not promoted.
 Versions follow semantic versioning from the reader's point of view: a patch fixes the
 viewer without changing what it shows, a minor adds runs, views or controls, and a major
 changes the method or the meaning of what is drawn.
+
+## Recovering staging after a failed release
+
+If a release or staging deployment fails and staging is behind, open **Actions**,
+select **Release**, choose **Run workflow**, and select the `main` branch. This publishes
+a new patch pre-release from the current tip of `main` and deploys it to staging. Check
+the staging viewer's `VERSION` file once the run completes.
 
 ## Preview of a pull request
 
