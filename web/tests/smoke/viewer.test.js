@@ -1,20 +1,34 @@
 import assert from "node:assert/strict";
+import { readFile, writeFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
-import { chromium } from "playwright";
+import { chromium, devices } from "playwright";
+import pixelmatch from "pixelmatch";
+import { PNG } from "pngjs";
 import { preview } from "vite";
 import { bounds, mapper } from "../../src/lib/draw.js";
 import { T } from "../../src/lib/i18n.js";
 
 const labels = T.en;
 const weightsBase = process.env.VITE_WEIGHTS_BASE;
+const updateDesktop = process.argv.includes("--update-desktop");
+const desktopBaseline = new URL("./desktop-1280.png", import.meta.url);
+const timeout = 15_000;
+const profiles = [
+  { name: "desktop", options: { viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 } },
+  ...["iPhone 13", "Pixel 7"].map((name) => {
+    const { defaultBrowserType, ...options } = devices[name];
+    return { name, options };
+  }),
+];
 let server;
 let browser;
 let origin;
 
 before(async () => {
+  assert.ok(!updateDesktop || process.platform === "linux", "Update the desktop baseline on Ubuntu 24.04");
   server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
   origin = `http://127.0.0.1:${server.httpServer.address().port}`;
-  browser = await chromium.launch({ channel: "chrome" });
+  browser = await chromium.launch({ channel: "chromium" });
 });
 
 after(async () => {
@@ -23,99 +37,165 @@ after(async () => {
 });
 
 function readRun(page, id) {
-  return page.waitForResponse(new URL(`/data/${id}.json`, origin).href, { timeout: 10_000 }).then((response) => {
+  return page.waitForResponse(new URL(`/data/${id}.json`, origin).href, { timeout }).then((response) => {
     assert.equal(response.status(), 200, `Load the recorded run ${id}`);
     return response.json();
   });
 }
 
-function mapCanvas(page) {
-  return page.locator("section").filter({
-    has: page.getByRole("heading", { name: labels.map, exact: true }),
-  }).locator("canvas");
+function canvasAfterHeading(page, title) {
+  return page.getByRole("heading", { name: title, exact: true }).locator("xpath=following::canvas[1]");
 }
 
-async function waitForPaint(canvas) {
-  await canvas.waitFor({ state: "visible", timeout: 10_000 });
+async function waitForPaint(canvas, previousImage) {
+  await canvas.waitFor({ state: "visible", timeout });
   const element = await canvas.elementHandle();
   try {
-    await canvas.page().waitForFunction((el) => {
+    await canvas.page().waitForFunction(({ el, previousImage }) => {
+      if (previousImage) return el.toDataURL() !== previousImage;
       const pixels = el.getContext("2d").getImageData(0, 0, el.width, el.height).data;
       for (let i = 4; i < pixels.length; i += 4) {
         if (pixels[i + 3] && (pixels[i] !== pixels[0] || pixels[i + 1] !== pixels[1] || pixels[i + 2] !== pixels[2])) return true;
       }
       return false;
-    }, element, { timeout: 10_000 });
+    }, { el: element, previousImage }, { timeout });
   } finally {
     await element.dispose();
   }
 }
 
-async function clickMarker(page, run) {
-  const canvas = mapCanvas(page);
+async function selectMarker(page, run, action) {
+  const canvas = canvasAfterHeading(page, labels.map);
   await waitForPaint(canvas);
   const { width, height } = await canvas.evaluate((el) => ({
     width: el.clientWidth, height: el.clientHeight,
   }));
   const projection = mapper(width, height, bounds(run.hex));
   const index = 2 * (run.T - 1) * run.N;
-  await canvas.click({
+  await canvas[action]({
     position: { x: projection.X(run.hex[index]), y: projection.Y(run.hex[index + 1]) },
   });
-}
-
-function detailCanvas(page, title) {
-  return page.getByRole("heading", { name: title, exact: true }).locator("..").locator("canvas");
 }
 
 async function openViewer(page) {
   const [run, document] = await Promise.all([readRun(page, "moons_ga_42"), page.goto(origin)]);
   assert.equal(document.status(), 200, "Load the viewer from Vite preview");
+  await page.getByRole("heading", { name: labels.title, exact: true }).waitFor({ timeout });
+  await waitForPaint(canvasAfterHeading(page, labels.map));
   return run;
 }
 
-test("selecting a Make Moons individual draws its decision map", async () => {
-  const page = await browser.newPage({ locale: "en-US" });
+async function checkPhoneWidth(page) {
+  const { scrollWidth, clientWidth } = await page.locator("html").evaluate((el) => ({
+    scrollWidth: el.scrollWidth, clientWidth: el.clientWidth,
+  }));
+  assert.ok(scrollWidth <= clientWidth, `Horizontal overflow: ${scrollWidth}px > ${clientWidth}px`);
+}
+
+async function withProfile(profile, run) {
+  const page = await browser.newPage({ ...profile.options, locale: "en-US", reducedMotion: "reduce" });
+  page.setDefaultTimeout(timeout);
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error));
   try {
-    const run = await openViewer(page);
-    await clickMarker(page, run);
-    await waitForPaint(detailCanvas(page, labels.sel.task));
+    await run(page);
+    if (profile.options.hasTouch) await checkPhoneWidth(page);
   } finally {
     await page.close();
+    assert.deepEqual(errors, [], "Uncaught JavaScript errors");
   }
-});
+}
 
-test("selecting an MNIST individual loads one weight record and draws its evaluation", {
-  skip: !weightsBase && "VITE_WEIGHTS_BASE is unset. MNIST weights are unavailable to this build.",
-}, async (t) => {
-  const url = new URL("mnist-h4_ga_42.w8.bin", new URL(weightsBase, origin)).href;
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    const page = await browser.newPage({ locale: "en-US" });
-    try {
-      await openViewer(page);
-      const [run] = await Promise.all([
-        readRun(page, "mnist-h4_ga_42"),
-        page.getByRole("radio", { name: labels.tasks["mnist-h4"], exact: true }).click(),
-      ]);
-      const [weights] = await Promise.all([
-        page.waitForResponse((response) => {
-          let request = response.request();
-          while (request.redirectedFrom()) request = request.redirectedFrom();
-          return request.url() === url && (response.status() < 300 || response.status() >= 400);
-        }, { timeout: 15_000 }),
-        clickMarker(page, run),
-      ]);
-      assert.equal(weights.status(), 206, "Serve the MNIST weight record as partial content");
-      const [start, end] = /^bytes (\d+)-(\d+)\/\d+$/.exec(await weights.headerValue("content-range"))?.slice(1) ?? [];
-      assert.equal(Number(end) - Number(start) + 1, run.hid * 794, "Serve exactly one MNIST record");
-      assert.equal(await weights.request().headerValue("range"), `bytes=${start}-${end}`);
-      await waitForPaint(detailCanvas(page, labels.mnist.confusion));
-      return;
-    } catch (error) {
-      if (attempt === 3) throw error;
-      t.diagnostic(`MNIST smoke attempt ${attempt} failed: ${error.message}`);
-    } finally {
-      await page.close();
-    }
+if (!updateDesktop) {
+  for (const profile of profiles) {
+    const phone = profile.options.hasTouch;
+    const action = phone ? "tap" : "click";
+    test(`${profile.name}: selecting a Make Moons individual draws its decision map`, () =>
+      withProfile(profile, async (page) => {
+        const run = await openViewer(page);
+        if (phone) await checkPhoneWidth(page);
+        await selectMarker(page, run, action);
+        await waitForPaint(canvasAfterHeading(page, labels.sel.task));
+      }),
+    );
+
+    const task = phone ? "mnist" : "mnist-h4";
+    test(`${profile.name}: selecting an ${labels.tasks[task]} individual loads and evaluates its weights`, {
+      skip: !weightsBase && "VITE_WEIGHTS_BASE is unset. MNIST weights are unavailable to this build.",
+    }, async (t) => {
+      const id = `${task}_ga_42`;
+      const url = new URL(`${id}.w8.bin`, new URL(weightsBase, origin)).href;
+      for (let attempt = 1; ; attempt++) {
+        try {
+          await withProfile(profile, async (page) => {
+            await openViewer(page);
+            if (phone) await checkPhoneWidth(page);
+            const map = canvasAfterHeading(page, labels.map);
+            const previousImage = await map.evaluate((canvas) => canvas.toDataURL());
+            const [run] = await Promise.all([
+              readRun(page, id),
+              page.getByRole("radio", { name: labels.tasks[task], exact: true })[action](),
+            ]);
+            await waitForPaint(map, previousImage);
+            const [weights] = await Promise.all([
+              page.waitForResponse((response) => {
+                let request = response.request();
+                while (request.redirectedFrom()) request = request.redirectedFrom();
+                return request.url() === url && (response.status() < 300 || response.status() >= 400);
+              }, { timeout }),
+              selectMarker(page, run, action),
+            ]);
+            if ([408, 429].includes(weights.status()) || weights.status() >= 500) {
+              throw new Error(`Weights host returned HTTP ${weights.status()}`);
+            }
+            assert.equal(weights.status(), 206, "Serve the MNIST weight record as partial content");
+            const [start, end] = /^bytes (\d+)-(\d+)\/\d+$/.exec(await weights.headerValue("content-range"))?.slice(1) ?? [];
+            assert.equal(Number(end) - Number(start) + 1, run.hid * 794, "Serve exactly one MNIST record");
+            assert.equal(await weights.request().headerValue("range"), `bytes=${start}-${end}`);
+            const accuracy = page.getByTitle(labels.mnist.accHelp, { exact: true });
+            await accuracy.getByText(labels.sel.accuracy, { exact: true }).waitFor();
+            await accuracy.getByText(/^\d{1,2}\.\d%$|^100\.0%$/).waitFor();
+            await waitForPaint(canvasAfterHeading(page, labels.mnist.confusion));
+          });
+          return;
+        } catch (error) {
+          if (attempt === 3 || (error.name !== "TimeoutError" && !error.message.startsWith("Weights host returned"))) throw error;
+          t.diagnostic(`MNIST smoke attempt ${attempt} failed: ${error.message}`);
+        }
+      }
+    });
   }
-});
+}
+
+test("desktop: the 1280px viewer matches the reference screenshot", {
+  skip: process.platform !== "linux" && "The screenshot reference uses Ubuntu 24.04 fonts.",
+}, () => withProfile(profiles[0], async (page) => {
+  const session = await page.context().newCDPSession(page);
+  await session.send("Page.setFontFamilies", {
+    fontFamilies: { standard: "DejaVu Sans", sansSerif: "DejaVu Sans", fixed: "DejaVu Sans Mono" },
+  });
+  // Reduced motion still draws a static particle field. Seed its initial positions.
+  await page.addInitScript(() => {
+    let seed = 42;
+    Math.random = () => ((seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 2 ** 32);
+  });
+  await openViewer(page);
+  await page.addStyleTag({ content: ':root { --font-sans: "DejaVu Sans", sans-serif; --font-mono: "DejaVu Sans Mono", monospace; }' });
+  await waitForPaint(canvasAfterHeading(page, labels.field));
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  const image = await page.screenshot({ fullPage: true, animations: "disabled" });
+  if (updateDesktop) {
+    await writeFile(desktopBaseline, image);
+    return;
+  }
+  const baseline = PNG.sync.read(await readFile(desktopBaseline));
+  const actual = PNG.sync.read(image);
+  assert.equal(actual.width, baseline.width, "Desktop screenshot width");
+  assert.equal(actual.height, baseline.height, "Desktop screenshot height");
+  const changed = pixelmatch(baseline.data, actual.data, null, actual.width, actual.height, { threshold: 0.1 });
+  const maxChanged = Math.floor(actual.width * actual.height * 0.001);
+  assert.ok(changed <= maxChanged, `Desktop screenshot differs in ${changed} pixels (limit ${maxChanged})`);
+}));
