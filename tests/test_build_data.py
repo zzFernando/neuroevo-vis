@@ -34,7 +34,7 @@ def test_export_extras_2d_valid_and_zero(monkeypatch, tmp_path):
     expected_scale = float(np.abs(pops).max()) / 32767.0
     assert d["wscale"] == pytest.approx(expected_scale)
     q = np.frombuffer((out / "moons_cma_0.w.bin").read_bytes(), dtype="<i2").reshape(pops.shape)
-    assert np.allclose(q * d["wscale"], pops, atol=expected_scale)
+    assert np.allclose(q * d["wscale"], pops, atol=expected_scale / 2 + 1e-7, rtol=0)
 
     # All-zero 2D population: scale falls back to 1.0, no NaN/warning
     zero_pops = np.zeros((2, 3, 48), dtype=np.float32)
@@ -56,6 +56,8 @@ def test_export_extras_mnist_zero_and_tiny_scale(monkeypatch, tmp_path):
     # Individual 1: tiny non-zero in layer 1 (scale < 5e-8), normal in layer 2 (>= 1e-3)
     pops[0, 1, 0] = 1e-8 * 127.0
     pops[0, 1, 784 * 4] = 0.0011764123 * 127.0
+    pops[0, 1, 1] = -12.6e-8
+    pops[0, 1, 784 * 4 + 1] = -0.0011764123 * 12.6
     fit = np.zeros((1, 2), dtype=np.float32)
     np.savez(runs / "mnist_cma_es_seed0.npz", populations=pops, fitnesses=fit)
 
@@ -73,6 +75,13 @@ def test_export_extras_mnist_zero_and_tiny_scale(monkeypatch, tmp_path):
     assert np.all(q[0, 0] == 0)
     assert q[0, 1, 0] == 127
     assert q[0, 1, 784 * 4] == 127
+    for layer, scale, original_scale in (
+        (slice(0, 784 * 4), d["wq"][2], 1e-8),
+        (slice(784 * 4, None), d["wq"][3], 0.0011764123),
+    ):
+        # Account for nearest-integer quantization and rounding the exported scale.
+        bound = original_scale / 2 + 127 * abs(scale - original_scale)
+        np.testing.assert_allclose(q[0, 1, layer] * scale, pops[0, 1, layer], atol=bound, rtol=0)
 
 
 def test_export_extras_unknown_dimension_raises(monkeypatch, tmp_path):
@@ -90,3 +99,15 @@ def test_windows_for_derives_thirds_and_validates():
     assert build_data.windows_for(10) == {"all": None, "early": (0, 4), "middle": (4, 7), "late": (7, 10)}
     with pytest.raises(ValueError, match="at least 3 transitions"):
         build_data.windows_for(2)
+
+
+def test_build_one_fitness_rank(monkeypatch, tmp_path):
+    _, _, runs = _patch_paths(monkeypatch, tmp_path)
+    rng = np.random.default_rng(1)
+    pops = rng.normal(0.0, 1.0, size=(5, 4, 48)).astype(np.float32)
+    fit = np.array([[19, 0, 6, 2], [10, 3, 15, 9], [4, 12, 7, 13], [14, 1, 16, 8], [11, 18, 5, 17]])
+    np.savez(runs / "moons_cma_es_seed0.npz", populations=pops, fitnesses=fit)
+    monkeypatch.setattr(build_data.core, "joint_umap", lambda w, seed=42: w[..., :2])
+
+    d = build_data.build_one("moons", "cma", 0)
+    assert d["fitness_rank"] == [round(rank / 19, 3) for rank in fit.ravel()]

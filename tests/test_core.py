@@ -1,4 +1,4 @@
-"""Tests of the field pipeline on synthetic populations (no run bundle, no UMAP)."""
+"""Tests of the field pipeline on synthetic populations (no recorded run bundle)."""
 
 import numpy as np
 import pytest
@@ -134,3 +134,77 @@ def test_window_field_accepts_bootstrap_kwargs():
     f_default = core.window_field(tr, list(range(T - 1)), grid=22)
     f_explicit = core.window_field(tr, list(range(T - 1)), grid=22, min_cnt=10, min_nt=5, n_boot=500, block=5, seed=0)
     assert np.array_equal(f_default.tier, f_explicit.tier)
+
+
+@pytest.mark.filterwarnings("ignore:n_jobs value 1 overridden.*:UserWarning:umap.umap_")
+def test_joint_umap_shape_and_determinism():
+    rng = np.random.default_rng(0)
+    w = rng.normal(0.0, 1.0, size=(4, 10, 6))
+    z1 = core.joint_umap(w, seed=42)
+    z2 = core.joint_umap(w, seed=42)
+    assert z1.shape == (4, 10, 2)
+    assert np.isfinite(z1).all()
+    np.testing.assert_array_equal(z1, z2)
+
+
+def test_stable_cells_direct_cases():
+    # No eligible cells -> all False
+    per_t = np.zeros((10, 4, 4, 3))
+    elig = np.zeros((4, 4), dtype=bool)
+    assert not core.stable_cells(per_t, elig).any()
+
+    # Positive observed drift with resamples that can cancel exactly.
+    per_t[:, 0, 0, 0] = [1, -1, 1, -1, 1, -1, 1, -1, 1, 1]
+    per_t[:, 0, 0, 2] = 1.0
+    elig[0, 0] = True
+    with np.errstate(invalid="ignore"):
+        assert not core.stable_cells(per_t, elig, n_boot=500, block=1, seed=0)[0, 0]
+
+    # A < block and determinism
+    per_t_short = np.zeros((2, 4, 4, 3))
+    per_t_short[:, 0, 0, 0] = 1.0
+    per_t_short[:, 0, 0, 2] = 1.0
+    s1 = core.stable_cells(per_t_short, elig, n_boot=50, block=5, seed=7)
+    s2 = core.stable_cells(per_t_short, elig, n_boot=50, block=5, seed=7)
+    assert np.array_equal(s1, s2)
+    assert s1[0, 0]
+
+
+def test_smoothed_flow_uses_display_anchors_and_original_displacements():
+    z = np.array([[[0.0, 0.0], [0.0, 2.0]], [[1.0, 0.0], [0.0, 2.0]]])
+    hexpos = z + [10.0, 20.0]
+    tr = core.collect_transitions(z, hexpos)
+    gx, gy, u, v, sup, bw = core.smoothed_flow(tr, [0], hexpos, n=3, grid=2)
+
+    np.testing.assert_array_equal(gx, [10.0, 10.5, 11.0])
+    np.testing.assert_array_equal(gy, [20.0, 21.0, 22.0])
+    assert bw == pytest.approx(1.35)
+    assert u.shape == v.shape == sup.shape == (3, 3)
+    np.testing.assert_array_equal(v, 0)
+    assert sup.max() == pytest.approx(1.0)
+    # At x=10.5, y=20 the moving pair is centered on the sample and
+    # the stationary pair is sqrt(4.25) display units away.
+    assert u[0, 1] == pytest.approx(1 / (1 + np.exp(-4.25 / (2 * bw**2))))
+
+
+def test_summary_stats_exact():
+    # Two generations, 2 points each, shifting by (+1, 0)
+    z = np.array([[[0.0, 0.0], [0.0, 2.0]], [[1.0, 0.0], [1.0, 2.0]]])
+    tr = core.collect_transitions(z, z, grid=22)
+    md, spread, occ = core.summary_stats(z, tr, grid=22)
+    assert md == pytest.approx(1.0)
+    assert spread == pytest.approx(1.0)
+    assert occ == pytest.approx(4 / (22 * 22))
+
+
+def test_ot_pairs_ties():
+    pts = np.array([[0.0, 0.0], [0.0, 0.0], [1.0, 1.0]])
+    src_idx, tgt_idx = core.ot_pairs(pts, pts)
+    assert sorted(src_idx.tolist()) == [0, 1, 2]
+    assert sorted(tgt_idx.tolist()) == [0, 1, 2]
+    np.testing.assert_array_equal(pts[src_idx], pts[tgt_idx])
+
+
+def test_ot_pairs_rejects_mismatched_shapes():
+    with pytest.raises(ValueError, match="must have the same shape"):
+        core.ot_pairs(np.zeros((2, 2)), np.zeros((3, 2)))
