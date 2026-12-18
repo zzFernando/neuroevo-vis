@@ -1,16 +1,19 @@
 <script>
   // Playback card: play button, generation slider, speed and the fitness curve.
-  // App.svelte runs the playback, draws the curve and handles seeking on it.
+  // App.svelte runs the playback, draws the curve and handles seeking on it. With `compact`
+  // (below lg) play and the slider are in GenerationBar.svelte and the card keeps the rest.
   import Seg from "./Seg.svelte";
 
-  let { t, playing, lastGen, gen = $bindable(), speed = $bindable(), curveEl = $bindable(), ontoggle, onseek } = $props();
+  let { t, compact = false, playing, lastGen, gen = $bindable(), speed = $bindable(), curveEl = $bindable(), ontoggle, onseek } = $props();
 </script>
 
 <section class="card p-4">
   <div class="flex flex-wrap items-center gap-3 mb-3">
-    <button class="h-10 w-10 grid place-items-center rounded-full text-lg" style="background:var(--accent);color:var(--accent-fg)" onclick={ontoggle} aria-label={playing ? t.pause : t.play} title="{playing ? t.pause : t.play} ({t.spaceKey})">{playing ? "❚❚" : "▶"}</button>
-    <div class="font-semibold tabular-nums min-w-28">{t.generation(gen)} <span class="muted font-normal">{t.of} {lastGen}</span></div>
-    <input type="range" min="0" max={lastGen} bind:value={gen} class="slim flex-1 min-w-48" aria-label={t.generationLabel} />
+    {#if !compact}
+      <button class="h-10 w-10 grid place-items-center rounded-full text-lg" style="background:var(--accent);color:var(--accent-fg)" onclick={ontoggle} aria-label={playing ? t.pause : t.play} title="{playing ? t.pause : t.play} ({t.spaceKey})">{playing ? "❚❚" : "▶"}</button>
+      <div class="font-semibold tabular-nums min-w-28">{t.generation(gen)} <span class="muted font-normal">{t.of} {lastGen}</span></div>
+      <input type="range" min="0" max={lastGen} bind:value={gen} class="slim flex-1 min-w-48" aria-label={t.generationLabel} />
+    {/if}
     <fieldset class="flex items-center gap-2 text-xs muted"><legend class="float-left mr-2 self-center">{t.speed}</legend><Seg small bind:value={speed} options={["1", "2", "4"].map((s) => ({ v: s, label: s + "×" }))} /></fieldset>
   </div>
   <div class="flex items-center justify-between text-xs muted mb-1">

@@ -298,7 +298,8 @@ if (!updateDesktop) {
           const map = canvasAfterHeading(page, labels.map);
           await waitForPaint(map);
           const box = await map.boundingBox();
-          assert.ok(box.y + box.height <= profile.options.viewport.height, "Show the whole joint map in the first screen");
+          const bar = await page.getByRole("group", { name: labels.timeline, exact: true }).boundingBox();
+          assert.ok(box.y + box.height <= bar.y, "Show the whole joint map in the first screen, above the generation bar");
           assert.equal(await page.locator("details").evaluate((el) => el.open), false, "Collapse the reading guide");
           const opener = page.getByRole("button", { name: new RegExp(`^${labels.controls}`) });
           await opener.tap();
@@ -363,6 +364,31 @@ if (!updateDesktop) {
           await sheet.getByRole("button", { name: labels.close, exact: true }).dispatchEvent("click");
           await sheet.waitFor({ state: "hidden", timeout });
           await page.waitForFunction((el) => el === document.activeElement, await opener.elementHandle(), { timeout });
+        }),
+      );
+    }
+
+    if (phone) {
+      test(`${profile.name}: the generation bar plays and scrubs by touch without hiding content`, () =>
+        withProfile(profile, async (page) => {
+          const run = await openViewer(page);
+          const bar = page.getByRole("group", { name: labels.timeline, exact: true });
+          const slider = bar.getByRole("slider", { name: labels.generationLabel, exact: true });
+          const box = await slider.boundingBox();
+          assert.ok(box.height >= 44, "Give the slider at least 44 px of touch height");
+          await slider.tap({ position: { x: 1, y: box.height / 2 } });
+          assert.equal(await slider.inputValue(), "0", "Scrub to the first generation by touch");
+          await bar.getByText(`${labels.generation(0)} ${labels.of} ${run.T - 1}`).waitFor({ timeout });
+          await bar.getByRole("button", { name: labels.play, exact: true }).tap();
+          await page.waitForFunction((el) => Number(el.value) > 0, await slider.elementHandle(), { timeout });
+          await bar.getByRole("button", { name: labels.pause, exact: true }).tap();
+          const paused = await slider.inputValue();
+          await page.waitForTimeout(400);
+          assert.equal(await slider.inputValue(), paused, "Pause from the bar");
+          await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+          const footer = await page.locator("footer").boundingBox();
+          const barBox = await bar.boundingBox();
+          assert.ok(footer.y + footer.height <= barBox.y, "Keep the last content clear of the bar");
         }),
       );
     }
