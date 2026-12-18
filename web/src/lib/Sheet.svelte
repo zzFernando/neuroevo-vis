@@ -34,6 +34,7 @@
   $effect(() => unlockScroll);  // also when the sheet is removed while open
 
   function onclose() {
+    if (el.open) return;  // a late close event of a sheet that has been reopened since
     open = false;
     unlockScroll();
     if (returnTo?.isConnected) returnTo.focus({ preventScroll: true });

@@ -334,6 +334,7 @@ if (!updateDesktop) {
           await sheet.getByRole("button", { name: labels.close, exact: true }).tap();
           await sheet.waitFor({ state: "hidden", timeout });
           assert.equal(await mapTop(), before, "Keep the page where it was when the sheet closes");
+          await page.waitForFunction((el) => el === document.activeElement, await opener.elementHandle(), { timeout });
 
           // Safari does not focus a tapped button; focus must still return to the opener.
           await page.evaluate(() => document.activeElement?.blur());
