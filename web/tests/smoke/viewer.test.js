@@ -330,7 +330,8 @@ if (!updateDesktop) {
           await session.send("Input.synthesizeScrollGesture", {
             x: body.x + body.width / 2, y: body.y + body.height - 20, yDistance: -150, gestureSourceType: "touch", speed: 1000,
           });
-          assert.ok(await sheet.locator(".sheet-body").evaluate((el) => el.scrollTop > 0), "Scroll the sheet body by touch");
+          // the scroll can land after the gesture call returns
+          await page.waitForFunction((el) => el.scrollTop > 0, await sheet.locator(".sheet-body").elementHandle(), { timeout: 5_000 });
           const before = await mapTop();
           await session.send("Input.synthesizeScrollGesture", {
             x: 195, y: Math.max(40, before + 60), yDistance: -300, gestureSourceType: "touch", speed: 2000,
