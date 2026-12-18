@@ -7,8 +7,8 @@
 #   WEIGHTS_BASE changes).
 #
 # The next version follows the highest v* tag, not the latest release: pre-releases and
-# rollbacks never make a version number be reused. A re-run (run attempt > 1) of a commit
-# that already has a v* tag republishes that version instead of creating a new one.
+# rollbacks never make a version number be reused. A run superseded by the highest tag
+# skips publication. Other re-runs reuse a version already tagged at their commit.
 #
 # The precomputed data is not built here (it needs the Zenodo run bundle): it is the
 # site-data.tar.gz asset of the data release pinned in data.lock. See docs/deploy.md.
@@ -42,10 +42,18 @@ jobs:
       - id: v
         name: Choose the version
         run: |
-          git fetch --quiet origin main
+          git fetch --quiet --tags origin main
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
             echo "::error::$GITHUB_SHA is not on main; releases are built only from main"
             exit 1
+          fi
+          last="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1)"
+          if [ -n "$last" ]; then
+            last_commit="$(git rev-parse "$last^{commit}")"
+            if [ "$last_commit" != "$GITHUB_SHA" ] && git merge-base --is-ancestor "$GITHUB_SHA" "$last_commit"; then
+              echo "::notice::Release of $GITHUB_SHA is superseded by $last at $last_commit"
+              exit 0
+            fi
           fi
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             TAG="$GITHUB_REF_NAME"
@@ -57,7 +65,6 @@ jobs:
               TAG="$(git tag --points-at "$GITHUB_SHA" --list 'v*' --sort=-v:refname | head -n 1)"
             fi
             if [ -z "$TAG" ]; then
-              last="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1)"
               IFS=. read -r major minor patch <<< "${last#v}"
               TAG="v${major:-0}.${minor:-0}.$(( ${patch:-0} + 1 ))"
             fi
@@ -66,6 +73,7 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "releasing $TAG from $GITHUB_SHA"
       - name: Require the weights base
+        if: steps.v.outputs.tag != ''
         env:
           WEIGHTS_BASE: ${{ vars.WEIGHTS_BASE }}
         run: |
@@ -74,10 +82,12 @@ jobs:
             exit 1
           fi
       - uses: ./.github/actions/build-site
+        if: steps.v.outputs.tag != ''
         with:
           version: ${{ steps.v.outputs.tag }}
           weights-base: ${{ vars.WEIGHTS_BASE }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.v.outputs.tag != ''
         with:
           name: site
           path: web/dist
@@ -85,6 +95,7 @@ jobs:
 
   publish:
     needs: build
+    if: needs.build.outputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -103,18 +114,37 @@ jobs:
           sha256sum "population-field-$TAG.tar.gz" > "population-field-$TAG.tar.gz.sha256"
       - name: Publish the pre-release
         run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            commit="$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)"
-            if [ "$commit" != "$GITHUB_SHA" ]; then
-              echo "::error::release $TAG exists for $commit, not for $GITHUB_SHA; refusing to overwrite it"
-              exit 1
+          publish() {
+            local lookup commit
+            if lookup="$(gh api --silent "repos/$GH_REPO/releases/tags/$TAG" 2>&1)"; then
+              commit="$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" || return 1
+              if [ "$commit" != "$GITHUB_SHA" ]; then
+                echo "::error::release $TAG exists for $commit, not for $GITHUB_SHA; refusing to overwrite it"
+                exit 1
+              fi
+              gh release upload "$TAG" population-field-"$TAG".tar.gz* --clobber
+            elif [[ "$lookup" != *'(HTTP 404)'* ]]; then
+              printf '%s\n' "$lookup" >&2
+              return 1
+            elif [ "$GITHUB_REF_TYPE" = tag ]; then
+              gh release create "$TAG" population-field-"$TAG".tar.gz* --verify-tag --prerelease --generate-notes --title "$TAG"
+            else
+              gh release create "$TAG" population-field-"$TAG".tar.gz* --target "$GITHUB_SHA" --prerelease --generate-notes --title "$TAG"
             fi
-            gh release upload "$TAG" population-field-"$TAG".tar.gz* --clobber
-          elif [ "$GITHUB_REF_TYPE" = tag ]; then
-            gh release create "$TAG" population-field-"$TAG".tar.gz* --verify-tag --prerelease --generate-notes --title "$TAG"
-          else
-            gh release create "$TAG" population-field-"$TAG".tar.gz* --target "$GITHUB_SHA" --prerelease --generate-notes --title "$TAG"
-          fi
+          }
+
+          # Recheck release state on each attempt in case creation succeeded before an error.
+          for attempt in 1 2 3; do
+            if publish; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "::warning::Publishing $TAG failed on attempt $attempt; retrying"
+              sleep "$((attempt * 5))"
+            fi
+          done
+          echo "::error::Publishing $TAG failed after 3 attempts"
+          exit 1
 
   staging:
     needs: [build, publish]
@@ -131,7 +161,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: staging
+          sparse-checkout: /staging/firebase.json
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: site
