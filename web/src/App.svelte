@@ -34,6 +34,7 @@
 
   $effect(() => {
     document.documentElement.lang = lang === "pt" ? "pt-BR" : "en";
+    document.title = t.title;
     try { localStorage.lang = lang; } catch {}
   });
   $effect(() => {
@@ -190,8 +191,8 @@
       <p class="muted mt-2 leading-relaxed">{t.subtitle}</p>
     </div>
     <div class="flex gap-2 shrink-0">
-      <button class="card px-3 py-2 text-sm font-semibold" onclick={() => (lang = lang === "pt" ? "en" : "pt")} aria-label="language">{lang === "pt" ? "EN" : "PT"}</button>
-      <button class="card px-3 py-2 text-sm" onclick={() => (dark = !dark)} aria-label="theme">{dark ? "☀" : "☾"}</button>
+      <button class="card px-3 py-2 text-sm font-semibold" onclick={() => (lang = lang === "pt" ? "en" : "pt")} aria-label={t.language}>{lang === "pt" ? "EN" : "PT"}</button>
+      <button class="card px-3 py-2 text-sm" onclick={() => (dark = !dark)} aria-label={t.theme}>{dark ? "☀" : "☾"}</button>
     </div>
   </header>
 
@@ -285,9 +286,9 @@
       <!-- timeline -->
       <section class="card p-4">
         <div class="flex flex-wrap items-center gap-3 mb-3">
-          <button class="h-10 w-10 grid place-items-center rounded-full text-lg" style="background:var(--accent);color:var(--accent-fg)" onclick={togglePlay} aria-label={playing ? t.pause : t.play} title="{playing ? t.pause : t.play} (space)">{playing ? "❚❚" : "▶"}</button>
+          <button class="h-10 w-10 grid place-items-center rounded-full text-lg" style="background:var(--accent);color:var(--accent-fg)" onclick={togglePlay} aria-label={playing ? t.pause : t.play} title="{playing ? t.pause : t.play} ({t.spaceKey})">{playing ? "❚❚" : "▶"}</button>
           <div class="font-semibold tabular-nums min-w-28">{t.generation(gen)} <span class="muted font-normal">{t.of} {D ? D.T - 1 : 79}</span></div>
-          <input type="range" min="0" max={D ? D.T - 1 : 79} bind:value={gen} class="slim flex-1 min-w-48" aria-label="generation" />
+          <input type="range" min="0" max={D ? D.T - 1 : 79} bind:value={gen} class="slim flex-1 min-w-48" aria-label={t.generationLabel} />
           <div class="flex items-center gap-2 text-xs muted">{t.speed}<Seg small bind:value={speed} options={["1", "2", "4"].map((s) => ({ v: s, label: s + "×" }))} /></div>
         </div>
         <div class="flex items-center justify-between text-xs muted mb-1">
