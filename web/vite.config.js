@@ -16,6 +16,11 @@ function weightsServer() {
     res.setHeader("Accept-Ranges", "bytes"); res.setHeader("Access-Control-Allow-Origin", "*");
     if (m) {
       const a = +m[1], b = m[2] ? Math.min(+m[2], size - 1) : size - 1;
+      if (a > b) {
+        res.statusCode = 416;
+        res.setHeader("Content-Range", `bytes */${size}`);
+        return res.end();
+      }
       res.statusCode = 206; res.setHeader("Content-Range", `bytes ${a}-${b}/${size}`); res.setHeader("Content-Length", b - a + 1);
       fs.createReadStream(file, { start: a, end: b }).pipe(res);
     } else { res.setHeader("Content-Length", size); fs.createReadStream(file).pipe(res); }
