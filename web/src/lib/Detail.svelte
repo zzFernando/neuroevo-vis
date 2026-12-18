@@ -57,7 +57,7 @@
   <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
     <div>
       <h2 class="font-semibold text-lg">{s.individual(sel.i, sel.g)}</h2>
-      <div class="text-sm muted">{t.tasks[D.task]} · {t.algos[D.algo]} · seed {D.seed}</div>
+      <div class="text-sm muted">{t.tasks[D.task]} · {t.algos[D.algo]} · {t.seed} {D.seed}</div>
     </div>
     <div class="flex flex-wrap gap-2 text-sm">
       <button class="card px-3 py-1.5" onclick={() => pickExtreme(true)}>{s.best}</button>
