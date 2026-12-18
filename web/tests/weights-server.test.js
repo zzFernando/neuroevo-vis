@@ -42,6 +42,13 @@ test("local weights server handles satisfiable and unsatisfiable byte ranges", a
     assert.equal(response.status, 206);
     assert.equal(response.headers.get("content-range"), "bytes 2-3/4");
     assert.deepEqual(new Uint8Array(await response.arrayBuffer()), Uint8Array.of(3, 4));
+
+    for (const range of ["xbytes=1-2", "bytes=0-1,2-3"]) {
+      const response = await fetch(url, { headers: { Range: range } });
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("content-range"), null);
+      assert.deepEqual(new Uint8Array(await response.arrayBuffer()), Uint8Array.of(1, 2, 3, 4));
+    }
   } finally {
     await server.close();
   }

@@ -12,7 +12,7 @@ function weightsServer() {
     if (!req.url.startsWith("/weights/")) return next();
     const file = path.join(dir, decodeURIComponent(req.url.slice(9).split("?")[0]));
     if (!file.startsWith(dir) || !fs.existsSync(file)) { res.statusCode = 404; return res.end(); }
-    const size = fs.statSync(file).size, m = /bytes=(\d+)-(\d*)/.exec(req.headers.range || "");
+    const size = fs.statSync(file).size, m = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || "");
     res.setHeader("Accept-Ranges", "bytes"); res.setHeader("Access-Control-Allow-Origin", "*");
     if (m) {
       const a = +m[1], b = m[2] ? Math.min(+m[2], size - 1) : size - 1;

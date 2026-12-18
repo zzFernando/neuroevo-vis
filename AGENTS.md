@@ -12,7 +12,8 @@ shows and docs/deploy.md for releases.
 - `web/`: Svelte 5, Vite and Tailwind front end. `src/App.svelte` holds the state,
   `src/lib/draw.js` the canvas rendering, `src/lib/mnist.js` the in-browser MNIST
   evaluation, `src/lib/i18n.js` every user-facing string in Portuguese and English.
-- `tests/`: pytest on synthetic populations. No test needs the run bundle or UMAP.
+- `tests/` contains pytest coverage for synthetic populations. `web/tests/` contains
+  Node.js tests for the web app. Neither suite needs the run bundle or UMAP.
 
 ## Commands
 
@@ -21,12 +22,13 @@ pixi install                      # Python environment, from pixi.lock
 pixi run lint                     # ruff
 pixi run test                     # pytest
 pixi run web-install              # npm ci in web/
+(cd web && npm test)              # Node.js tests
 pixi run web-dev                  # dev server; serves ../site and ../weights if present
 pixi run web-build                # web/dist
 ```
 
-CI runs `pixi run lint`, `pixi run test`, `npm ci` and `npm run build`. Run them before
-pushing.
+CI runs `pixi run lint`, `pixi run test`, `npm ci`, `npm test` and `npm run build`.
+Run them before pushing.
 
 ## Data
 
