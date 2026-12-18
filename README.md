@@ -1,4 +1,4 @@
-# Population Redistribution Fields: interactive viewer
+# neuroevo-vis: population redistribution fields viewer
 
 Static web viewer of the recorded runs of the dissertation *Beyond Fitness Curves:
 Visualizing Neuroevolutionary Search through Projected Population Redistribution
@@ -32,6 +32,11 @@ Each page view is one recorded run (task, algorithm, seed):
 - **Periods:** the whole run, or the early, middle and late transitions (27, 26, 26).
 - **Colour:** generation (viridis) or fitness rank over the whole run (top 30% in greens,
   the rest in reds).
+- **Selected individual:** clicking a marker shows its fitness, its rank in the generation
+  and in the run, and the recorded parent (SimpleGA only). For the 2D tasks it also draws
+  the network and its decision map; for MNIST, the hidden-layer filters, the output
+  weights, the confusion matrix and example digits, computed in the browser from 8-bit
+  weights.
 - Fitness curve with a draggable cursor, playback (space bar, arrow keys), light and dark
   themes, Portuguese and English.
 
@@ -41,33 +46,55 @@ individual trajectories.
 
 ## Data
 
-The runs are the recorded populations of the dissertation (Make Moons, Blobs and Circles;
-SimpleGA, OpenES, CMA-ES and sep-CMA-ES; seeds 42, 7 and 123; 50 individuals, 80
-generations, 2 -> 16 -> 1 network without biases, 48 weights), plus the low (sigma 0.003)
-and high (sigma 1.0) mutation runs of the discovery blocks of the mutation diagnostic
-(Make Moons, SimpleGA). They come from the run bundle on Zenodo
+The runs are the recorded populations of the dissertation, all with 50 individuals and
+80 generations, seeds 42, 7 and 123:
+
+- Make Moons, Blobs and Circles with SimpleGA, OpenES, CMA-ES and sep-CMA-ES; 2 -> 16 -> 1
+  network without biases (48 weights).
+- The low (sigma 0.003) and high (sigma 1.0) mutation runs of the discovery blocks of the
+  mutation diagnostic (Make Moons, SimpleGA).
+- MNIST with a 784 -> 16 -> 10 network (12,704 weights; SimpleGA, OpenES and sep-CMA-ES,
+  since full CMA-ES does not fit this size) and a 784 -> 4 -> 10 network (3,176 weights;
+  all four algorithms), without biases, on a 3,000-example training subset.
+
+They come from the run bundle on Zenodo
 ([10.5281/zenodo.24443810](https://doi.org/10.5281/zenodo.24443810)). The pipeline
 reproduces the dissertation: the Make Moons SimpleGA runs give 208, 196 and 198 cells with
 support for seeds 42, 7 and 123 (196 to 208 in the text).
 
-Differences from the dissertation:
-
-- Hexagonal decluttering omits the flood-fill of internal cavities and the component-wise
-  minimum-cost reassignment: individuals take the nearest free lattice site, densest
-  neighbourhoods first.
-- MNIST, the mutation-diagnostic rule, the controls and the lineage comparison are not
-  included.
+Differences from the dissertation: hexagonal decluttering omits the flood-fill of internal
+cavities and the component-wise minimum-cost reassignment (individuals take a nearby free
+lattice site, densest neighbourhoods first); the mutation-diagnostic rule, the controls
+and the lineage comparison are not included.
 
 ## Build
 
 ```bash
 pixi install
 python fetch_artifacts.py            # in beyond-fitness-curves: downloads the run bundle
-RUNS=/path/to/beyond-fitness-curves/runs pixi run build-data   # writes site/data/*.json
+RUNS=/path/to/beyond-fitness-curves/runs pixi run build-data   # writes site/data and weights/
 pixi run web-install && pixi run web-build                      # writes web/dist
+pixi run lint && pixi run test                                  # what CI runs for Python
 ```
 
-`core.py` holds the pipeline and `build_data.py` the list of runs. The browser only draws
-precomputed data; nothing is computed live. The front end is Svelte 5 with Vite and
-Tailwind CSS, rendering to canvas. `web/dist` is served as static files; on
-kavinsky.net it lives in the folder `population-field/`.
+`core.py` holds the pipeline and `build_data.py` the list of runs. The MNIST runs also
+need `beyond-fitness-curves/src/mnist_raw.py`, found next to the `runs/` directory, to
+export the training subset. The browser only draws precomputed data; nothing is computed
+live except the MNIST evaluation of one selected individual. The front end is Svelte 5
+with Vite and Tailwind CSS, rendering to canvas.
+
+`build-data` writes two outputs, neither of which is committed:
+
+- `site/data/`: the runs, the 2D datasets, the int16 weights of the 2D tasks and the MNIST
+  subsets (about 42 MB). Vite copies it into `web/dist/data`.
+- `weights/`: the int8 weights of every MNIST individual (about 600 MB). The viewer reads
+  one individual with an HTTP range request to `VITE_WEIGHTS_BASE` (default `weights/`),
+  so these files must be served by a host that honours `Range` and sends CORS headers.
+  They are not yet hosted for the live site (issue #5).
+
+## Release and deploy
+
+Releases are versioned, and the live site is updated through a pull request in the
+[kavinsky.net](https://github.com/zzFernando/kavinsky.net) repository. The steps, the
+role of `data.lock` and how to publish new data are described in
+[docs/deploy.md](docs/deploy.md).

@@ -9,16 +9,15 @@ midpoint-anchored field on a 22 x 22 grid (see core.py). Run with `pixi run buil
 """
 from __future__ import annotations
 
+import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
 import numpy as np
 
 import core
-
-import argparse
-import os
 
 RUNS = Path(os.environ.get("RUNS", Path.home() / "beyond-fitness-curves" / "runs"))
 TASKS = ["moons", "blobs", "circles", "mnist", "mnist-h4"]
@@ -127,7 +126,6 @@ def build_one(task, algo, seed):
     # fitness rank over ALL individuals of the run, as in the dissertation
     flat = fit.ravel().argsort().argsort() / (fit.size - 1)
     wins, flows = {}, {}
-    hp = hexpos.reshape(-1, 2)
     for name, span in WINDOWS.items():
         ts = list(range(z.shape[0] - 1)) if span is None else list(range(*span))
         f = core.window_field(tr, ts, GRID)

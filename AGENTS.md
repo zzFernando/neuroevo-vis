@@ -1,0 +1,60 @@
+# AGENTS.md
+
+Guidance for coding agents working in this repository. Read README.md for what the viewer
+shows and docs/deploy.md for releases.
+
+## Layout
+
+- `core.py`: the field pipeline (joint UMAP, optimal transport, cell field, bootstrap
+  stability, streamlines, decluttering). It must stay faithful to the dissertation; any
+  deliberate difference is listed in the README.
+- `build_data.py`: the list of runs and the export to `site/data/` and `weights/`.
+- `web/`: Svelte 5, Vite and Tailwind front end. `src/App.svelte` holds the state,
+  `src/lib/draw.js` the canvas rendering, `src/lib/mnist.js` the in-browser MNIST
+  evaluation, `src/lib/i18n.js` every user-facing string in Portuguese and English.
+- `tests/`: pytest on synthetic populations. No test needs the run bundle or UMAP.
+
+## Commands
+
+```bash
+pixi install                      # Python environment, from pixi.lock
+pixi run lint                     # ruff
+pixi run test                     # pytest
+pixi run web-install              # npm ci in web/
+pixi run web-dev                  # dev server; serves ../site and ../weights if present
+pixi run web-build                # web/dist
+```
+
+CI runs `pixi run lint`, `pixi run test`, `npm ci` and `npm run build`. Run them before
+pushing.
+
+## Data
+
+- `site/`, `weights/` and `site-data.tar.gz` are generated and git-ignored. Never commit
+  them. Without `site/data`, the dev server shows the "could not load" state; ask for the
+  data or download the release pinned in `data.lock` (`gh release download data-v1` and
+  extract into `site/`).
+- Regenerating data needs the Zenodo run bundle and `beyond-fitness-curves/src`. Do not
+  attempt it in CI or without being asked. `build_data.py` skips runs whose JSON already
+  exists (issue #10).
+- A change to `core.py` that alters results changes the published data: say so in the
+  pull request, and expect a new data release and a new `data.lock`.
+
+## Workflow
+
+- `main` is protected: branch, open a pull request, wait for both CI checks. No force
+  pushes, no direct pushes, no rewriting of `v*` tags.
+- One topic per pull request; reference the issue (`Fixes #n`).
+- Releases are tags `vX.Y.Z` on `main`; the Release workflow builds and publishes them.
+  Do not create releases or tags unless asked. Production changes only through a merged
+  pull request in kavinsky.net (docs/deploy.md); never push to that repository's `main`.
+
+## Writing
+
+- User-facing strings live in `i18n.js` and must exist in both languages.
+- README, docs and release notes are read as academic material: formal, precise prose;
+  no em or en dashes as punctuation; no claims beyond what the code and data support;
+  numbers in the docs must match `site/data` (for example the 208, 196 and 198 supported
+  cells of Make Moons SimpleGA).
+- Keep the reading limits intact: the field is a regional summary under a projection and
+  a cost, not a lineage record, and arrows are not individual trajectories.

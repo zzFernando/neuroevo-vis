@@ -1,0 +1,95 @@
+"""Tests of the field pipeline on synthetic populations (no run bundle, no UMAP)."""
+
+import numpy as np
+import pytest
+
+import build_data
+import core
+
+T, N = 30, 50
+
+
+def drifting_population(seed=0, drift=(0.05, 0.0), noise=0.01):
+    """T generations of N points in the unit square, all moving by `drift` per generation."""
+    rng = np.random.default_rng(seed)
+    base = rng.uniform(0, 1, size=(N, 2))
+    z = np.stack([base + k * np.asarray(drift) for k in range(T)])
+    return z + rng.normal(0, noise, size=z.shape)
+
+
+def test_ot_pairs_is_independent_of_storage_order():
+    rng = np.random.default_rng(1)
+    src, tgt = rng.normal(size=(N, 2)), rng.normal(size=(N, 2))
+    si, ti = core.ot_pairs(src, tgt)
+    pairs = {(tuple(src[a]), tuple(tgt[b])) for a, b in zip(si, ti, strict=True)}
+    ps, pt = rng.permutation(N), rng.permutation(N)
+    si2, ti2 = core.ot_pairs(src[ps], tgt[pt])
+    pairs2 = {(tuple(src[ps][a]), tuple(tgt[pt][b])) for a, b in zip(si2, ti2, strict=True)}
+    assert pairs == pairs2
+
+
+def test_ot_pairs_recovers_a_small_translation():
+    rng = np.random.default_rng(2)
+    src = rng.uniform(0, 10, size=(N, 2))
+    si, ti = core.ot_pairs(src, src + 0.01)
+    assert np.array_equal(np.sort(si), np.arange(N))
+    assert np.array_equal(si, ti)
+
+
+def test_hex_declutter_gives_every_point_its_own_site():
+    z = drifting_population()
+    h = core.hex_declutter(z)
+    assert h.shape == z.shape
+    assert len(np.unique(np.round(h.reshape(-1, 2), 9), axis=0)) == T * N
+
+
+def test_coherent_drift_gives_stable_cells_pointing_along_the_drift():
+    z = drifting_population()
+    tr = core.collect_transitions(z, z, grid=22)
+    f = core.window_field(tr, list(range(T - 1)), grid=22)
+    stable = f.tier == 3
+    assert stable.any()
+    assert np.all(f.u[stable] > 0)
+    assert np.all(np.abs(f.v[stable]) < np.abs(f.u[stable]))
+    assert np.nanmax(f.disp[stable]) < 0.2
+    # tiers are nested: stable implies eligible implies supported
+    assert np.array_equal(f.tier >= 2, (f.count >= 10) & (f.n_trans >= 5))
+    assert np.all((f.tier >= 1) == (f.count > 0))
+
+
+def test_isotropic_noise_gives_few_stable_cells():
+    rng = np.random.default_rng(3)
+    z = rng.uniform(0, 1, size=(T, N, 2))
+    tr = core.collect_transitions(z, z, grid=22)
+    f = core.window_field(tr, list(range(T - 1)), grid=22)
+    coherent = core.window_field(core.collect_transitions(drifting_population(), drifting_population(), 22),
+                                 list(range(T - 1)), 22)
+    assert (f.tier == 3).sum() < (coherent.tier == 3).sum()
+
+
+def test_counts_add_up_to_every_segment():
+    z = drifting_population()
+    tr = core.collect_transitions(z, z, grid=22)
+    ts = list(range(T - 1))
+    f = core.window_field(tr, ts, grid=22)
+    assert f.count.sum() == N * len(ts)
+
+
+@pytest.mark.parametrize("name", ["early", "middle", "late"])
+def test_window_bounds_are_inside_an_80_generation_run(name):
+    lo, hi = build_data.WINDOWS[name]
+    assert 0 <= lo < hi <= 79
+
+
+def test_windows_partition_the_79_transitions():
+    spans = [build_data.WINDOWS[k] for k in ("early", "middle", "late")]
+    covered = [t for lo, hi in spans for t in range(lo, hi)]
+    assert covered == list(range(79))
+    assert [hi - lo for lo, hi in spans] == [27, 26, 26]
+
+
+def test_field_json_has_one_value_per_cell():
+    z = drifting_population()
+    tr = core.collect_transitions(z, z, grid=22)
+    j = build_data.field_json(core.window_field(tr, list(range(T - 1)), grid=22))
+    assert {len(v) for v in j.values()} == {22 * 22}

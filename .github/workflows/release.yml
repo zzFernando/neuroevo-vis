@@ -1,0 +1,51 @@
+# Builds the static site for a version tag and attaches it to the GitHub release.
+# The precomputed data is not built here (it needs the Zenodo run bundle): it is the
+# site-data.tar.gz asset of the data release pinned in data.lock. See docs/deploy.md.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Fetch the pinned data release
+        run: |
+          source data.lock
+          gh release download "$DATA_TAG" --pattern site-data.tar.gz
+          echo "$DATA_SHA256  site-data.tar.gz" | sha256sum --check
+          mkdir -p site && tar -xzf site-data.tar.gz -C site
+          test -f site/data/moons_ga_42.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build
+        working-directory: web
+        env:
+          VITE_WEIGHTS_BASE: ${{ vars.WEIGHTS_BASE }}
+        run: npm ci && npm run build
+      - name: Package
+        run: |
+          source data.lock
+          printf '%s\n' "$TAG" > web/dist/VERSION
+          printf 'version=%s\ncommit=%s\ndata=%s\n' "$TAG" "$GITHUB_SHA" "$DATA_TAG" > web/dist/BUILD
+          tar -czf "population-field-$TAG.tar.gz" -C web/dist .
+          sha256sum "population-field-$TAG.tar.gz" > "population-field-$TAG.tar.gz.sha256"
+      - name: Publish the release
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" population-field-"$TAG".tar.gz* --clobber
+          else
+            gh release create "$TAG" population-field-"$TAG".tar.gz* --verify-tag --generate-notes --title "$TAG"
+          fi
