@@ -50,8 +50,7 @@ def test_export_extras_2d_valid_and_zero(monkeypatch, tmp_path):
 def test_export_extras_mnist_zero_and_tiny_scale(monkeypatch, tmp_path):
     _, weights, runs = _patch_paths(monkeypatch, tmp_path)
 
-    # Any dimension other than 48 or 12704 is treated as hid=4.
-    dim = 784 * 4 + 100
+    dim = 3176
     pops = np.zeros((1, 2, dim), dtype=np.float32)
     # Individual 0: all zero in both layers
     # Individual 1: tiny non-zero in layer 1 (scale < 5e-8), normal in layer 2 (>= 1e-3)
@@ -74,3 +73,13 @@ def test_export_extras_mnist_zero_and_tiny_scale(monkeypatch, tmp_path):
     assert np.all(q[0, 0] == 0)
     assert q[0, 1, 0] == 127
     assert q[0, 1, 784 * 4] == 127
+
+
+def test_export_extras_unknown_dimension_raises(monkeypatch, tmp_path):
+    _, _, runs = _patch_paths(monkeypatch, tmp_path)
+    pops = np.zeros((1, 2, 100), dtype=np.float32)
+    fit = np.zeros((1, 2), dtype=np.float32)
+    np.savez(runs / "mnist_cma_es_seed0.npz", populations=pops, fitnesses=fit)
+
+    with pytest.raises(ValueError, match="Unsupported weight dimension"):
+        build_data.export_extras("mnist", "cma", 0, "mnist_cma_0", d={})

@@ -31,6 +31,8 @@ def ot_pairs(src: np.ndarray, tgt: np.ndarray):
     """Uniform optimal transport between equal-size point sets, squared Euclidean
     cost. Both sets are ordered by coordinates first, so the result does not
     depend on storage order. Returns the matched row indices (src_idx, tgt_idx)."""
+    if src.shape != tgt.shape:
+        raise ValueError(f"src and tgt must have the same shape, got {src.shape} and {tgt.shape}")
     so = np.lexsort((src[:, 1], src[:, 0]))
     to = np.lexsort((tgt[:, 1], tgt[:, 0]))
     r, c = linear_sum_assignment(cdist(src[so], tgt[to], metric="sqeuclidean"))
@@ -44,6 +46,7 @@ def hex_declutter(z: np.ndarray, marker_frac: float = 0.0105):
     Anchors with the densest neighbourhood (radius containing the 12 nearest anchors)
     are processed first and take the nearest free site of a regular hexagonal lattice.
     Generation, fitness, row position and lineage are never consulted.
+    Returns points unchanged when the projected extent is zero.
     Simplification with respect to the dissertation: the flood-fill of internal
     cavities and the component-wise minimum-cost reassignment are not implemented.
     """
@@ -52,8 +55,10 @@ def hex_declutter(z: np.ndarray, marker_frac: float = 0.0105):
     T, N, _ = z.shape
     pts = z.reshape(-1, 2)
     lo, hi = pts.min(0), pts.max(0)
-    step = marker_frac * float((hi - lo).max())
     extent = float((hi - lo).max())
+    if extent == 0:
+        return z.copy()
+    step = marker_frac * extent
     a = 0.12 * extent  # absolute padding on every side; grown until the lattice has room to spare
     while True:
         xs = np.arange(lo[0] - a, hi[0] + a, step)
@@ -157,15 +162,18 @@ def stable_cells(per_t, eligible, n_boot: int = 500, block: int = 5, seed: int =
     Stable: 2.5th percentile of the projection on the observed direction is positive,
     >= 95% of bootstrap vectors lie in the same half-plane, and the 95th percentile of
     the angular deviation is <= 45 degrees."""
+    if not eligible.any():
+        return np.zeros_like(eligible, dtype=bool)
     A = per_t.shape[0]
+    elig_per_t = per_t[:, eligible, :]  # (A, M, 3)
     rng = np.random.default_rng(seed)
     nb = int(np.ceil(A / block))
     starts = rng.integers(0, A, size=(n_boot, nb))
     idx = ((starts[:, :, None] + np.arange(block)[None, None, :]) % A).reshape(n_boot, -1)[:, :A]
-    S = np.concatenate([per_t[idx[i:i + 50]].sum(1) for i in range(0, n_boot, 50)])  # (n_boot, G, G, 3)
+    S = np.concatenate([elig_per_t[idx[i:i + 50]].sum(1) for i in range(0, n_boot, 50)])  # (n_boot, M, 3)
     with np.errstate(invalid="ignore", divide="ignore"):
         bu, bv = S[..., 0] / S[..., 2], S[..., 1] / S[..., 2]
-    tot = per_t.sum(0)
+    tot = elig_per_t.sum(0)
     with np.errstate(invalid="ignore", divide="ignore"):
         ou, ov = tot[..., 0] / tot[..., 2], tot[..., 1] / tot[..., 2]
     on = np.hypot(ou, ov)
@@ -176,7 +184,9 @@ def stable_cells(per_t, eligible, n_boot: int = 500, block: int = 5, seed: int =
     lower = np.nanpercentile(np.where(ok, proj, np.nan), 2.5, axis=0)
     same = np.nanmean(np.where(ok, proj > 0, np.nan), axis=0)
     a95 = np.nanpercentile(np.where(ok, ang, np.nan), 95, axis=0)
-    return eligible & (lower > 0) & (same >= 0.95) & (a95 <= 45.0)
+    out = np.zeros_like(eligible, dtype=bool)
+    out[eligible] = (lower > 0) & (same >= 0.95) & (a95 <= 45.0)
+    return out
 
 
 def window_field(tr: Transitions, ts, grid: int = 22) -> Field:
@@ -194,11 +204,16 @@ def window_field(tr: Transitions, ts, grid: int = 22) -> Field:
 def smoothed_flow(tr: Transitions, ts, hexpos: np.ndarray, n: int = 32, grid: int = 22):
     """Support-weighted Gaussian kernel average of the original-coordinate OT
     displacements around the midpoints of the matched hexagon positions
-    (bandwidth 1.35 cells of a 22 x 22 grid over the display coordinates)."""
+    (bandwidth 1.35 cells of a 22 x 22 grid over the display coordinates).
+    Returns zero velocity and support arrays when the bandwidth is zero."""
+    if len(ts) == 0:
+        raise ValueError("ts must not be empty")
     pts = hexpos.reshape(-1, 2)
     lo, hi = pts.min(0), pts.max(0)
     bw = 1.35 * (hi - lo).max() / grid
     gx = np.linspace(lo[0], hi[0], n); gy = np.linspace(lo[1], hi[1], n)
+    if bw == 0:
+        return gx, gy, np.zeros((n, n)), np.zeros((n, n)), np.zeros((n, n)), bw
     A = np.vstack([tr.anchor_hex[t] for t in ts]); Dv = np.vstack([tr.disp[t] for t in ts])
     U = np.zeros((n, n)); V = np.zeros((n, n)); W = np.zeros((n, n))
     for j, y in enumerate(gy):
@@ -213,6 +228,8 @@ def smoothed_flow(tr: Transitions, ts, hexpos: np.ndarray, n: int = 32, grid: in
 
 
 def summary_stats(z: np.ndarray, tr: Transitions, grid: int = 22):
+    if z.shape[0] < 2:
+        raise ValueError(f"summary_stats requires T >= 2, got T={z.shape[0]}")
     pts = z.reshape(-1, 2)
     lengths = np.concatenate([np.linalg.norm(d, axis=1) for d in tr.disp])
     spread = float(np.mean([np.sqrt(((g - g.mean(0)) ** 2).sum(1).mean()) for g in z]))
