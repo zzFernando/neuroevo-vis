@@ -45,9 +45,11 @@ pushing.
 - `main` is protected: branch, open a pull request, wait for both CI checks. No force
   pushes, no direct pushes, no rewriting of `v*` tags.
 - One topic per pull request; reference the issue (`Fixes #n`).
-- Releases are tags `vX.Y.Z` on `main`; the Release workflow builds and publishes them.
-  Do not create releases or tags unless asked. Production changes only through a merged
-  pull request in kavinsky.net (docs/deploy.md); never push to that repository's `main`.
+- **Merging into `main` deploys.** A merge that touches `web/` or `data.lock` releases the
+  next patch version and puts it live on kavinsky.net within minutes (docs/deploy.md).
+  Treat such a merge as a production deploy: do not merge without being asked.
+- Do not create tags or releases unless asked. Never push to kavinsky.net by hand; its
+  sync workflow is the only writer of `public/population-field`.
 
 ## Writing
 
