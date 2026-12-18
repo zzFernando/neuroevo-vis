@@ -1,0 +1,42 @@
+<script>
+  // The run and display control groups; the enclosing container belongs to App.svelte.
+  import Field from "./Field.svelte";
+  import Seg from "./Seg.svelte";
+
+  let {
+    t, D,
+    task = $bindable(), algo = $bindable(), seed = $bindable(),
+    color = $bindable(), win = $bindable(), markers = $bindable(), shade = $bindable(), flow = $bindable(),
+  } = $props();
+
+  const moons = $derived(task === "moons");
+  const lastGen = $derived(D ? D.T - 1 : 0);
+  const windowHint = $derived.by(() => {
+    if (!D) return "";
+    // Match the exporter's split, giving spare transitions to the earliest windows.
+    const third = Math.floor(lastGen / 3);
+    const earlyEnd = third + Number(lastGen % 3 > 0);
+    const middleEnd = earlyEnd + third + Number(lastGen % 3 > 1);
+    if (win === "all") return t.windowHelp.all(lastGen);
+    if (win === "early") return t.windowHelp.span(1, earlyEnd);
+    if (win === "middle") return t.windowHelp.span(earlyEnd + 1, middleEnd);
+    return t.windowHelp.span(middleEnd + 1, lastGen);
+  });
+  const algoOpts = $derived(Object.keys(t.algos).map((k) => ({ v: k, label: t.algos[k], disabled: (k.startsWith("ga-") && !moons) || (task === "mnist" && k === "cma") })));
+</script>
+
+<Field label={t.task}><Seg small wrap bind:value={task} options={Object.keys(t.tasks).map((k) => ({ v: k, label: t.tasks[k] }))} /></Field>
+<Field label={t.algo} hint={!moons || task === "mnist" ? t.algoNote : ""}>
+  <Seg vertical bind:value={algo} options={algoOpts} />
+</Field>
+<Field label={t.seed}><Seg small bind:value={seed} options={["42", "7", "123"].map((s) => ({ v: s, label: s }))} /></Field>
+<hr style="border-color:var(--line)" />
+<Field label={t.color}><Seg small bind:value={color} options={Object.keys(t.colors).map((k) => ({ v: k, label: t.colors[k] }))} /></Field>
+<Field label={t.window} hint={windowHint}><Seg small wrap bind:value={win} options={Object.keys(t.windows).map((k) => ({ v: k, label: t.windows[k] }))} /></Field>
+<Field label={t.markers}><Seg small bind:value={markers} options={Object.keys(t.markersOpt).map((k) => ({ v: k, label: t.markersOpt[k] }))} /></Field>
+<Field label={t.shade}><Seg small bind:value={shade} options={Object.keys(t.shades).map((k) => ({ v: k, label: t.shades[k] }))} /></Field>
+<label class="switch flex items-center justify-between gap-3 text-sm font-medium cursor-pointer select-none">
+  <span>{t.flow}{#if markers !== "hex"}<span class="muted text-xs"> ({t.markersOpt.hex})</span>{/if}</span>
+  <input type="checkbox" bind:checked={flow} class="peer sr-only" />
+  <span class="track relative h-6 w-11 rounded-full transition peer-checked:[&>i]:translate-x-5" style="background:{flow ? 'var(--color-teal)' : 'var(--line)'}"><i class="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition" style="transform:translateX({flow ? 20 : 0}px)"></i></span>
+</label>

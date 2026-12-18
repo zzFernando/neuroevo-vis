@@ -1,11 +1,16 @@
 <script>
   import { onMount } from "svelte";
   import { T } from "./lib/i18n.js";
-  import { drawMap, drawField, drawCurve, viridis, fitColor } from "./lib/draw.js";
-  import Seg from "./lib/Seg.svelte";
+  import { drawMap, drawField, drawCurve } from "./lib/draw.js";
   import { nextCell, NAV_KEYS } from "./lib/cellnav.js";
   import Backdrop from "./lib/Backdrop.svelte";
-  import Field from "./lib/Field.svelte";
+  import Header from "./lib/Header.svelte";
+  import RunControls from "./lib/RunControls.svelte";
+  import SummaryCards from "./lib/SummaryCards.svelte";
+  import MapCard from "./lib/MapCard.svelte";
+  import FieldCard from "./lib/FieldCard.svelte";
+  import PlayerCard from "./lib/PlayerCard.svelte";
+  import ReadingGuide from "./lib/ReadingGuide.svelte";
   import Detail from "./lib/Detail.svelte";
   import { readMnist, dequantize } from "./lib/mnist.js";
   const WB = import.meta.env.VITE_WEIGHTS_BASE || "weights/";
@@ -47,21 +52,10 @@
     return mnistDownloads.get(id);
   }
 
-  let mapEl, fieldEl, curveEl, fieldGeo = null;
+  let mapEl = $state(), fieldEl = $state(), curveEl = $state(), fieldGeo = null;
   const t = $derived(T[lang]);
   const moons = $derived(task === "moons");
   const lastGen = $derived(D ? D.T - 1 : 0);
-  const windowHint = $derived.by(() => {
-    if (!D) return "";
-    // Match the exporter's split, giving spare transitions to the earliest windows.
-    const third = Math.floor(lastGen / 3);
-    const earlyEnd = third + Number(lastGen % 3 > 0);
-    const middleEnd = earlyEnd + third + Number(lastGen % 3 > 1);
-    if (win === "all") return t.windowHelp.all(lastGen);
-    if (win === "early") return t.windowHelp.span(1, earlyEnd);
-    if (win === "middle") return t.windowHelp.span(earlyEnd + 1, middleEnd);
-    return t.windowHelp.span(middleEnd + 1, lastGen);
-  });
 
   $effect(() => {
     document.documentElement.lang = lang === "pt" ? "pt-BR" : "en";
@@ -235,12 +229,6 @@
     const f = (e.clientX - r.left - padL) / (r.width - padL - padR);
     gen = Math.max(0, Math.min(D.T - 1, Math.round(f * (D.T - 1))));
   }
-
-  const algoOpts = $derived(Object.keys(t.algos).map((k) => ({ v: k, label: t.algos[k], disabled: (k.startsWith("ga-") && !moons) || (task === "mnist" && k === "cma") })));
-  const kpis = $derived(D ? ["mean_displacement", "spread", "occupied", "stable_cells"].map((k) => ({
-    k, label: t.kpi[k], value: k === "occupied" ? `${Math.round(D.summary[k] * 100)}%` : k === "stable_cells" ? D.summary[k] : D.summary[k].toFixed(2),
-    help: t.kpiHelp[k].replace("{n}", D.summary.eligible_cells) })) : []);
-  const stops = (f, n = 8) => Array.from({ length: n }, (_, i) => f(i / (n - 1))).join(",");
 </script>
 
 <svelte:window onkeydown={onKey} />
@@ -248,108 +236,26 @@
 <Backdrop {dark} />
 
 <div class="mx-auto max-w-[1480px] px-4 sm:px-6 py-6">
-  <!-- header -->
-  <header class="flex items-start justify-between gap-6 mb-6">
-    <div class="max-w-3xl">
-      <div class="text-xs font-semibold uppercase flex items-center gap-3" style="color:var(--muted)"><a href="/" class="hover:underline" style="color:var(--accent)">kavinsky.net</a><span aria-hidden="true">/</span><span class="hidden sm:inline">Beyond Fitness Curves</span></div>
-      <h1 class="brand-h1 text-2xl sm:text-4xl font-semibold mt-2">{t.title}</h1>
-      <p class="muted mt-2 leading-relaxed">{t.subtitle}</p>
-    </div>
-    <div class="flex gap-2 shrink-0">
-      <button class="card px-3 py-2 text-sm font-semibold" onclick={() => (lang = lang === "pt" ? "en" : "pt")} aria-label={t.language}>{lang === "pt" ? "EN" : "PT"}</button>
-      <button class="card px-3 py-2 text-sm" onclick={() => (dark = !dark)} aria-label={t.theme}>{dark ? "☀" : "☾"}</button>
-    </div>
-  </header>
+  <Header {t} bind:lang bind:dark />
 
   <div class="grid gap-5 lg:grid-cols-[300px_1fr]">
     <!-- sidebar -->
     <aside class="card p-5 space-y-5 h-fit lg:sticky lg:top-4">
-      <Field label={t.task}><Seg small wrap bind:value={task} options={Object.keys(t.tasks).map((k) => ({ v: k, label: t.tasks[k] }))} /></Field>
-      <Field label={t.algo} hint={!moons || task === "mnist" ? t.algoNote : ""}>
-        <Seg vertical bind:value={algo} options={algoOpts} />
-      </Field>
-      <Field label={t.seed}><Seg small bind:value={seed} options={["42", "7", "123"].map((s) => ({ v: s, label: s }))} /></Field>
-      <hr style="border-color:var(--line)" />
-      <Field label={t.color}><Seg small bind:value={color} options={Object.keys(t.colors).map((k) => ({ v: k, label: t.colors[k] }))} /></Field>
-      <Field label={t.window} hint={windowHint}><Seg small wrap bind:value={win} options={Object.keys(t.windows).map((k) => ({ v: k, label: t.windows[k] }))} /></Field>
-      <Field label={t.markers}><Seg small bind:value={markers} options={Object.keys(t.markersOpt).map((k) => ({ v: k, label: t.markersOpt[k] }))} /></Field>
-      <Field label={t.shade}><Seg small bind:value={shade} options={Object.keys(t.shades).map((k) => ({ v: k, label: t.shades[k] }))} /></Field>
-      <label class="switch flex items-center justify-between gap-3 text-sm font-medium cursor-pointer select-none">
-        <span>{t.flow}{#if markers !== "hex"}<span class="muted text-xs"> ({t.markersOpt.hex})</span>{/if}</span>
-        <input type="checkbox" bind:checked={flow} class="peer sr-only" />
-        <span class="track relative h-6 w-11 rounded-full transition peer-checked:[&>i]:translate-x-5" style="background:{flow ? 'var(--color-teal)' : 'var(--line)'}"><i class="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition" style="transform:translateX({flow ? 20 : 0}px)"></i></span>
-      </label>
+      <RunControls {t} {D} bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:shade bind:flow />
     </aside>
 
     <!-- main -->
     <main class="space-y-5 min-w-0">
       <!-- KPIs -->
-      <div class="grid grid-cols-2 xl:grid-cols-4 gap-3">
-        {#each kpis as k}
-          <div class="card px-4 py-3" title={k.help}>
-            <div class="text-[11px] font-semibold uppercase tracking-wider muted">{k.label}</div>
-            <div class="text-2xl font-bold mt-0.5">{k.value}</div>
-            <div class="text-[11px] muted leading-tight mt-0.5">{k.help}</div>
-          </div>
-        {/each}
-      </div>
+      <SummaryCards {t} {D} />
 
       <!-- canvases -->
       <div class="grid gap-5 xl:grid-cols-2 relative">
         {#if status !== "ok"}
           <div class="absolute inset-0 z-10 grid place-items-center rounded-2xl text-sm muted" style="background:color-mix(in srgb,var(--bg) 70%,transparent)">{status === "error" ? t.error : t.loading}</div>
         {/if}
-        <section class="card p-4">
-          <h2 class="font-semibold">{t.map}</h2>
-          <p class="text-sm muted mb-3">{t.mapSub}</p>
-          <canvas bind:this={mapEl} class="w-full aspect-square rounded-xl cursor-crosshair" style="background:var(--canvas);border:1px solid var(--line)" onclick={onMapClick}></canvas>
-          <div class="mt-3 text-xs muted">
-            {#if color === "gen"}
-              <div class="flex items-center gap-2"><span>{t.generation(0)}</span><span class="h-2.5 flex-1 rounded-full" style="background:linear-gradient(90deg,{stops((x) => viridis(x))})"></span><span>{t.generation(lastGen)}</span></div>
-            {:else}
-              <div class="flex items-center gap-2"><span>{t.legendFitRed}</span><span class="h-2.5 flex-1 rounded-full" style="background:linear-gradient(90deg,{stops((x) => fitColor(x * 0.69), 6)},{stops((x) => fitColor(0.71 + x * 0.29), 4)})"></span><span>{t.legendFitGreen}</span></div>
-            {/if}
-          </div>
-          <form class="mt-3 flex flex-wrap items-center gap-2 text-sm" onsubmit={pickIndex}>
-            <label class="inline-flex items-center gap-2">{t.pickLabel}
-              <input type="number" min="1" max={D ? D.N : 50} step="1" bind:value={pickNo} aria-describedby="pick-hint"
-                class="w-16 rounded-lg px-2 py-1 tabular-nums" style="background:var(--canvas);border:1px solid var(--line);color:var(--fg)" />
-            </label>
-            <button type="submit" class="card px-3 py-1">{t.pickGo}</button>
-            <span id="pick-hint" class="text-xs muted">{t.pickHint(gen, D ? D.N : 50)}</span>
-            <span class="flex gap-2 sm:ml-auto">
-              <button type="button" class="card px-3 py-1" onclick={() => pickExtreme(true)}>{t.sel.best}</button>
-              <button type="button" class="card px-3 py-1" onclick={() => pickExtreme(false)}>{t.sel.worst}</button>
-            </span>
-          </form>
-        </section>
-        <section class="card p-4">
-          <h2 class="font-semibold">{t.field}</h2>
-          <p class="text-sm muted mb-3">{t.fieldSub}</p>
-          <!-- The wrapper takes focus and the keys, since a canvas cannot have an interactive role.
-               ARIA "application" hands the keys to this element; Svelte counts it as non-interactive. -->
-          <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-          <div class="field-keys relative rounded-xl" tabindex="0" role="application" aria-label={t.fieldKeys} aria-describedby="cell-live"
-            onkeydown={onFieldKey} onblur={() => { if (hover?.key) hover = null; }}>
-            <canvas bind:this={fieldEl} class="w-full aspect-square rounded-xl" style="background:var(--canvas);border:1px solid var(--line)"
-              onpointermove={onFieldMove} onpointerleave={() => { if (!hover?.key) hover = null; }}></canvas>
-            <div id="cell-live" class="sr-only" aria-live="polite">{#if hover?.key && cellInfo}{t.cellAt(hover.ix, hover.iy)}. {cellInfo.count} {t.segments}, {cellInfo.nt} {t.transitions}. {t.dispersion}: {cellInfo.disp == null ? "–" : cellInfo.disp.toFixed(2)}. {t.evidence}: {cellInfo.tier === 3 ? t.tier3 : cellInfo.tier === 2 ? t.tier2 : t.tier1}.{/if}</div>
-            {#if hover && cellInfo}
-              <div class="pointer-events-none absolute z-20 rounded-lg px-3 py-2 text-xs shadow-lg" style="left:{Math.min(tip.px + 14, 9999)}px;top:{tip.py + 14}px;background:var(--fg);color:var(--bg);max-width:220px">
-                <div class="font-semibold mb-0.5">{t.cell}</div>
-                <div>{cellInfo.count} {t.segments} · {cellInfo.nt} {t.transitions}</div>
-                <div>{t.dispersion}: {cellInfo.disp == null ? "–" : cellInfo.disp.toFixed(2)}</div>
-                <div>{t.evidence}: {cellInfo.tier === 3 ? t.tier3 : cellInfo.tier === 2 ? t.tier2 : t.tier1}</div>
-              </div>
-            {/if}
-          </div>
-          <div class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs muted">
-            <span class="inline-flex items-center gap-1.5"><svg width="26" height="10"><line x1="2" y1="5" x2="20" y2="5" stroke={dark ? "#f4f6f8" : "#14130f"} stroke-width="2.2" stroke-linecap="round" /><path d="M24 5 L17 1.5 L17 8.5 Z" fill={dark ? "#f4f6f8" : "#14130f"} /></svg>{t.tier3}</span>
-            <span class="inline-flex items-center gap-1.5"><svg width="26" height="10"><line x1="2" y1="5" x2="20" y2="5" stroke="#8fa0ab" stroke-width="1.4" stroke-linecap="round" /><path d="M24 5 L17 2 L17 8 Z" fill="#8fa0ab" /></svg>{t.tier2}</span>
-            <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-5 rounded-sm" style="background:rgba(42,157,143,.25)"></span>{t.tier1}</span>
-          </div>
-          <p class="text-xs muted mt-2 leading-snug">{hover ? "" : t.hoverHint + " · "}{t.tierHelp}</p>
-        </section>
+        <MapCard {t} {D} {gen} {color} {lastGen} bind:mapEl bind:pickNo onmapclick={onMapClick} onpickindex={pickIndex} onpickextreme={pickExtreme} />
+        <FieldCard {t} {dark} bind:hover {tip} {cellInfo} bind:fieldEl onfieldmove={onFieldMove} onfieldkey={onFieldKey} />
       </div>
 
       <!-- selected individual -->
@@ -360,28 +266,10 @@
       {/if}
 
       <!-- timeline -->
-      <section class="card p-4">
-        <div class="flex flex-wrap items-center gap-3 mb-3">
-          <button class="h-10 w-10 grid place-items-center rounded-full text-lg" style="background:var(--accent);color:var(--accent-fg)" onclick={togglePlay} aria-label={playing ? t.pause : t.play} title="{playing ? t.pause : t.play} ({t.spaceKey})">{playing ? "❚❚" : "▶"}</button>
-          <div class="font-semibold tabular-nums min-w-28">{t.generation(gen)} <span class="muted font-normal">{t.of} {lastGen}</span></div>
-          <input type="range" min="0" max={lastGen} bind:value={gen} class="slim flex-1 min-w-48" aria-label={t.generationLabel} />
-          <fieldset class="flex items-center gap-2 text-xs muted"><legend class="float-left mr-2 self-center">{t.speed}</legend><Seg small bind:value={speed} options={["1", "2", "4"].map((s) => ({ v: s, label: s + "×" }))} /></fieldset>
-        </div>
-        <div class="flex items-center justify-between text-xs muted mb-1">
-          <span>{t.fitness}</span>
-          <span class="inline-flex gap-3"><span><i class="inline-block h-0.5 w-4 align-middle mr-1" style="background:#2a9d8f"></i>{t.best}</span><span><i class="inline-block h-0.5 w-4 align-middle mr-1" style="background:#f4a261"></i>{t.mean}</span></span>
-        </div>
-        <canvas bind:this={curveEl} class="w-full h-40 cursor-pointer" onpointerdown={(e) => { seekCurve(e); e.currentTarget.setPointerCapture(e.pointerId); }} onpointermove={(e) => e.buttons && seekCurve(e)}></canvas>
-      </section>
+      <PlayerCard {t} {playing} {lastGen} bind:gen bind:speed bind:curveEl ontoggle={togglePlay} onseek={seekCurve} />
 
       <!-- reading guide -->
-      <details class="card p-5" open>
-        <summary class="font-semibold cursor-pointer">{t.reading}</summary>
-        <ul class="mt-3 space-y-2 text-sm leading-relaxed list-disc pl-5">
-          {#each t.read as r}<li>{r}</li>{/each}
-        </ul>
-        <p class="text-xs muted mt-4 leading-relaxed">{t.about}</p>
-      </details>
+      <ReadingGuide {t} />
 
       <footer class="text-xs muted pb-6">
         {t.links}:

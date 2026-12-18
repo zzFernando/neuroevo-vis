@@ -1,0 +1,33 @@
+<script>
+  // Displacement field card: canvas, tooltip, live region for keyboard inspection, legend and hint.
+  // App.svelte draws the canvas and handles the pointer and keys.
+  let { t, dark, hover = $bindable(), tip, cellInfo, fieldEl = $bindable(), onfieldmove, onfieldkey } = $props();
+</script>
+
+<section class="card p-4">
+  <h2 class="font-semibold">{t.field}</h2>
+  <p class="text-sm muted mb-3">{t.fieldSub}</p>
+  <!-- The wrapper takes focus and the keys, since a canvas cannot have an interactive role.
+       ARIA "application" hands the keys to this element; Svelte counts it as non-interactive. -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+  <div class="field-keys relative rounded-xl" tabindex="0" role="application" aria-label={t.fieldKeys} aria-describedby="cell-live"
+    onkeydown={onfieldkey} onblur={() => { if (hover?.key) hover = null; }}>
+    <canvas bind:this={fieldEl} class="w-full aspect-square rounded-xl" style="background:var(--canvas);border:1px solid var(--line)"
+      onpointermove={onfieldmove} onpointerleave={() => { if (!hover?.key) hover = null; }}></canvas>
+    <div id="cell-live" class="sr-only" aria-live="polite">{#if hover?.key && cellInfo}{t.cellAt(hover.ix, hover.iy)}. {cellInfo.count} {t.segments}, {cellInfo.nt} {t.transitions}. {t.dispersion}: {cellInfo.disp == null ? "–" : cellInfo.disp.toFixed(2)}. {t.evidence}: {cellInfo.tier === 3 ? t.tier3 : cellInfo.tier === 2 ? t.tier2 : t.tier1}.{/if}</div>
+    {#if hover && cellInfo}
+      <div class="pointer-events-none absolute z-20 rounded-lg px-3 py-2 text-xs shadow-lg" style="left:{Math.min(tip.px + 14, 9999)}px;top:{tip.py + 14}px;background:var(--fg);color:var(--bg);max-width:220px">
+        <div class="font-semibold mb-0.5">{t.cell}</div>
+        <div>{cellInfo.count} {t.segments} · {cellInfo.nt} {t.transitions}</div>
+        <div>{t.dispersion}: {cellInfo.disp == null ? "–" : cellInfo.disp.toFixed(2)}</div>
+        <div>{t.evidence}: {cellInfo.tier === 3 ? t.tier3 : cellInfo.tier === 2 ? t.tier2 : t.tier1}</div>
+      </div>
+    {/if}
+  </div>
+  <div class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs muted">
+    <span class="inline-flex items-center gap-1.5"><svg width="26" height="10"><line x1="2" y1="5" x2="20" y2="5" stroke={dark ? "#f4f6f8" : "#14130f"} stroke-width="2.2" stroke-linecap="round" /><path d="M24 5 L17 1.5 L17 8.5 Z" fill={dark ? "#f4f6f8" : "#14130f"} /></svg>{t.tier3}</span>
+    <span class="inline-flex items-center gap-1.5"><svg width="26" height="10"><line x1="2" y1="5" x2="20" y2="5" stroke="#8fa0ab" stroke-width="1.4" stroke-linecap="round" /><path d="M24 5 L17 2 L17 8 Z" fill="#8fa0ab" /></svg>{t.tier2}</span>
+    <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-5 rounded-sm" style="background:rgba(42,157,143,.25)"></span>{t.tier1}</span>
+  </div>
+  <p class="text-xs muted mt-2 leading-snug">{hover ? "" : t.hoverHint + " · "}{t.tierHelp}</p>
+</section>
