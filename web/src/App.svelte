@@ -206,16 +206,36 @@
     if (D && Number.isInteger(pickNo) && pickNo >= 1 && pickNo <= D.N) pick(gen, pickNo - 1);
   }
 
-  // field hover
-  function onFieldMove(e) {
+  $effect(() => {
+    D; win;
+    if (untrack(() => hover?.touch)) hover = null;
+  });
+
+  function fieldCellAt(px, py) {
     if (!fieldGeo || !D) return;
-    const r = fieldEl.getBoundingClientRect(), { m, cw, ch, b } = fieldGeo;
-    const [x, y] = m.inv(e.clientX - r.left, e.clientY - r.top);
+    const { m, cw, ch, b } = fieldGeo;
+    const [x, y] = m.inv(px, py);
     const ix = Math.floor((x - b.x0) / cw), iy = Math.floor((y - b.y0) / ch), G = D.grid;
-    if (ix < 0 || iy < 0 || ix >= G || iy >= G || !D.windows[win].count[iy * G + ix]) { hover = null; return; }
+    if (ix < 0 || iy < 0 || ix >= G || iy >= G || !D.windows[win].count[iy * G + ix]) return;
+    return { ix, iy };
+  }
+  function onFieldTap(e, pointerType) {
+    if (!pointerType || pointerType === "mouse") return;
+    const r = fieldEl.getBoundingClientRect();
+    const cell = fieldCellAt(e.clientX - r.left - fieldEl.clientLeft, e.clientY - r.top - fieldEl.clientTop);
+    hover = !cell || (hover?.touch && hover.ix === cell.ix && hover.iy === cell.iy)
+      ? null : { ...cell, touch: true };
+  }
+  function onFieldMove(e) {
+    if (e.pointerType !== "mouse") return;
+    const r = fieldEl.getBoundingClientRect();
+    const px = e.clientX - r.left, py = e.clientY - r.top;
+    const cell = fieldCellAt(px - fieldEl.clientLeft, py - fieldEl.clientTop);
+    if (!cell) { hover = null; return; }
+    const { ix, iy } = cell;
     // the field is redrawn only when the hovered cell changes; within a cell only the tooltip moves
-    if (hover?.key || hover?.ix !== ix || hover?.iy !== iy) hover = { ix, iy };
-    tip = { px: e.clientX - r.left, py: e.clientY - r.top };
+    if (hover?.key || hover?.touch || hover?.ix !== ix || hover?.iy !== iy) hover = { ix, iy };
+    tip = { px, py };
   }
   // keyboard inspection of the field (cellnav.js); the tooltip of a keyboard cell is anchored
   // at the cell centre by renderField, so it follows the canvas when it is resized
@@ -265,14 +285,14 @@
           <div class="absolute inset-0 z-10 grid place-items-center rounded-2xl text-sm muted" style="background:color-mix(in srgb,var(--bg) 70%,transparent)">{status === "error" ? t.error : t.loading}</div>
         {/if}
         <MapCard {t} {D} {gen} {color} {lastGen} bind:mapEl bind:pickNo onmapclick={onMapClick} onpickindex={pickIndex} onpickextreme={pickExtreme} />
-        <FieldCard {t} {dark} bind:hover {tip} {cellInfo} bind:fieldEl onfieldmove={onFieldMove} onfieldkey={onFieldKey} />
+        <FieldCard {t} {dark} bind:hover {tip} {cellInfo} bind:fieldEl onfieldmove={onFieldMove} onfieldtap={onFieldTap} onfieldkey={onFieldKey} />
       </div>
 
       <!-- selected individual -->
       {#if sel && D}
         <Detail {D} {sel} w={wsel} data={dataset} {wfail} {t} {dark} onpick={pick} ongoto={(g) => (gen = g)} onclear={() => (sel = null)} />
       {:else if D}
-        <div class="card px-5 py-4 text-sm muted flex items-center gap-3"><span class="text-lg">☝</span>{t.sel.empty}</div>
+        <div class="card px-5 py-4 text-sm muted flex items-center gap-3"><span class="text-lg">☝</span><span class="[@media(pointer:coarse)]:hidden">{t.sel.empty}</span><span class="hidden [@media(pointer:coarse)]:inline">{t.sel.emptyTouch}</span></div>
       {/if}
 
       <!-- timeline -->
