@@ -51,6 +51,14 @@
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   }
 
+  // A pan that starts outside the sheet body (on the backdrop over the map) must not scroll the
+  // page: its momentum would move the page once the scroll lock is released on close.
+  $effect(() => {
+    const block = (e) => { if (!e.target.closest?.(".sheet-body")) e.preventDefault(); };
+    el.addEventListener("touchmove", block, { passive: false });
+    return () => el.removeEventListener("touchmove", block);
+  });
+
   // a tap on the backdrop (outside the panel) closes the sheet
   function onclick(e) { if (e.target === el) open = false; }
 </script>
