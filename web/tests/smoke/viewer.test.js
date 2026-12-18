@@ -201,7 +201,7 @@ if (!updateDesktop) {
         }),
       );
 
-      test(`${profile.name}: joint map taps pick the nearest marker and preserve selection on a miss`, () =>
+      test(`${profile.name}: joint map taps prefer the highlighted generation and preserve selection on a miss`, () =>
         withProfile(profile, async (page) => {
           const run = await openViewer(page);
           const canvas = canvasAfterHeading(page, labels.map);
@@ -215,7 +215,7 @@ if (!updateDesktop) {
             y: projection.Y(run.hex[2 * index + 1]),
             index,
           }));
-          const nearest = (x, y) => points.reduce((best, point) => {
+          const nearest = (x, y, candidates = points) => candidates.reduce((best, point) => {
             const distance = Math.hypot(point.x - x, point.y - y);
             return distance < best.distance ? { point, distance } : best;
           }, { distance: Infinity });
@@ -224,23 +224,42 @@ if (!updateDesktop) {
             exact: true,
           }).waitFor();
 
+          const lastGeneration = points.slice(-run.N);
+          const highlightedHeading = page.getByRole("heading", {
+            name: new RegExp(`^Individual \\d+ · generation ${run.T - 1}$`),
+          });
+          for (const { x, y } of lastGeneration.slice(0, 30)) {
+            await canvas.tap({ position: { x: x + 10, y } });
+            await highlightedHeading.waitFor();
+          }
+
+          const mouseTarget = points.find(({ x, y, index }) =>
+            index < (run.T - 1) * run.N && nearest(x, y, lastGeneration).distance < 12);
+          assert.ok(mouseTarget, "Another generation has a marker near a highlighted marker");
+          await canvas.click({ position: { x: mouseTarget.x, y: mouseTarget.y } });
+          await expectSelection(mouseTarget.index);
+
+          const generation = page.getByRole("slider", { name: labels.generationLabel, exact: true });
           const samples = [
             points.find(({ x }) => x === projection.X(bbox.x0)),
             nearest(width / 2, height / 2).point,
             points.find(({ x }) => x === projection.X(bbox.x1)),
           ];
           for (const { x, y, index } of samples) {
+            await generation.fill(String(Math.floor(index / run.N)));
             await canvas.tap({ position: { x, y } });
             await expectSelection(index);
           }
 
+          const currentGen = Math.floor(samples.at(-1).index / run.N);
+          const currentPoints = points.slice(currentGen * run.N, (currentGen + 1) * run.N);
           let near;
           let miss;
           for (let y = 4; y < height - 4 && !(near && miss); y += 4) {
             for (let x = 4; x < width - 4 && !(near && miss); x += 4) {
               const { point, distance } = nearest(x, y);
               // A tap can be rounded to a whole CSS pixel. Use an offset with an unambiguous nearest marker.
-              if (!near && distance > 20 && distance < 24 && point.index !== samples.at(-1).index &&
+              if (!near && distance > 20 && distance < 24 && nearest(x, y, currentPoints).distance > 28 &&
                   [[-1, -1], [-1, 1], [1, -1], [1, 1]].every(([dx, dy]) => nearest(x + dx, y + dy).point === point)) {
                 near = { x, y, index: point.index };
               }
