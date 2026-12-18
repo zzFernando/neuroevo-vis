@@ -173,13 +173,13 @@
     else if (e.key === "ArrowLeft") gen = Math.max(0, gen - 1);
   }
 
-  // pick an individual on the joint map (nearest marker; the highlighted generation wins ties)
+  // Touch prefers the highlighted generation. For a mouse, it only breaks ties.
   function onMapClick(e) {
     if (!mapGeo || !D) return;
     const coarse = e.pointerType === "touch" || (!e.pointerType && matchMedia("(pointer: coarse)").matches);
     const r = mapEl.getBoundingClientRect();
-    const px = e.clientX - r.left - (coarse ? mapEl.clientLeft : 0);
-    const py = e.clientY - r.top - (coarse ? mapEl.clientTop : 0);
+    const px = e.clientX - r.left - mapEl.clientLeft;
+    const py = e.clientY - r.top - mapEl.clientTop;
     const { m, P } = mapGeo, N = D.N;
     const radiusSquared = coarse ? 26 ** 2 : 16 ** 2, tieTolerance = 1e-6;
     let best = null, bestDistance = radiusSquared, highlighted = null, highlightedDistance = radiusSquared;
@@ -192,7 +192,7 @@
         highlighted = { g: k, i };
       }
     }
-    if (highlighted && highlightedDistance - bestDistance <= tieTolerance) best = highlighted;
+    if (highlighted && (coarse || highlightedDistance - bestDistance <= tieTolerance)) best = highlighted;
     if (best) { sel = best; gen = best.g; }
   }
   function pick(g, i) { sel = { g, i }; gen = g; }
