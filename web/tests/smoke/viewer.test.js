@@ -132,15 +132,19 @@ if (!updateDesktop) {
           const counts = run.windows.all.count;
           const populated = counts.findIndex((count) => count > 0);
           const empty = counts.indexOf(0);
-          const tapCell = (index) => canvas.tap({ position: {
+          const cellPosition = (index) => ({
             x: projection.X(run.xc[index % run.grid]),
             y: projection.Y(run.yc[Math.floor(index / run.grid)]),
-          } });
+          });
+          const tapCell = (index) => canvas.tap({ position: cellPosition(index) });
           const close = page.getByRole("button", { name: labels.closeCell });
           const info = page.getByRole("region", { name: labels.cell, exact: true });
+          await page.getByText(labels.sel.emptyTouch, { exact: true }).waitFor();
           const original = await canvas.evaluate((el) => el.toDataURL());
           await tapCell(populated);
           await close.waitFor();
+          const target = await close.boundingBox();
+          assert.ok(target.width >= 44 && target.height >= 44, "Close has a 44px touch target");
           await info.getByText(`${counts[populated]} ${labels.segments} · ${run.windows.all.n_trans[populated]} ${labels.transitions}`, { exact: true }).waitFor();
           await waitForPaint(canvas, original);
           await tapCell(populated);
@@ -152,6 +156,29 @@ if (!updateDesktop) {
           await tapCell(populated);
           await close.tap();
           await close.waitFor({ state: "hidden" });
+
+          // Replay the next real tap with the MouseEvent click shape used by older Safari.
+          await canvas.evaluate((el) => {
+            el.addEventListener("click", (event) => {
+              event.stopImmediatePropagation();
+              el.dispatchEvent(new MouseEvent("click", event));
+            }, { capture: true, once: true });
+          });
+          await tapCell(populated);
+          await close.waitFor();
+          await close.tap();
+          await close.waitFor({ state: "hidden" });
+
+          await canvas.evaluate((el, { x, y }) => {
+            const rect = el.getBoundingClientRect();
+            const options = {
+              bubbles: true, pointerType: "pen", detail: 1,
+              clientX: rect.left + el.clientLeft + x, clientY: rect.top + el.clientTop + y,
+            };
+            el.dispatchEvent(new PointerEvent("pointerup", options));
+            el.dispatchEvent(new PointerEvent("click", options));
+          }, cellPosition(populated));
+          await close.waitFor();
         }),
       );
     }

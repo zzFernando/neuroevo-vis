@@ -1,7 +1,14 @@
 <script>
   // Displacement field card: canvas, tooltip, live region for keyboard inspection, legend and hint.
   // App.svelte draws the canvas and handles the pointer and keys.
+  let lastPointerUp = "";
   let { t, dark, hover = $bindable(), tip, cellInfo, fieldEl = $bindable(), onfieldmove, onfieldtap, onfieldkey } = $props();
+  function onTap(event) {
+    // Older Safari sends a plain MouseEvent after dispatching pointerup.
+    const pointerType = event.pointerType || (event.detail > 0 ? lastPointerUp : "");
+    lastPointerUp = "";
+    onfieldtap(event, pointerType);
+  }
 </script>
 
 <section class="card p-4">
@@ -14,7 +21,12 @@
     onkeydown={onfieldkey} onblur={() => { if (hover?.key) hover = null; }}>
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
     <canvas bind:this={fieldEl} class="w-full aspect-square rounded-xl" style="background:var(--canvas);border:1px solid var(--line)"
-      onclick={onfieldtap} onpointermove={onfieldmove} onpointerleave={() => { if (!hover?.key && !hover?.touch) hover = null; }}></canvas>
+      onclick={onTap}
+      onpointerdown={() => { lastPointerUp = ""; }}
+      onpointerup={(event) => { lastPointerUp = event.pointerType; }}
+      onpointercancel={() => { lastPointerUp = ""; }}
+      onpointermove={onfieldmove}
+      onpointerleave={(event) => { if (event.pointerType === "mouse" && !hover?.key && !hover?.touch) hover = null; }}></canvas>
     <div id="cell-live" class="sr-only" aria-live="polite">{#if (hover?.key || hover?.touch) && cellInfo}{t.cellAt(hover.ix, hover.iy)}. {cellInfo.count} {t.segments}, {cellInfo.nt} {t.transitions}. {t.dispersion}: {cellInfo.disp == null ? "–" : cellInfo.disp.toFixed(2)}. {t.evidence}: {cellInfo.tier === 3 ? t.tier3 : cellInfo.tier === 2 ? t.tier2 : t.tier1}.{/if}</div>
     {#if hover && !hover.touch && cellInfo}
       <div class="pointer-events-none absolute z-20 rounded-lg px-3 py-2 text-xs shadow-lg" style="left:{Math.min(tip.px + 14, 9999)}px;top:{tip.py + 14}px;background:var(--fg);color:var(--bg);max-width:220px">
@@ -34,7 +46,7 @@
         <h3 class="font-semibold">{t.cellAt(hover.ix, hover.iy)}</h3>
         {@render cellStats()}
       </div>
-      <button type="button" class="min-h-11 rounded-lg px-3" onclick={() => { hover = null; }}>{t.closeCell}</button>
+      <button type="button" aria-label={t.closeCell} class="card min-h-11 min-w-11 shrink-0 px-3" onclick={() => { hover = null; }}>{t.closeCellShort}</button>
     </section>
   {/if}
   <div class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs muted">

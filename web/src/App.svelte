@@ -209,18 +209,18 @@
     if (ix < 0 || iy < 0 || ix >= G || iy >= G || !D.windows[win].count[iy * G + ix]) return;
     return { ix, iy };
   }
-  function onFieldTap(e) {
-    if (e.pointerType !== "touch") return;
+  function onFieldTap(e, pointerType) {
+    if (!pointerType || pointerType === "mouse") return;
     const r = fieldEl.getBoundingClientRect();
     const cell = fieldCellAt(e.clientX - r.left - fieldEl.clientLeft, e.clientY - r.top - fieldEl.clientTop);
     hover = !cell || (hover?.touch && hover.ix === cell.ix && hover.iy === cell.iy)
       ? null : { ...cell, touch: true };
   }
   function onFieldMove(e) {
-    if (e.pointerType === "touch") return;
+    if (e.pointerType !== "mouse") return;
     const r = fieldEl.getBoundingClientRect();
     const px = e.clientX - r.left, py = e.clientY - r.top;
-    const cell = fieldCellAt(px, py);
+    const cell = fieldCellAt(px - fieldEl.clientLeft, py - fieldEl.clientTop);
     if (!cell) { hover = null; return; }
     const { ix, iy } = cell;
     // the field is redrawn only when the hovered cell changes; within a cell only the tooltip moves
@@ -282,7 +282,7 @@
       {#if sel && D}
         <Detail {D} {sel} w={wsel} data={dataset} {wfail} {t} {dark} onpick={pick} ongoto={(g) => (gen = g)} onclear={() => (sel = null)} />
       {:else if D}
-        <div class="card px-5 py-4 text-sm muted flex items-center gap-3"><span class="text-lg">☝</span>{t.sel.empty}</div>
+        <div class="card px-5 py-4 text-sm muted flex items-center gap-3"><span class="text-lg">☝</span><span class="[@media(pointer:coarse)]:hidden">{t.sel.empty}</span><span class="hidden [@media(pointer:coarse)]:inline">{t.sel.emptyTouch}</span></div>
       {/if}
 
       <!-- timeline -->
