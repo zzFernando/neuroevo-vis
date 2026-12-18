@@ -93,3 +93,36 @@ def test_field_json_has_one_value_per_cell():
     tr = core.collect_transitions(z, z, grid=22)
     j = build_data.field_json(core.window_field(tr, list(range(T - 1)), grid=22))
     assert {len(v) for v in j.values()} == {22 * 22}
+
+
+def test_ot_pairs_shape_mismatch_raises():
+    with pytest.raises(ValueError, match="same shape"):
+        core.ot_pairs(np.zeros((5, 2)), np.zeros((3, 2)))
+
+
+def test_hex_declutter_zero_extent_returns_copy():
+    z = np.ones((3, 4, 2))
+    out = core.hex_declutter(z)
+    assert out.shape == z.shape
+    assert np.array_equal(out, z)
+    assert out is not z
+
+
+def test_smoothed_flow_degenerate_inputs():
+    z = drifting_population()
+    tr = core.collect_transitions(z, z, grid=22)
+    with pytest.raises(ValueError, match="empty"):
+        core.smoothed_flow(tr, [], z)
+
+    gx, gy, u, v, sup, bw = core.smoothed_flow(tr, [0], np.zeros_like(z), n=8)
+    assert bw == 0.0
+    assert u.shape == (8, 8) and np.all(u == 0)
+    assert v.shape == (8, 8) and np.all(v == 0)
+    assert sup.shape == (8, 8) and np.all(sup == 0)
+
+
+def test_summary_stats_requires_two_generations():
+    z = np.zeros((1, 5, 2))
+    tr = core.collect_transitions(np.zeros((2, 5, 2)), np.zeros((2, 5, 2)), grid=22)
+    with pytest.raises(ValueError, match="T >= 2"):
+        core.summary_stats(z, tr)

@@ -3,7 +3,7 @@
 
   let { D, w, data, ev, t, dark } = $props();
   const s = $derived(t.sel), m = $derived(t.mnist), hid = $derived(D.hid);
-  let filtersEl, outEl, confEl, sampleEl, onlyWrong = $state(false), ex = $state(0);
+  let filtersEl, outEl, confEl, onlyWrong = $state(false), ex = $state(0);
 
   const TILE = 28, GAP = 2;
   $effect(() => { // hidden-unit receptive fields
@@ -59,27 +59,15 @@
   });
   $effect(() => { if (!shown.includes(ex)) ex = shown[0] ?? 0; });
 
-  const COLS = 12, T = 3 * 28 + 10;
-  $effect(() => { // example digits with the network's answer
-    const rows = Math.ceil(shown.length / COLS) || 1, W = COLS * T, H = rows * (T + 14), dpr = 2;
-    sampleEl.width = W * dpr; sampleEl.height = H * dpr; sampleEl.style.aspectRatio = `${W}/${H}`;
-    const ctx = sampleEl.getContext("2d"); ctx.scale(dpr, dpr); ctx.fillStyle = dark ? "#0c1016" : "#fbfaf7"; ctx.fillRect(0, 0, W, H);
-    const tmp = document.createElement("canvas"); tmp.width = tmp.height = 28; const tc = tmp.getContext("2d");
-    shown.forEach((k, q) => {
-      const img = tc.createImageData(28, 28);
-      for (let p = 0; p < 784; p++) { const v = dark ? data.raw[k * 784 + p] : 255 - data.raw[k * 784 + p]; img.data.set([v, v, v, 255], p * 4); }
-      tc.putImageData(img, 0, 0);
-      const x = (q % COLS) * T + 5, y = Math.floor(q / COLS) * (T + 14) + 4, bad = ev.pred[k] !== data.y[k];
-      ctx.imageSmoothingEnabled = false; ctx.drawImage(tmp, x, y, 84, 84);
-      ctx.strokeStyle = k === ex ? "#2a9d8f" : bad ? "#d62828" : dark ? "rgba(255,255,255,.1)" : "#d8d4ca"; ctx.lineWidth = k === ex ? 3 : bad ? 2 : 1; ctx.strokeRect(x - 1, y - 1, 86, 86);
-      ctx.fillStyle = bad ? "#d62828" : dark ? "#8a919c" : "#6f6b60"; ctx.font = "11px Inter, sans-serif"; ctx.textAlign = "center";
-      ctx.fillText(String(ev.pred[k]), x + 42, y + 98);
-    });
-  });
-  function pickSample(e) {
-    const r = sampleEl.getBoundingClientRect(), X = ((e.clientX - r.left) / r.width) * COLS * T, Y = ((e.clientY - r.top) / r.height) * (Math.ceil(shown.length / COLS) * (T + 14));
-    const q = Math.floor(Y / (T + 14)) * COLS + Math.floor(X / T);
-    if (q >= 0 && q < shown.length) ex = shown[q];
+  // one example digit, drawn at 28 x 28 and scaled by CSS
+  function digit(canvas, p) {
+    const draw = ({ k, dark, raw }) => {
+      const ctx = canvas.getContext("2d"), img = ctx.createImageData(28, 28);
+      for (let q = 0; q < 784; q++) { const v = dark ? raw[k * 784 + q] : 255 - raw[k * 784 + q]; img.data.set([v, v, v, 255], q * 4); }
+      ctx.putImageData(img, 0, 0);
+    };
+    draw(p);
+    return { update: draw };
   }
 </script>
 
@@ -108,16 +96,26 @@
         <button class="card px-3 py-1 text-xs" onclick={() => (onlyWrong = !onlyWrong)}>{onlyWrong ? m.all : m.onlyWrong}</button>
       </div>
       <p class="text-sm muted mb-2">{m.exSub}</p>
-      <canvas bind:this={sampleEl} class="w-full rounded-xl cursor-pointer" style="background:var(--canvas);border:1px solid var(--line)" onclick={pickSample}></canvas>
+      <div class="grid gap-1.5 rounded-xl p-2" style="grid-template-columns:repeat(auto-fill,minmax(44px,1fr));background:var(--canvas);border:1px solid var(--line)">
+        {#each shown as k (k)}
+          {@const bad = ev.pred[k] !== data.y[k]}
+          <button class="flex flex-col items-center rounded-md p-0.5" aria-pressed={k === ex} aria-label={m.exLabel(ev.pred[k], data.y[k])} onclick={() => (ex = k)}
+            style="border:{k === ex ? '3px solid #2a9d8f' : bad ? '2px solid #d62828' : '1px solid var(--line)'}">
+            <canvas use:digit={{ k, dark, raw: data.raw }} width="28" height="28" class="w-full aspect-square" style="image-rendering:pixelated"></canvas>
+            <span class="text-xs tabular-nums" style="color:{bad ? '#d62828' : 'var(--muted)'}">{ev.pred[k]}</span>
+          </button>
+        {/each}
+      </div>
       {#if shown.length}
         <div class="mt-3">
           <div class="text-xs muted mb-1">{m.probs} · {m.truth} <b>{data.y[ex]}</b></div>
-          <div class="flex items-end gap-1" style="height:72px">
+          <div class="flex items-end gap-1" style="height:88px">
             {#each Array(10) as _, c}
               {@const p = ev.probs[ex * 10 + c]}
               <div class="flex-1 flex flex-col items-center justify-end">
                 <div class="w-full rounded-sm" style="height:{Math.max(2, Math.round(p * 56))}px;background:{c === data.y[ex] ? '#2a9d8f' : '#8fa0ab'}"></div>
-                <span class="text-[10px] muted mt-0.5">{c}</span>
+                <span class="text-xs mt-0.5">{c}</span>
+                <span class="text-[11px] muted tabular-nums">{Math.round(p * 100)}</span>
               </div>
             {/each}
           </div>
