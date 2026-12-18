@@ -29,7 +29,7 @@ jobs:
 
   web:
     name: web (build)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: web
@@ -40,6 +40,10 @@ jobs:
           version: ci-${{ github.run_id }}
           weights-base: ${{ vars.WEIGHTS_BASE }}
       - run: npm test
+      - name: Install browser and screenshot fonts
+        run: |
+          npx playwright install --with-deps --no-shell chromium
+          sudo apt-get install -y fonts-dejavu-core fonts-dejavu-mono fonts-noto-color-emoji
       - run: npm run test:smoke
         env:
           VITE_WEIGHTS_BASE: ${{ vars.WEIGHTS_BASE }}

@@ -24,16 +24,28 @@ pixi run lint                     # ruff
 pixi run test                     # pytest
 pixi run web-install              # npm ci in web/
 (cd web && npm test)               # Node.js unit tests
-(cd web && npm run test:smoke)     # Chrome against the built site with recorded data
+(cd web && npx playwright install --no-shell chromium)
+(cd web && npm run test:smoke)     # Desktop and touch smoke tests against the built site
+(cd web && npm run test:smoke:update-desktop) # Replace the desktop screenshot intentionally
 pixi run web-dev                  # dev server; serves ../site and ../weights if present
 pixi run web-build                # web/dist
 ```
 
 CI runs actionlint, `pixi run lint` and `pixi run test`. Its web check installs npm
 dependencies, builds with the data pinned in `data.lock`, and runs the unit and browser
-tests. To run the browser tests locally, install Google Chrome and build with recorded
-data in `site/data`. Set the same `VITE_WEIGHTS_BASE` for the build and smoke command to
+tests. To run the browser tests locally, install Playwright's pinned Chromium and build
+with recorded data in `site/data`. The smoke suite exercises desktop, iPhone 13 and Pixel 7
+viewports in one browser. Set the same `VITE_WEIGHTS_BASE` for the build and smoke command to
 include MNIST. Use `weights/` for local weights or the pinned Hugging Face base URL.
+
+Run the desktop screenshot comparison and any baseline update on Ubuntu 24.04, the CI
+environment. Run `npx playwright install --with-deps --no-shell chromium` there and install
+`fonts-dejavu-core`, `fonts-dejavu-mono` and `fonts-noto-color-emoji` with apt. After building
+with the data pinned in `data.lock`, run
+`npm run test:smoke:update-desktop` from `web/`, review the change to
+`tests/smoke/desktop-1280.png`, and rerun the smoke suite before committing the new image.
+The comparison uses a 1280 × 900 viewport at DPR 1 and allows up to 0.1% differing pixels
+after Pixelmatch excludes antialiasing and applies its 0.1 color threshold.
 
 ## Data
 
