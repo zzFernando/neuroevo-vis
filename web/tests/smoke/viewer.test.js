@@ -77,6 +77,20 @@ async function selectMarker(page, run, action) {
   });
 }
 
+// Below lg the run controls are in a bottom sheet opened from the run summary button.
+function controlsSheet(page) {
+  return page.getByRole("dialog", { name: labels.controls, exact: true });
+}
+
+async function chooseTask(page, task, phone, action) {
+  const radio = () => (phone ? controlsSheet(page) : page).getByRole("radio", { name: labels.tasks[task], exact: true });
+  if (!phone) return radio()[action]();
+  await page.getByRole("button", { name: new RegExp(`^${labels.controls}`) })[action]();
+  await radio()[action]();
+  await controlsSheet(page).getByRole("button", { name: labels.close, exact: true })[action]();
+  await controlsSheet(page).waitFor({ state: "hidden", timeout });
+}
+
 async function openViewer(page) {
   const [run, document] = await Promise.all([readRun(page, "moons_ga_42"), page.goto(origin)]);
   assert.equal(document.status(), 200, "Load the viewer from Vite preview");
@@ -273,6 +287,36 @@ if (!updateDesktop) {
           await expectSelection(near.index);
         }),
       );
+
+      test(`${profile.name}: the map leads and the run controls open in a modal sheet`, () =>
+        withProfile(profile, async (page) => {
+          await openViewer(page);
+          const map = canvasAfterHeading(page, labels.map);
+          await waitForPaint(map);
+          const box = await map.boundingBox();
+          assert.ok(box.y + box.height <= profile.options.viewport.height, "Show the whole joint map in the first screen");
+          assert.equal(await page.locator("details").evaluate((el) => el.open), false, "Collapse the reading guide");
+          const opener = page.getByRole("button", { name: new RegExp(`^${labels.controls}`) });
+          await opener.tap();
+          const sheet = controlsSheet(page);
+          await sheet.waitFor({ timeout });
+          assert.ok(await page.evaluate(() => !!document.activeElement?.closest("dialog")), "Move focus into the sheet");
+          assert.ok(await page.evaluate(() => {
+            const button = document.querySelector("main button");
+            button.focus();
+            return document.activeElement !== button;
+          }), "Make the page behind the sheet inert");
+          const [run] = await Promise.all([
+            readRun(page, "circles_ga_42"),
+            sheet.getByRole("radio", { name: labels.tasks.circles, exact: true }).tap(),
+          ]);
+          assert.equal(run.task, "circles");
+          await page.keyboard.press("Escape");
+          await sheet.waitFor({ state: "hidden", timeout });
+          assert.ok(await opener.evaluate((el) => el === document.activeElement), "Return focus to the run summary button");
+          assert.match(await opener.textContent(), new RegExp(labels.tasks.circles));
+        }),
+      );
     }
 
     const task = phone ? "mnist" : "mnist-h4";
@@ -290,7 +334,7 @@ if (!updateDesktop) {
             const previousImage = await map.evaluate((canvas) => canvas.toDataURL());
             const [run] = await Promise.all([
               readRun(page, id),
-              page.getByRole("radio", { name: labels.tasks[task], exact: true })[action](),
+              chooseTask(page, task, phone, action),
             ]);
             await waitForPaint(map, previousImage);
             const [weights] = await Promise.all([

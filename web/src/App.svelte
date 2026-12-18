@@ -12,6 +12,7 @@
   import FieldCard from "./lib/FieldCard.svelte";
   import PlayerCard from "./lib/PlayerCard.svelte";
   import ReadingGuide from "./lib/ReadingGuide.svelte";
+  import Sheet from "./lib/Sheet.svelte";
   import Detail from "./lib/Detail.svelte";
   import { readMnist, dequantize } from "./lib/mnist.js";
   const WB = import.meta.env.VITE_WEIGHTS_BASE || "weights/";
@@ -52,6 +53,21 @@
     }
     return mnistDownloads.get(id);
   }
+
+  // below lg the run controls live in a bottom sheet and the long texts start collapsed
+  const lgQuery = matchMedia("(min-width: 1024px)");
+  let wide = $state(lgQuery.matches), controlsOpen = $state(false);
+  $effect(() => {
+    const update = () => { wide = lgQuery.matches; if (wide) controlsOpen = false; };
+    lgQuery.addEventListener("change", update);
+    return () => lgQuery.removeEventListener("change", update);
+  });
+  // the map is scrolled to the top so that it stays in view above the half-height sheet
+  function openControls() {
+    if (mapEl) scrollTo({ top: scrollY + mapEl.getBoundingClientRect().top - 8, behavior: "instant" });
+    controlsOpen = true;
+  }
+  const runSummary = $derived([t.tasks[task], t.algos[algo], `${t.seed} ${seed}`, t.windows[win]].join(" · "));
 
   let mapEl = $state(), fieldEl = $state(), curveEl = $state(), fieldGeo = null;
   const t = $derived(T[lang]);
@@ -162,6 +178,7 @@
   function togglePlay() { if (!D) return; if (!playing && gen >= D.T - 1) gen = 0; playing = !playing; }
   function onKey(e) {
     if (!D || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.target.closest?.("dialog")) return;  // the page behind an open sheet is inert
     if (e.code === "Space") {
       if (e.target.closest?.("button, summary, input:not([type=range]), select, textarea")) return;
       e.preventDefault();
@@ -269,19 +286,35 @@
 
 <Backdrop {dark} />
 
-<div class="mx-auto max-w-[1480px] px-4 sm:px-6 py-6">
+<div class="mx-auto max-w-[1480px] px-4 sm:px-6 py-4 lg:py-6">
   <Header {t} bind:lang bind:dark />
 
   <div class="grid gap-5 lg:grid-cols-[300px_1fr]">
-    <!-- sidebar -->
-    <aside class="card p-5 space-y-5 h-fit lg:sticky lg:top-4">
-      <RunControls {t} {D} bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:shade bind:flow />
-    </aside>
+    {#if wide}
+      <!-- sidebar -->
+      <aside class="card p-5 space-y-5 h-fit lg:sticky lg:top-4">
+        <RunControls {t} {D} bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:shade bind:flow />
+      </aside>
+    {:else}
+      <!-- below lg: a button that summarises the run and opens the controls in a sheet -->
+      <button type="button" class="card w-full min-h-11 px-4 py-2.5 text-left flex items-center justify-between gap-3" aria-haspopup="dialog" onclick={openControls}>
+        <span class="min-w-0">
+          <span class="block text-[11px] font-semibold uppercase tracking-wider muted">{t.controls}</span>
+          <span class="block text-sm font-medium truncate">{runSummary}</span>
+        </span>
+        <span class="muted text-lg" aria-hidden="true">☰</span>
+      </button>
+      <Sheet bind:open={controlsOpen} title={t.controls} closeLabel={t.close} height="50dvh">
+        <div class="space-y-5">
+          <RunControls {t} {D} bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:shade bind:flow />
+        </div>
+      </Sheet>
+    {/if}
 
     <!-- main -->
     <main class="space-y-5 min-w-0">
-      <!-- KPIs -->
-      <SummaryCards {t} {D} />
+      <!-- KPIs (below lg they follow the map and the field) -->
+      {#if wide}<SummaryCards {t} {D} />{/if}
 
       <!-- canvases -->
       <div class="grid gap-5 xl:grid-cols-2 relative">
@@ -299,11 +332,13 @@
         <div class="card px-5 py-4 text-sm muted flex items-center gap-3"><span class="text-lg">☝</span><span class="[@media(pointer:coarse)]:hidden">{t.sel.empty}</span><span class="hidden [@media(pointer:coarse)]:inline">{t.sel.emptyTouch}</span></div>
       {/if}
 
+      {#if !wide}<SummaryCards {t} {D} />{/if}
+
       <!-- timeline -->
       <PlayerCard {t} {playing} {lastGen} bind:gen bind:speed bind:curveEl ontoggle={togglePlay} onseek={seekCurve} />
 
       <!-- reading guide -->
-      <ReadingGuide {t} />
+      <ReadingGuide {t} open={wide} />
 
       <footer class="text-xs muted pb-6">
         {t.links}:
