@@ -52,7 +52,16 @@ def nn(a, nd=3):
     return [None if not np.isfinite(x) else round(float(x), nd) for x in a.ravel()]
 
 
-WINDOWS = {"all": None, "early": (0, 27), "middle": (27, 53), "late": (53, 79)}
+def windows_for(n_tr: int):
+    if n_tr < 3:
+        raise ValueError(f"Need at least 3 transitions for early/middle/late windows, got {n_tr}")
+    q, r = divmod(n_tr, 3)
+    e = q + (1 if r > 0 else 0)
+    m = q + (1 if r > 1 else 0)
+    return {"all": None, "early": (0, e), "middle": (e, e + m), "late": (e + m, n_tr)}
+
+
+WINDOWS = windows_for(79)
 
 
 def field_json(f):
@@ -85,10 +94,11 @@ def _check_weight_dim(dim):
         raise ValueError(f"Unsupported weight dimension: {dim}")
 
 
-def export_extras(task, algo, seed, name, d=None):
+def export_extras(task, algo, seed, name, d=None, rec=None):
     """Per-individual data for the details panel: int16 weights (<id>.w.bin), the fitness of
     every individual, the recorded parent (SimpleGA only) and the 2D dataset of the task."""
-    rec = np.load(run_file(task, algo, seed), allow_pickle=True)
+    if rec is None:
+        rec = np.load(run_file(task, algo, seed))
     pops = rec["populations"].astype(np.float32)
     dim = pops.shape[-1]
     _check_weight_dim(dim)
@@ -127,8 +137,9 @@ def export_extras(task, algo, seed, name, d=None):
     p.write_text(json.dumps(data, separators=(",", ":")))
 
 
-def build_one(task, algo, seed):
-    rec = np.load(run_file(task, algo, seed), allow_pickle=True)
+def build_one(task, algo, seed, rec=None):
+    if rec is None:
+        rec = np.load(run_file(task, algo, seed))
     pops, fit = rec["populations"].astype(float), rec["fitnesses"].astype(float)
     _check_weight_dim(pops.shape[-1])
     z = core.joint_umap(pops, seed=42)
@@ -138,7 +149,7 @@ def build_one(task, algo, seed):
     # fitness rank over ALL individuals of the run, as in the dissertation
     flat = fit.ravel().argsort().argsort() / (fit.size - 1)
     wins, flows = {}, {}
-    for name, span in WINDOWS.items():
+    for name, span in windows_for(z.shape[0] - 1).items():
         ts = list(range(z.shape[0] - 1)) if span is None else list(range(*span))
         f = core.window_field(tr, ts, GRID)
         wins[name] = field_json(f)
@@ -184,8 +195,9 @@ def main():
                     export_extras(task, algo, seed, name)
                     print("extras", name, flush=True)
                 elif not path.exists():
-                    d = build_one(task, algo, seed)
-                    export_extras(task, algo, seed, name, d)
+                    rec = np.load(run_file(task, algo, seed))
+                    d = build_one(task, algo, seed, rec=rec)
+                    export_extras(task, algo, seed, name, d, rec=rec)
                     path.write_text(json.dumps(d, separators=(",", ":")))
                     print("built", name, flush=True)
                 index.append({"id": name, "task": task, "algo": algo, "seed": seed})

@@ -83,3 +83,10 @@ def test_export_extras_unknown_dimension_raises(monkeypatch, tmp_path):
 
     with pytest.raises(ValueError, match="Unsupported weight dimension"):
         build_data.export_extras("mnist", "cma", 0, "mnist_cma_0", d={})
+
+
+def test_windows_for_derives_thirds_and_validates():
+    assert build_data.windows_for(79) == build_data.WINDOWS
+    assert build_data.windows_for(10) == {"all": None, "early": (0, 4), "middle": (4, 7), "late": (7, 10)}
+    with pytest.raises(ValueError, match="at least 3 transitions"):
+        build_data.windows_for(2)
