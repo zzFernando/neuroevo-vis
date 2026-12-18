@@ -1,11 +1,11 @@
 <script>
   // Particle field behind the page, same motif as kavinsky.net. Low density, paused when hidden.
   import { onMount } from "svelte";
+  import { compactRendering } from "./device.js";
   let { dark = true } = $props();
   let el;
   onMount(() => {
     const x = el.getContext("2d"), reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const smallOrTouch = matchMedia("(width < 1024px), (pointer: coarse)");
     let W, H, D = Math.min(devicePixelRatio || 1, 2), raf, P = [];
     const A = [[.2, .25], [.8, .45], [.45, .8]];
     const bg = () => (dark ? "7,9,13" : "243,241,234");
@@ -28,7 +28,7 @@
     }
     function sync() {
       stop();
-      if (smallOrTouch.matches) {
+      if (compactRendering.matches) {
         el.width = el.height = 0;
         P = [];
         return;
@@ -39,8 +39,8 @@
       if (reduce) for (let i = 0; i < 200; i++) step(i * 16); else raf = requestAnimationFrame(loop);
     }
     sync();
-    smallOrTouch.addEventListener("change", sync);
-    return () => { stop(); smallOrTouch.removeEventListener("change", sync); };
+    compactRendering.addEventListener("change", sync);
+    return () => { stop(); compactRendering.removeEventListener("change", sync); };
   });
   $effect(() => { dark; if (el) { const x = el.getContext("2d"); x.fillStyle = dark ? "rgb(7,9,13)" : "rgb(243,241,234)"; x.fillRect(0, 0, el.width, el.height); } });
 </script>

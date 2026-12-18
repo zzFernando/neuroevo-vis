@@ -1,5 +1,6 @@
 <script>
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
+  import { compactRendering } from "./lib/device.js";
   import { T } from "./lib/i18n.js";
   import { drawMap, drawField, drawCurve } from "./lib/draw.js";
   import { nextCell, NAV_KEYS } from "./lib/cellnav.js";
@@ -126,7 +127,11 @@
 
   const bg = $derived(dark ? "#0c1016" : "#fbfaf7");
   // each canvas is redrawn only when one of its own inputs changes
-  function renderMap() { if (D && mapEl) mapGeo = drawMap(mapEl, D, { gen, color, win, markers, flow, dark, bg, sel }); }
+  function renderMap() {
+    const run = D, canvas = mapEl;
+    const options = { gen, color, win, markers, flow, dark, bg, sel };
+    if (run && canvas) mapGeo = untrack(() => drawMap(canvas, run, options));
+  }
   function renderField() {
     if (!D || !fieldEl) return;
     fieldGeo = drawField(fieldEl, D, { gen, win, shade, dark, bg, hover, sel });
@@ -141,7 +146,11 @@
     const draw = new Map([[mapEl, renderMap], [fieldEl, renderField], [curveEl, renderCurve]]);
     const ro = new ResizeObserver((es) => es.forEach((e) => draw.get(e.target)()));
     draw.forEach((_, el) => ro.observe(el));
-    return () => ro.disconnect();
+    compactRendering.addEventListener("change", renderMap);
+    return () => {
+      compactRendering.removeEventListener("change", renderMap);
+      ro.disconnect();
+    };
   });
 
   // playback

@@ -1,4 +1,6 @@
 // Canvas rendering of the joint map, the cell field, and the fitness curve.
+import { compactRendering } from "./device.js";
+
 const VIR = ["#440154", "#3b528b", "#21918c", "#5ec962", "#fde725"];
 const hx = (s) => [1, 3, 5].map((k) => parseInt(s.slice(k, k + 2), 16));
 const lerp = (a, b, t) => a.map((x, i) => Math.round(x + (b[i] - x) * t));
@@ -108,7 +110,7 @@ export function drawMap(canvas, D, o) {
   const { ctx, w, h, dpr } = fit(canvas), N = D.N, T = D.T, g = o.gen, hexMode = o.markers === "hex";
   ctx.fillStyle = o.bg; ctx.fillRect(0, 0, w, h);
   const P = hexMode ? D.hex : D.z;
-  const useLayers = window.matchMedia("(width < 1024px), (pointer: coarse)").matches;
+  const useLayers = compactRendering?.matches;
   const layerKey = `${w}/${h}/${dpr}/${o.markers}/${o.color}`;
   let layers = mapLayers.get(canvas);
   if (useLayers && (layers?.run !== D || layers.key !== layerKey)) {
