@@ -133,12 +133,18 @@
   function onMapClick(e) {
     if (!mapGeo || !D) return;
     const r = mapEl.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, { m, P } = mapGeo, N = D.N;
-    let best = null, bd = 16 * 16;
+    const radiusSquared = 16 * 16, tieTolerance = 1e-6;
+    let best = null, bestDistance = radiusSquared, highlighted = null, highlightedDistance = radiusSquared;
     for (let k = 0; k < D.T; k++) for (let i = 0; i < N; i++) {
       const dx = m.X(P[(k * N + i) * 2]) - px, dy = m.Y(P[(k * N + i) * 2 + 1]) - py;
-      const d = (dx * dx + dy * dy) * (k === gen ? 0.4 : 1);
-      if (d < bd) { bd = d; best = { g: k, i }; }
+      const distance = dx * dx + dy * dy;
+      if (distance < bestDistance) { bestDistance = distance; best = { g: k, i }; }
+      if (k === gen && distance < highlightedDistance) {
+        highlightedDistance = distance;
+        highlighted = { g: k, i };
+      }
     }
+    if (highlighted && highlightedDistance - bestDistance <= tieTolerance) best = highlighted;
     if (best) { sel = best; gen = best.g; }
   }
   function pick(g, i) { sel = { g, i }; gen = g; }
