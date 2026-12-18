@@ -105,8 +105,8 @@ class Field:
     n_trans: np.ndarray  # (G, G) distinct transitions per cell
     u: np.ndarray  # mean displacement per cell (NaN where empty)
     v: np.ndarray
-    disp: np.ndarray  # directional dispersion D = 1 - R (NaN where empty)
-    tier: np.ndarray  # 0 empty, 1 transition-supported, 2 support-eligible, 3 stable
+    disp: np.ndarray  # directional dispersion D = 1 - R over the non-zero displacements (NaN where none)
+    tier: np.ndarray  # 0 empty, 1 supported (>= 1 displacement), 2 eligible, 3 stable
 
 
 @dataclass
@@ -120,6 +120,8 @@ class Transitions:
 
 
 def collect_transitions(z: np.ndarray, hexpos: np.ndarray, grid: int = 22) -> Transitions:
+    """Pair consecutive generations by uniform OT in the UMAP coordinates z and assign each
+    displacement to the cell of its midpoint in a grid x grid grid over the extent of z."""
     pts = z.reshape(-1, 2)
     lo, hi = pts.min(0), pts.max(0)
     ex = np.linspace(lo[0], hi[0], grid + 1)
@@ -197,6 +199,11 @@ def window_field(
     block: int | None = None,
     seed: int | None = None,
 ) -> Field:
+    """Cell field of the transitions ts. count, n_trans and the mean (u, v) use every
+    displacement; disp = 1 - R uses only the displacements of non-zero length, since a
+    zero displacement has no direction. Eligible: count >= min_cnt and n_trans >= min_nt.
+    Stable: see stable_cells, whose bootstrap generator is default_rng(0) unless a seed is
+    given."""
     su, sv, cnt, nt, ru, rv, mc, per_t = _cell_arrays(tr, ts, grid)
     with np.errstate(invalid="ignore", divide="ignore"):
         u = np.where(cnt > 0, su / cnt, np.nan)
@@ -240,6 +247,9 @@ def smoothed_flow(tr: Transitions, ts, hexpos: np.ndarray, n: int = 32, grid: in
 
 
 def summary_stats(z: np.ndarray, tr: Transitions, grid: int = 22):
+    """Mean OT displacement length, mean RMS radius per generation, and the fraction of
+    field cells that contain at least one projected individual (positions, not the
+    displacement midpoints that define supported cells)."""
     if z.shape[0] < 2:
         raise ValueError(f"summary_stats requires T >= 2, got T={z.shape[0]}")
     pts = z.reshape(-1, 2)
