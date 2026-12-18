@@ -113,9 +113,15 @@ warning. The preview is not a required check.
 
 ```bash
 RUNS=/path/to/beyond-fitness-curves/runs pixi run build-data   # rm -rf site/data first to rebuild everything
-pixi run pack-data                                               # prints the SHA-256
+RUNS=/path/to/beyond-fitness-curves/runs pixi run pack-data        # verifies the data and prints the SHA-256
 gh release create data-v2 site-data.tar.gz --latest=false --title "data-v2: ..." --notes "..."
 ```
+
+`pixi run verify-data` checks the release without writing artifacts. It reads the original
+populations from `RUNS`, the run exports from `site/data/` and the MNIST binaries from
+`weights/`. It checks index coverage and metadata, field counts and tiers, the documented
+Make Moons support counts, and the weight reconstruction error against the quantization
+step and scale precision. The packing task runs this verification before creating the archive.
 
 If the MNIST runs changed, upload the new weights to a new folder of the dataset and point
 `WEIGHTS_BASE` at the resulting commit:
