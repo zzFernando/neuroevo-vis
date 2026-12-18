@@ -2,9 +2,13 @@
 export const SIDE = 28;
 
 // raw layout: mean f32 x784 | std f32 x784 | labels u8 x3000 | pixels u8 x3000*784
+// readMnist gives the labels and pixels for display; parseMnist adds the standardised inputs.
+export function readMnist(buf) {
+  const n = 3000;
+  return { n, y: new Uint8Array(buf, 784 * 8, n), raw: new Uint8Array(buf, 784 * 8 + n, n * 784) };
+}
 export function parseMnist(buf) {
-  const n = 3000, mean = new Float32Array(buf.slice(0, 784 * 4)), std = new Float32Array(buf.slice(784 * 4, 784 * 8));
-  const y = new Uint8Array(buf, 784 * 8, n), raw = new Uint8Array(buf, 784 * 8 + n, n * 784);
+  const { n, y, raw } = readMnist(buf), mean = new Float32Array(buf.slice(0, 784 * 4)), std = new Float32Array(buf.slice(784 * 4, 784 * 8));
   const X = new Float32Array(n * 784);
   for (let k = 0; k < n; k++) for (let p = 0; p < 784; p++) X[k * 784 + p] = (raw[k * 784 + p] - mean[p]) / std[p];
   return { n, X, raw, y };
