@@ -68,7 +68,8 @@ site. The build is the one a release would produce: the data pinned in `data.loc
 checksum verified, and `WEIGHTS_BASE` as `VITE_WEIGHTS_BASE`. The files are served under
 `/population-field` with the URL rules and cache headers of the production site
 (`staging/firebase.json` mirrors `firebase.json` of kavinsky.net), so relative paths and
-the trailing-slash handling behave as in production; the root redirects to the viewer and
+the trailing-slash handling behave as in production. The viewer's HTML is the one
+exception: it is served with `no-cache`, because these environments are redeployed often; the root redirects to the viewer and
 every response carries `X-Robots-Tag: noindex`. The workflow comments the channel URL on
 the pull request; the channel expires seven days after the last deploy.
 
