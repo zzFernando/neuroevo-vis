@@ -8,6 +8,8 @@
   import Detail from "./lib/Detail.svelte";
   import { parseMnist, dequantize } from "./lib/mnist.js";
   const WB = import.meta.env.VITE_WEIGHTS_BASE || "weights/";
+  // fetch that rejects on HTTP errors, so a missing file reaches .catch instead of being parsed
+  const get = (url, opts) => fetch(url, opts).then((r) => { if (!r.ok) throw new Error(`${r.status} ${url}`); return r; });
 
   let lang = $state(localStorage.lang || (navigator.language?.startsWith("pt") ? "pt" : "en"));
   let dark = $state(document.documentElement.classList.contains("dark"));
@@ -32,11 +34,12 @@
   $effect(() => {
     if (!sel || task.startsWith("mnist")) return;  // MNIST is handled below
     const id = `${task}_${algo}_${seed}`, did = `${task}_${seed}`;
-    let live = true;
-    (wcache.has(id) ? Promise.resolve(wcache.get(id)) : fetch(`data/${id}.w.bin`).then((r) => r.arrayBuffer()).then((b) => { const a = new Int16Array(b); wcache.set(id, a); return a; }))
-      .then((a) => { if (live) wbuf = a; });
-    (dcache.has(did) ? Promise.resolve(dcache.get(did)) : fetch(`data/data_${did}.json`).then((r) => r.json()).then((d) => { dcache.set(did, d); return d; }))
-      .then((d) => { if (live) dataset = d; });
+    let live = true; wfail = false;
+    const fail = () => { if (live) wfail = true; };
+    (wcache.has(id) ? Promise.resolve(wcache.get(id)) : get(`data/${id}.w.bin`).then((r) => r.arrayBuffer()).then((b) => { const a = new Int16Array(b); wcache.set(id, a); return a; }))
+      .then((a) => { if (live) wbuf = a; }).catch(fail);
+    (dcache.has(did) ? Promise.resolve(dcache.get(did)) : get(`data/data_${did}.json`).then((r) => r.json()).then((d) => { dcache.set(did, d); return d; }))
+      .then((d) => { if (live) dataset = d; }).catch(fail);
     return () => (live = false);
   });
   // MNIST: one individual is read from the big int8 file with a byte-range request
@@ -49,8 +52,8 @@
       .then((b) => { if (live) wmn = dequantize(new Int8Array(b), [D.wq[2 * k], D.wq[2 * k + 1]], D.hid); })
       .catch(() => { if (live) wfail = true; });
     const did = `mnist_${seed}`;
-    (dcache.has(did) ? Promise.resolve(dcache.get(did)) : fetch(`data/mnist_data_${seed}.bin`).then((r) => r.arrayBuffer()).then((b) => { const p = parseMnist(b); dcache.set(did, p); return p; }))
-      .then((p) => { if (live) dataset = p; });
+    (dcache.has(did) ? Promise.resolve(dcache.get(did)) : get(`data/mnist_data_${seed}.bin`).then((r) => r.arrayBuffer()).then((b) => { const p = parseMnist(b); dcache.set(did, p); return p; }))
+      .then((p) => { if (live) dataset = p; }).catch(() => { if (live) wfail = true; });
     return () => (live = false);
   });
   const wsel = $derived.by(() => {
@@ -65,7 +68,7 @@
     const id = `${task}_${algo}_${seed}`;
     status = "loading";
     let live = true;
-    fetch(`data/${id}.json`).then((r) => r.json()).then((d) => { if (live) { D = d; gen = Math.min(gen, d.T - 1); status = "ok"; } })
+    get(`data/${id}.json`).then((r) => r.json()).then((d) => { if (live) { D = d; gen = Math.min(gen, d.T - 1); status = "ok"; } })
       .catch(() => { if (live) status = "error"; });
     return () => (live = false);
   });

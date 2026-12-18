@@ -16,7 +16,7 @@
   });
   const topPct = $derived(Math.max(1, Math.round((1 - D.fitness_rank[sel.g * N + sel.i]) * 100)));
   const isMnist = $derived(!!D.hid);
-  const noW = $derived(isMnist ? wfail : !D.wscale);
+  const noW = $derived(wfail || (!isMnist && !D.wscale));
   const ev = $derived(isMnist && w && data ? evaluate(w, data, D.hid) : null);
   const metrics = $derived(isMnist ? (ev ? { acc: ev.acc } : null) : w && data ? lossAcc(w, data.X, data.y) : null);
   let wrong = $state(0);
@@ -80,7 +80,7 @@
   </div>
 
   {#if noW}
-    <div class="rounded-xl p-4 text-sm muted" style="background:var(--bg);border:1px solid var(--line)">{isMnist ? t.mnist.noWeights : s.noWeights}</div>
+    <div class="rounded-xl p-4 text-sm muted" style="background:var(--bg);border:1px solid var(--line)">{wfail ? t.mnist.noWeights : s.noWeights}</div>
   {:else if !w || !data || (isMnist && !ev)}
     <div class="py-10 text-center muted text-sm">{s.loading}</div>
   {:else if isMnist}
