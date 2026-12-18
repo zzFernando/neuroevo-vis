@@ -85,9 +85,12 @@ def export_extras(task, algo, seed, name, d=None):
     every individual, the recorded parent (SimpleGA only) and the 2D dataset of the task."""
     rec = np.load(run_file(task, algo, seed), allow_pickle=True)
     pops = rec["populations"].astype(np.float32)
+    dim = pops.shape[-1]
+    if dim not in (48, 3176, 12704):
+        raise ValueError(f"Unsupported weight dimension: {dim}")
     extras = {"fitness": nn(rec["fitnesses"], 4)}
-    if pops.shape[-1] != 48:
-        hid = 16 if pops.shape[-1] == 12704 else 4
+    if dim != 48:
+        hid = 16 if dim == 12704 else 4
         # int8 per individual and per layer; the browser reads one individual with a byte-range request
         w1, w2 = pops[..., : 784 * hid], pops[..., 784 * hid :]
         s1 = np.abs(w1).max(-1) / 127.0
@@ -100,7 +103,7 @@ def export_extras(task, algo, seed, name, d=None):
         extras["hid"] = hid
         extras["wq"] = [round(float(v), 7) if v >= 1e-3 else float(f"{v:.7g}") for v in np.stack([s1, s2], -1).ravel()]
         export_mnist_data(seed)
-    if pops.shape[-1] == 48:  # per-individual weights are exported for the 2D tasks only
+    if dim == 48:  # per-individual weights are exported for the 2D tasks only
         scale = float(np.abs(pops).max()) / 32767.0
         if scale == 0:
             scale = 1.0
@@ -109,7 +112,7 @@ def export_extras(task, algo, seed, name, d=None):
     if algo.startswith("ga"):
         extras["parent"] = rec["parent_index"].astype(int).ravel().tolist()
     dpath = OUT / f"data_{task}_{seed}.json"
-    if pops.shape[-1] == 48 and not dpath.exists():
+    if dim == 48 and not dpath.exists():
         ds = np.load(RUNS / f"{task}_data_seed{seed}.npz")
         dpath.write_text(json.dumps({"X": nn(ds["X"], 3), "y": ds["y"].astype(int).tolist()}, separators=(",", ":")))
     if d is not None:
