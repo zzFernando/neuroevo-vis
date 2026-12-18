@@ -60,15 +60,26 @@
   $effect(() => {
     if (!sel || !task.startsWith("mnist") || !D || !D.wq || D.task !== task || D.algo !== algo || String(D.seed) !== seed) return;
     const id = `${task}_${algo}_${seed}`, d = D.hid * 794, off = (sel.g * D.N + sel.i) * d, k = sel.g * D.N + sel.i;
+    const weightsRequest = new AbortController(), datasetRequest = new AbortController();
     let live = true; wmn = null; wfail = false;
-    fetch(`${WB}${id}.w8.bin`, { headers: { Range: `bytes=${off}-${off + d - 1}` } })
-      .then((r) => { if (r.status !== 206) throw new Error("range not honoured"); return r.arrayBuffer(); })
+    fetch(`${WB}${id}.w8.bin`, { signal: weightsRequest.signal, headers: { Range: `bytes=${off}-${off + d - 1}` } })
+      .then((r) => {
+        if (r.status !== 206) {
+          weightsRequest.abort();
+          throw new Error("range not honoured");
+        }
+        return r.arrayBuffer();
+      })
       .then((b) => { if (live) wmn = dequantize(new Int8Array(b), [D.wq[2 * k], D.wq[2 * k + 1]], D.hid); })
       .catch(() => { if (live) wfail = true; });
     const did = `mnist_${seed}`;
-    (dcache.has(did) ? Promise.resolve(dcache.get(did)) : get(`data/mnist_data_${seed}.bin`).then((r) => r.arrayBuffer()).then((b) => { const p = parseMnist(b); dcache.set(did, p); return p; }))
+    (dcache.has(did) ? Promise.resolve(dcache.get(did)) : get(`data/mnist_data_${seed}.bin`, { signal: datasetRequest.signal }).then((r) => r.arrayBuffer()).then((b) => { const p = parseMnist(b); dcache.set(did, p); return p; }))
       .then((p) => { if (live) dataset = p; }).catch(() => { if (live) wfail = true; });
-    return () => (live = false);
+    return () => {
+      live = false;
+      weightsRequest.abort();
+      datasetRequest.abort();
+    };
   });
   const wsel = $derived.by(() => {
     if (task.startsWith("mnist")) return wmn;
