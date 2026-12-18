@@ -59,8 +59,8 @@ release.
 ## One-time settings
 
 - kavinsky.net: Settings, Actions, General, "Allow GitHub Actions to create and approve
-  pull requests" must be enabled for the sync workflow to open its pull request. Pull
-  requests opened with `GITHUB_TOKEN` do not trigger the Firebase preview workflow; the
-  production deploy on merge is unaffected.
+  pull requests" must be enabled for the sync workflow to open its pull request. The
+  Firebase preview workflow also runs on that pull request, so the new version can be
+  checked on a preview channel before merging.
 - This repository: the `main` ruleset requires a pull request and both CI checks, and
   blocks force pushes and deletion; `v*` tags cannot be moved or deleted.
