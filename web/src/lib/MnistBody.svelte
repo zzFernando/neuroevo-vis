@@ -1,4 +1,5 @@
 <script>
+  import { wideLayout } from "./device.js";
   import { confCell, divColor } from "./mnist.js";
 
   let { D, w, data, ev, t, dark } = $props();
@@ -24,7 +25,7 @@
     const ctx = outEl.getContext("2d"); ctx.scale(dpr, dpr);
     ctx.fillStyle = dark ? "#0c1016" : "#fbfaf7"; ctx.fillRect(0, 0, W, H);
     const o = 784 * hid; let mx = 0; for (let k = o; k < o + hid * 10; k++) mx = Math.max(mx, Math.abs(w[k]));
-    ctx.font = "11px Inter, sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = dark ? "#8a919c" : "#6f6b60";
+    ctx.font = `${wideLayout?.matches === false ? 12 : 11}px Inter, sans-serif`; ctx.textAlign = "center"; ctx.fillStyle = dark ? "#8a919c" : "#6f6b60";
     for (let c = 0; c < 10; c++) ctx.fillText(String(c), ml + c * cell + cell / 2, 13);
     ctx.textAlign = "right";
     for (let j = 0; j < hid; j++) {
@@ -38,7 +39,7 @@
     confEl.width = W * dpr; confEl.height = H * dpr; confEl.style.aspectRatio = `${W}/${H}`;
     const ctx = confEl.getContext("2d"); ctx.scale(dpr, dpr);
     ctx.fillStyle = dark ? "#0c1016" : "#fbfaf7"; ctx.fillRect(0, 0, W, H);
-    ctx.font = "11px Inter, sans-serif"; ctx.textAlign = "center";
+    ctx.font = `${wideLayout?.matches === false ? 12 : 11}px Inter, sans-serif`; ctx.textAlign = "center";
     for (let c = 0; c < 10; c++) { ctx.fillStyle = dark ? "#8a919c" : "#6f6b60"; ctx.fillText(String(c), ml + c * cell + cell / 2, 14); ctx.fillText(String(c), 12, mt + c * cell + cell / 2 + 4); }
     for (let r = 0; r < 10; r++) {
       let tot = 0; for (let c = 0; c < 10; c++) tot += ev.conf[r * 10 + c];

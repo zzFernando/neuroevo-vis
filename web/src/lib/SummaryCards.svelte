@@ -7,7 +7,7 @@
     help: t.kpiHelp[k].replace("{n}", D.summary.eligible_cells) })) : []);
 </script>
 
-<div class="grid grid-cols-2 xl:grid-cols-4 gap-3">
+<div class="summary-cards grid grid-cols-2 xl:grid-cols-4 gap-3">
   {#each kpis as k}
     <div class="card px-4 py-3" title={k.help}>
       <div class="text-[11px] font-semibold uppercase tracking-wider muted">{k.label}</div>

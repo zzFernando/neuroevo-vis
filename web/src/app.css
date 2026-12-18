@@ -55,3 +55,54 @@ input[type="range"].touch-range { appearance: none; display: block; height: 44px
 input[type="range"].touch-range:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 input[type="range"].touch-range::-webkit-slider-thumb { appearance: none; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); border: 3px solid var(--canvas); box-shadow: 0 0 0 1px var(--accent); }
 input[type="range"].touch-range::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--accent); border: 3px solid var(--canvas); }
+
+@media (pointer: coarse) {
+  button, a[href]:not(footer a), summary, input:not([type="hidden"]), select, textarea, .seg-opt, .switch {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  a[href]:not(footer a) {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  summary { padding-block: .625rem; }
+
+  .seg-opt {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .seg.flex .seg-opt { justify-content: flex-start; }
+
+  .switch { position: relative; }
+
+  .switch input[type="checkbox"] {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    clip: auto;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  input[type="range"].slim {
+    background: linear-gradient(var(--line), var(--line)) center / 100% 6px no-repeat;
+  }
+}
+
+@media (width < 1024px) {
+  .card.p-4, .card.p-5 { padding: .75rem; }
+  .summary-cards > .card { padding: .625rem .75rem; }
+  .text-\[11px\] { font-size: .75rem; }
+}
+
+@media (width < 640px) {
+  .viewer-header { gap: .75rem; }
+  .network-diagram text { font-size: 20px; }
+  .network-diagram .network-output-label { transform: translateY(6px); }
+  .brand-h1 { font-size: 1.375rem; line-height: 1.25; }
+}

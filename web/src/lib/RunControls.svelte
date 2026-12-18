@@ -38,5 +38,5 @@
 <label class="switch flex items-center justify-between gap-3 text-sm font-medium cursor-pointer select-none">
   <span>{t.flow}{#if markers !== "hex"}<span class="muted text-xs"> ({t.markersOpt.hex})</span>{/if}</span>
   <input type="checkbox" bind:checked={flow} class="peer sr-only" />
-  <span class="track relative h-6 w-11 rounded-full transition peer-checked:[&>i]:translate-x-5" style="background:{flow ? 'var(--color-teal)' : 'var(--line)'}"><i class="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition" style="transform:translateX({flow ? 20 : 0}px)"></i></span>
+  <span class="track relative h-6 w-11 rounded-full transition" style="background:{flow ? 'var(--color-teal)' : 'var(--line)'}"><i class="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition" style="transform:translateX({flow ? 20 : 0}px)"></i></span>
 </label>

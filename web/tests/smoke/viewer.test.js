@@ -106,6 +106,28 @@ async function checkPhoneWidth(page) {
   assert.ok(scrollWidth <= clientWidth, `Horizontal overflow: ${scrollWidth}px > ${clientWidth}px`);
 }
 
+async function checkTouchTargets(page) {
+  const undersized = await page.evaluate(() => {
+    const root = document.querySelector("dialog:modal") ?? document;
+    const controls = root.querySelectorAll([
+      'button, a[href]:not(footer a), summary, input:not([type="hidden"]), select, textarea',
+      '[role="button"], [role="checkbox"], [role="radio"], [role="slider"], [tabindex]:not([tabindex="-1"])',
+      'canvas.cursor-crosshair, canvas.cursor-pointer',
+    ].join(","));
+    return [...controls].flatMap((control) => {
+      if (control.matches(':disabled, [aria-disabled="true"]') || control.closest("[inert], [aria-hidden=true]")) return [];
+      if (!control.checkVisibility({ visibilityProperty: true })) return [];
+      if (control.closest("details:not([open])") && !control.closest("summary")) return [];
+      const { width, height } = control.getBoundingClientRect();
+      if (width >= 44 && height >= 44) return [];
+      const name = control.getAttribute("aria-label") || control.textContent.trim() ||
+        control.labels?.[0]?.textContent.trim() || control.tagName;
+      return [`${name}: ${width.toFixed(1)} × ${height.toFixed(1)} px`];
+    });
+  });
+  assert.deepEqual(undersized, [], "Every enabled touch target must be at least 44 × 44 CSS px");
+}
+
 async function withProfile(profile, run) {
   const page = await browser.newPage({ ...profile.options, locale: "en-US", reducedMotion: "reduce" });
   page.setDefaultTimeout(timeout);
@@ -113,7 +135,10 @@ async function withProfile(profile, run) {
   page.on("pageerror", (error) => errors.push(error));
   try {
     await run(page);
-    if (profile.options.hasTouch) await checkPhoneWidth(page);
+    if (profile.options.hasTouch) {
+      await checkPhoneWidth(page);
+      await checkTouchTargets(page);
+    }
   } finally {
     await page.close();
     assert.deepEqual(errors, [], "Uncaught JavaScript errors");
@@ -121,6 +146,17 @@ async function withProfile(profile, run) {
 }
 
 if (!updateDesktop) {
+  test("iPad landscape: the wide viewer has 44px touch targets", () =>
+    withProfile({ options: devices["iPad (gen 7) landscape"] }, async (page) => {
+      const run = await openViewer(page);
+      assert.ok(await page.evaluate(() => matchMedia("(min-width: 1024px) and (pointer: coarse)").matches));
+      await page.getByRole("radio", { name: labels.tasks.moons, exact: true }).waitFor();
+      await checkTouchTargets(page);
+      await selectMarker(page, run, "tap");
+      await waitForPaint(canvasAfterHeading(page, labels.sel.task));
+    }),
+  );
+
   test("iPhone 13: map controls repaint without a generation change", () =>
     withProfile(profiles.find(({ name }) => name === "iPhone 13"), async (page) => {
       const run = await openViewer(page);
@@ -305,6 +341,7 @@ if (!updateDesktop) {
           await opener.tap();
           const sheet = controlsSheet(page);
           await sheet.waitFor({ timeout });
+          await checkTouchTargets(page);
           assert.ok(await page.evaluate(() => !!document.activeElement?.closest("dialog")), "Move focus into the sheet");
           assert.ok(await page.evaluate(() => {
             const button = document.querySelector("main button");
@@ -373,6 +410,7 @@ if (!updateDesktop) {
         withProfile(profile, async (page) => {
           const run = await openViewer(page);
           const bar = page.getByRole("group", { name: labels.timeline, exact: true });
+          await checkTouchTargets(page);
           const slider = bar.getByRole("slider", { name: labels.generationLabel, exact: true });
           const box = await slider.boundingBox();
           assert.ok(box.height >= 44, "Give the slider at least 44 px of touch height");

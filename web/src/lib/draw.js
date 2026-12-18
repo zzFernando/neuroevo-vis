@@ -1,5 +1,5 @@
 // Canvas rendering of the joint map, the cell field, and the fitness curve.
-import { compactRendering } from "./device.js";
+import { compactRendering, wideLayout } from "./device.js";
 
 const VIR = ["#440154", "#3b528b", "#21918c", "#5ec962", "#fde725"];
 const hx = (s) => [1, 3, 5].map((k) => parseInt(s.slice(k, k + 2), 16));
@@ -214,7 +214,7 @@ export function drawCurve(canvas, D, o) {
   const all = D.best_fitness.concat(D.mean_fitness), lo = Math.min(...all), hi = Math.max(...all);
   const padL = 40, padR = 12, padT = 10, padB = 20;
   const X = (k) => padL + (k / (T - 1)) * (w - padL - padR), Y = (v) => h - padB - ((v - lo) / (hi - lo || 1)) * (h - padT - padB);
-  ctx.strokeStyle = o.line; ctx.lineWidth = 1; ctx.fillStyle = o.muted; ctx.font = "11px Inter, sans-serif"; ctx.textAlign = "right";
+  ctx.strokeStyle = o.line; ctx.lineWidth = 1; ctx.fillStyle = o.muted; ctx.font = `${wideLayout?.matches === false ? 12 : 11}px Inter, sans-serif`; ctx.textAlign = "right";
   for (let q = 0; q <= 3; q++) {
     const v = lo + ((hi - lo) * q) / 3, y = Y(v);
     ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke(); ctx.fillText(v.toFixed(2), padL - 6, y + 4);
