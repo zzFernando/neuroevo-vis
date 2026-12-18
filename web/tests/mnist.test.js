@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dequantize, parseMnist, readMnist } from "../src/lib/mnist.js";
+import { confCell, contrast, dequantize, parseMnist, readMnist } from "../src/lib/mnist.js";
 
 for (const hid of [4, 16]) {
   test(`h${hid} decodes a complete record using both layer scales`, () => {
@@ -37,4 +37,15 @@ test("readMnist and parseMnist share labels and pixels; parseMnist standardises 
   assert.deepEqual(light.raw, full.raw);
   assert.equal(full.X[5], (5 % 7 - 2) / 4);
   assert.equal(full.X.length, n * 784);
+});
+
+test("confusion-matrix counts keep at least 4.5:1 contrast in both themes", () => {
+  for (const dark of [false, true]) for (const diag of [true, false]) {
+    for (let k = 0; k <= 1000; k++) {
+      const cell = confCell(k / 1000, diag, dark);
+      assert.ok(cell.ratio >= 4.5, `${dark ? "dark" : "light"} ${diag ? "diagonal" : "off-diagonal"} f=${k / 1000}: ${cell.ratio.toFixed(2)}`);
+    }
+  }
+  // the former white text on a fully correct row (issue #33)
+  assert.ok(contrast([42, 157, 143].map((c, i) => Math.round([251, 250, 247][i] + (c - [251, 250, 247][i]) * 0.9)), [255, 255, 255]) < 4.5);
 });

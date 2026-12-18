@@ -1,10 +1,10 @@
 <script>
-  // One labelled control row inside the sidebar.
+  // One control group inside the sidebar: a fieldset whose legend names the group.
   let { label, hint = "", children } = $props();
 </script>
 
-<div class="space-y-1.5">
-  <div class="text-[11px] font-semibold uppercase tracking-wider muted">{label}</div>
+<fieldset class="space-y-1.5 min-w-0" aria-label={label}>
+  <legend class="text-[11px] font-semibold uppercase tracking-wider muted mb-1.5">{label}</legend>
   {@render children()}
   {#if hint}<div class="text-xs muted leading-snug">{hint}</div>{/if}
-</div>
+</fieldset>

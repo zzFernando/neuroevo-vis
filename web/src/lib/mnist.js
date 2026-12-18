@@ -54,3 +54,25 @@ export function divColor(v, m, dark) {
   const c = t < 0 ? [43, 108, 176] : [192, 57, 43];
   return base.map((b, i) => Math.round(b + (c[i] - b) * a));
 }
+
+// confusion-matrix cell: opaque fill (the former translucent colour over the canvas
+// background) and the text colour, dark or white, with the higher contrast against it
+const hexRgb = (h) => [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16));
+function luminance(c) {
+  const [r, g, b] = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+export function contrast(a, b) {
+  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
+export const CONF_TEXT = { dark: "#14130f", light: "#ffffff" };
+export function confCell(f, diag, dark) {
+  const base = hexRgb(dark ? "#0c1016" : "#fbfaf7");
+  // the strongest teal is capped lower in dark mode and the red at 0.7, so that one of the two
+  // text colours always reaches 4.5:1 (tests/mnist.test.js)
+  const [c, a] = diag ? [[42, 157, 143], 0.1 + (dark ? 0.7 : 0.8) * f] : [[214, 40, 40], Math.min(0.7, f * 2.2)];
+  const fill = base.map((b, i) => Math.round(b + (c[i] - b) * a));
+  const ink = [CONF_TEXT.dark, CONF_TEXT.light].map((h) => [h, contrast(fill, hexRgb(h))]).sort((p, q) => q[1] - p[1])[0];
+  return { fill: `rgb(${fill.join(",")})`, rgb: fill, text: ink[0], ratio: ink[1] };
+}

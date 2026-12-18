@@ -1,5 +1,5 @@
 <script>
-  import { divColor } from "./mnist.js";
+  import { confCell, divColor } from "./mnist.js";
 
   let { D, w, data, ev, t, dark } = $props();
   const s = $derived(t.sel), m = $derived(t.mnist), hid = $derived(D.hid);
@@ -44,9 +44,10 @@
       let tot = 0; for (let c = 0; c < 10; c++) tot += ev.conf[r * 10 + c];
       for (let c = 0; c < 10; c++) {
         const v = ev.conf[r * 10 + c], f = tot ? v / tot : 0, diag = r === c;
-        ctx.fillStyle = diag ? `rgba(42,157,143,${0.1 + 0.8 * f})` : `rgba(214,40,40,${Math.min(0.85, f * 2.2)})`;
+        const cc = confCell(f, diag, dark);
+        ctx.fillStyle = cc.fill;
         ctx.fillRect(ml + c * cell + 1, mt + r * cell + 1, cell - 2, cell - 2);
-        ctx.fillStyle = f > 0.55 ? "#fff" : dark ? "#eef1f5" : "#14130f"; ctx.textAlign = "center";
+        ctx.fillStyle = cc.text; ctx.textAlign = "center";
         ctx.fillText(v ? String(v) : "", ml + c * cell + cell / 2, mt + r * cell + cell / 2 + 4);
       }
     }
