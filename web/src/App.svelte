@@ -236,13 +236,7 @@
     <aside class="card p-5 space-y-5 h-fit lg:sticky lg:top-4">
       <Field label={t.task}><Seg small wrap bind:value={task} options={Object.keys(t.tasks).map((k) => ({ v: k, label: t.tasks[k] }))} /></Field>
       <Field label={t.algo} hint={!moons || task === "mnist" ? t.algoNote : ""}>
-        <div class="flex flex-col gap-1">
-          {#each algoOpts as o}
-            <button disabled={o.disabled} onclick={() => (algo = o.v)}
-              class="text-left rounded-lg px-3 py-1.5 text-sm font-medium transition disabled:opacity-35 disabled:cursor-not-allowed"
-              style={algo === o.v ? "background:var(--on);color:var(--on-fg);border:1px solid var(--line)" : "background:transparent;border:1px solid var(--line)"}>{o.label}</button>
-          {/each}
-        </div>
+        <Seg vertical bind:value={algo} options={algoOpts} />
       </Field>
       <Field label={t.seed}><Seg small bind:value={seed} options={["42", "7", "123"].map((s) => ({ v: s, label: s }))} /></Field>
       <hr style="border-color:var(--line)" />
@@ -250,10 +244,10 @@
       <Field label={t.window} hint={windowHint}><Seg small wrap bind:value={win} options={Object.keys(t.windows).map((k) => ({ v: k, label: t.windows[k] }))} /></Field>
       <Field label={t.markers}><Seg small bind:value={markers} options={Object.keys(t.markersOpt).map((k) => ({ v: k, label: t.markersOpt[k] }))} /></Field>
       <Field label={t.shade}><Seg small bind:value={shade} options={Object.keys(t.shades).map((k) => ({ v: k, label: t.shades[k] }))} /></Field>
-      <label class="flex items-center justify-between gap-3 text-sm font-medium cursor-pointer select-none">
+      <label class="switch flex items-center justify-between gap-3 text-sm font-medium cursor-pointer select-none">
         <span>{t.flow}{#if markers !== "hex"}<span class="muted text-xs"> ({t.markersOpt.hex})</span>{/if}</span>
         <input type="checkbox" bind:checked={flow} class="peer sr-only" />
-        <span class="relative h-6 w-11 rounded-full transition peer-checked:[&>i]:translate-x-5" style="background:{flow ? 'var(--color-teal)' : 'var(--line)'}"><i class="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition" style="transform:translateX({flow ? 20 : 0}px)"></i></span>
+        <span class="track relative h-6 w-11 rounded-full transition peer-checked:[&>i]:translate-x-5" style="background:{flow ? 'var(--color-teal)' : 'var(--line)'}"><i class="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition" style="transform:translateX({flow ? 20 : 0}px)"></i></span>
       </label>
     </aside>
 
@@ -324,7 +318,7 @@
           <button class="h-10 w-10 grid place-items-center rounded-full text-lg" style="background:var(--accent);color:var(--accent-fg)" onclick={togglePlay} aria-label={playing ? t.pause : t.play} title="{playing ? t.pause : t.play} ({t.spaceKey})">{playing ? "❚❚" : "▶"}</button>
           <div class="font-semibold tabular-nums min-w-28">{t.generation(gen)} <span class="muted font-normal">{t.of} {lastGen}</span></div>
           <input type="range" min="0" max={lastGen} bind:value={gen} class="slim flex-1 min-w-48" aria-label={t.generationLabel} />
-          <div class="flex items-center gap-2 text-xs muted">{t.speed}<Seg small bind:value={speed} options={["1", "2", "4"].map((s) => ({ v: s, label: s + "×" }))} /></div>
+          <fieldset class="flex items-center gap-2 text-xs muted"><legend class="float-left mr-2 self-center">{t.speed}</legend><Seg small bind:value={speed} options={["1", "2", "4"].map((s) => ({ v: s, label: s + "×" }))} /></fieldset>
         </div>
         <div class="flex items-center justify-between text-xs muted mb-1">
           <span>{t.fitness}</span>
