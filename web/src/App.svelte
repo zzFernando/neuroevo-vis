@@ -11,7 +11,15 @@
   // fetch that rejects on HTTP errors, so a missing file reaches .catch instead of being parsed
   const get = (url, opts) => fetch(url, opts).then((r) => { if (!r.ok) throw new Error(`${r.status} ${url}`); return r; });
 
-  let lang = $state(localStorage.lang || (navigator.language?.startsWith("pt") ? "pt" : "en"));
+  function initialLanguage() {
+    try {
+      const saved = localStorage.lang;
+      if (saved === "pt" || saved === "en") return saved;
+    } catch {}
+    return navigator.language?.startsWith("pt") ? "pt" : "en";
+  }
+
+  let lang = $state(initialLanguage());
   let dark = $state(document.documentElement.classList.contains("dark"));
   let task = $state("moons"), algo = $state("ga"), seed = $state("42");
   let color = $state("gen"), win = $state("all"), markers = $state("hex"), flow = $state(true), shade = $state("occ");
@@ -24,8 +32,14 @@
   const t = $derived(T[lang]);
   const moons = $derived(task === "moons");
 
-  $effect(() => { document.documentElement.lang = lang === "pt" ? "pt-BR" : "en"; localStorage.lang = lang; });
-  $effect(() => { document.documentElement.classList.toggle("dark", dark); localStorage.theme = dark ? "dark" : "light"; });
+  $effect(() => {
+    document.documentElement.lang = lang === "pt" ? "pt-BR" : "en";
+    try { localStorage.lang = lang; } catch {}
+  });
+  $effect(() => {
+    document.documentElement.classList.toggle("dark", dark);
+    try { localStorage.theme = dark ? "dark" : "light"; } catch {}
+  });
   $effect(() => { if ((!moons && algo.startsWith("ga-")) || (task === "mnist" && algo === "cma")) algo = "ga"; });
 
   $effect(() => { task; algo; seed; sel = null; wbuf = null; dataset = null; wmn = null; wfail = false; });  // a new run clears the selection
@@ -92,7 +106,7 @@
   });
   function togglePlay() { if (!D) return; if (!playing && gen >= D.T - 1) gen = 0; playing = !playing; }
   function onKey(e) {
-    if (["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName) && e.target.type !== "range") return;
+    if (!D || e.defaultPrevented || e.target.closest?.("button, summary, input, select, textarea")) return;
     if (e.code === "Space") { e.preventDefault(); togglePlay(); }
     else if (e.key === "ArrowRight") gen = Math.min(D.T - 1, gen + 1);
     else if (e.key === "ArrowLeft") gen = Math.max(0, gen - 1);
