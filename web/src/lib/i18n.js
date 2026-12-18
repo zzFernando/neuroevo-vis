@@ -25,7 +25,7 @@ export const T = {
     tierHelp: "Seta escura: estável sob reamostragem. Seta clara: tem dados suficientes mas não é estável. Sem seta: pouca evidência.",
     cell: "Célula", segments: "deslocamentos", transitions: "transições", dispersion: "desencontro", evidence: "evidência",
     hoverHint: "Passe o mouse sobre uma célula ou foque o campo e use as setas; clique num ponto do mapa ou use os controles abaixo dele para escolher um indivíduo",
-    fieldKeys: "Campo de deslocamento. Use as setas para percorrer as células com dados; Esc fecha a célula.",
+    fieldKeys: "Campo de deslocamento. As setas levam à célula com dados mais próxima naquela direção; Page Down e Page Up percorrem todas as células com dados em ordem de leitura, Home e End vão à primeira e à última; Esc fecha a célula.",
     cellAt: (c, r) => `Célula na coluna ${c + 1}, linha ${r + 1}`,
     pickLabel: "Indivíduo nº", pickGo: "Selecionar", pickHint: (g, n) => `da geração ${g}, de 1 a ${n}`,
     sel: {
@@ -91,7 +91,7 @@ export const T = {
     tierHelp: "Dark arrow: stable under resampling. Light arrow: enough data but not stable. No arrow: little evidence.",
     cell: "Cell", segments: "displacements", transitions: "transitions", dispersion: "disagreement", evidence: "evidence",
     hoverHint: "Hover over a cell, or focus the field and use the arrow keys; click a point on the map or use the controls below it to pick an individual",
-    fieldKeys: "Displacement field. Use the arrow keys to move between cells with data; Escape closes the cell.",
+    fieldKeys: "Displacement field. The arrow keys go to the nearest cell with data in that direction; Page Down and Page Up step through every cell with data in reading order, Home and End go to the first and the last; Escape closes the cell.",
     cellAt: (c, r) => `Cell at column ${c + 1}, row ${r + 1}`,
     pickLabel: "Individual no.", pickGo: "Select", pickHint: (g, n) => `of generation ${g}, from 1 to ${n}`,
     sel: {
