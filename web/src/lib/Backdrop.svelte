@@ -5,12 +5,11 @@
   let el;
   onMount(() => {
     const x = el.getContext("2d"), reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const smallOrTouch = matchMedia("(width < 1024px), (pointer: coarse)");
     let W, H, D = Math.min(devicePixelRatio || 1, 2), raf, P = [];
     const A = [[.2, .25], [.8, .45], [.45, .8]];
     const bg = () => (dark ? "7,9,13" : "243,241,234");
     function size() { W = innerWidth; H = innerHeight; el.width = W * D; el.height = H * D; x.setTransform(D, 0, 0, D, 0, 0); x.fillStyle = `rgb(${bg()})`; x.fillRect(0, 0, W, H); }
-    size(); addEventListener("resize", size);
-    for (let i = 0; i < 110; i++) P.push({ x: Math.random() * W, y: Math.random() * H, vx: 0, vy: 0, h: 200 + Math.random() * 60 });
     function step(t) {
       x.fillStyle = `rgba(${bg()},.1)`; x.fillRect(0, 0, W, H);
       for (const q of P) {
@@ -23,8 +22,25 @@
       }
     }
     const loop = (t) => { if (!document.hidden) step(t); raf = requestAnimationFrame(loop); };
-    if (reduce) for (let i = 0; i < 200; i++) step(i * 16); else raf = requestAnimationFrame(loop);
-    return () => { cancelAnimationFrame(raf); removeEventListener("resize", size); };
+    function stop() {
+      cancelAnimationFrame(raf);
+      removeEventListener("resize", size);
+    }
+    function sync() {
+      stop();
+      if (smallOrTouch.matches) {
+        el.width = el.height = 0;
+        P = [];
+        return;
+      }
+      size();
+      addEventListener("resize", size);
+      P = Array.from({ length: 110 }, () => ({ x: Math.random() * W, y: Math.random() * H, vx: 0, vy: 0, h: 200 + Math.random() * 60 }));
+      if (reduce) for (let i = 0; i < 200; i++) step(i * 16); else raf = requestAnimationFrame(loop);
+    }
+    sync();
+    smallOrTouch.addEventListener("change", sync);
+    return () => { stop(); smallOrTouch.removeEventListener("change", sync); };
   });
   $effect(() => { dark; if (el) { const x = el.getContext("2d"); x.fillStyle = dark ? "rgb(7,9,13)" : "rgb(243,241,234)"; x.fillRect(0, 0, el.width, el.height); } });
 </script>

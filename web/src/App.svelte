@@ -117,10 +117,11 @@
   $effect(() => {
     const id = `${task}_${algo}_${seed}`;
     status = "loading";
-    let live = true;
-    get(`data/${id}.json`).then((r) => r.json()).then((d) => { if (live) { gen = D ? Math.min(gen, d.T - 1) : d.T - 1; D = d; status = "ok"; } })
-      .catch(() => { if (live) status = "error"; });
-    return () => (live = false);
+    const request = new AbortController(), { signal } = request;
+    get(`data/${id}.json`, { signal }).then((r) => r.json()).then((d) => {
+      if (!signal.aborted) { gen = D ? Math.min(gen, d.T - 1) : d.T - 1; D = d; status = "ok"; }
+    }).catch(() => { if (!signal.aborted) status = "error"; });
+    return () => request.abort();
   });
 
   const bg = $derived(dark ? "#0c1016" : "#fbfaf7");

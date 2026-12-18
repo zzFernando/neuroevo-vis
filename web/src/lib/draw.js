@@ -22,7 +22,7 @@ export function fit(canvas) {
   }
   const ctx = canvas.getContext("2d");
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  return { ctx, w, h };
+  return { ctx, w, h, dpr };
 }
 
 export function bounds(arr) {
@@ -82,29 +82,73 @@ function traceStreamlines(D, win) {
   return lines;
 }
 
+const mapLayers = new WeakMap();
+
+function mapLayer(canvas, dpr, paint) {
+  const layer = canvas.ownerDocument.createElement("canvas");
+  layer.width = canvas.width;
+  layer.height = canvas.height;
+  const ctx = layer.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  paint(ctx);
+  return layer;
+}
+
+function drawStreamlines(ctx, D, m, win, dark) {
+  ctx.lineCap = "round"; ctx.lineWidth = 1.2;
+  for (const line of traceStreamlines(D, win)) {
+    for (let q = 1; q < line.length; q++) {
+      ctx.strokeStyle = `rgba(${dark ? "200,214,224" : "70,86,96"},${dark ? 0.05 + 0.32 * line[q][2] : 0.1 + 0.55 * line[q][2]})`;
+      ctx.beginPath(); ctx.moveTo(m.X(line[q - 1][0]), m.Y(line[q - 1][1])); ctx.lineTo(m.X(line[q][0]), m.Y(line[q][1])); ctx.stroke();
+    }
+  }
+}
+
 export function drawMap(canvas, D, o) {
-  const { ctx, w, h } = fit(canvas), N = D.N, T = D.T, g = o.gen, hexMode = o.markers === "hex";
+  const { ctx, w, h, dpr } = fit(canvas), N = D.N, T = D.T, g = o.gen, hexMode = o.markers === "hex";
   ctx.fillStyle = o.bg; ctx.fillRect(0, 0, w, h);
-  const P = hexMode ? D.hex : D.z, b = bounds(P), m = mapper(w, h, b);
+  const P = hexMode ? D.hex : D.z;
+  const useLayers = window.matchMedia("(width < 1024px), (pointer: coarse)").matches;
+  const layerKey = `${w}/${h}/${dpr}/${o.markers}/${o.color}`;
+  let layers = mapLayers.get(canvas);
+  if (useLayers && (layers?.run !== D || layers.key !== layerKey)) {
+    layers = { run: D, key: layerKey, bounds: bounds(P) };
+    mapLayers.set(canvas, layers);
+  }
+  if (!useLayers && layers) mapLayers.delete(canvas);
+
+  const b = useLayers ? layers.bounds : bounds(P), m = mapper(w, h, b);
   const byFit = o.color === "fit";
-  const col = (k, i) => (byFit ? fitColor(D.fitness_rank[k * N + i]) : viridis(k / (T - 1)));
   const step = 0.0105 * Math.max(b.x1 - b.x0, b.y1 - b.y0) * m.s; // hex lattice spacing in px
   const rad = hexMode ? Math.max(1.6, step * 0.58) : Math.max(1.6, Math.min(w, h) / 220);
-  for (let k = 0; k < T; k++) {
-    ctx.globalAlpha = hexMode ? (k === g ? 1 : 0.5) : k === g ? 1 : 0.14;
+  function drawGeneration(target, k, active) {
+    target.globalAlpha = active ? 1 : hexMode ? 0.5 : 0.14;
+    const generationColor = byFit ? null : viridis(k / (T - 1));
     for (let i = 0; i < N; i++) {
-      ctx.fillStyle = col(k, i);
-      ctx.beginPath(); ctx.arc(m.X(P[(k * N + i) * 2]), m.Y(P[(k * N + i) * 2 + 1]), k === g ? rad * 1.4 : rad, 0, 7); ctx.fill();
+      target.fillStyle = generationColor ?? fitColor(D.fitness_rank[k * N + i]);
+      target.beginPath(); target.arc(m.X(P[(k * N + i) * 2]), m.Y(P[(k * N + i) * 2 + 1]), active ? rad * 1.4 : rad, 0, 7); target.fill();
     }
+  }
+  if (useLayers) {
+    layers.markers ??= mapLayer(canvas, dpr, (target) => {
+      for (let k = 0; k < T; k++) drawGeneration(target, k, false);
+    });
+    ctx.drawImage(layers.markers, 0, 0, canvas.width / dpr, canvas.height / dpr);
+    drawGeneration(ctx, g, true);
+  } else {
+    for (let k = 0; k < T; k++) drawGeneration(ctx, k, k === g);
   }
   ctx.globalAlpha = 1;
   if (hexMode && o.flow) {
-    ctx.lineCap = "round"; ctx.lineWidth = 1.2;
-    for (const line of traceStreamlines(D, o.win)) {
-      for (let q = 1; q < line.length; q++) {
-        ctx.strokeStyle = `rgba(${o.dark ? "200,214,224" : "70,86,96"},${o.dark ? 0.05 + 0.32 * line[q][2] : 0.1 + 0.55 * line[q][2]})`;
-        ctx.beginPath(); ctx.moveTo(m.X(line[q - 1][0]), m.Y(line[q - 1][1])); ctx.lineTo(m.X(line[q][0]), m.Y(line[q][1])); ctx.stroke();
+    if (useLayers) {
+      const streamlineKey = `${o.win}/${o.dark}`;
+      if (layers.streamlineKey !== streamlineKey) {
+        layers.streamlines = mapLayer(canvas, dpr, (target) => drawStreamlines(target, D, m, o.win, o.dark));
+        layers.streamlineKey = streamlineKey;
       }
+      ctx.drawImage(layers.streamlines, 0, 0, canvas.width / dpr, canvas.height / dpr);
+    } else {
+      drawStreamlines(ctx, D, m, o.win, o.dark);
     }
   }
   ctx.strokeStyle = o.dark ? "#ffffff" : "#14130f"; ctx.lineWidth = 1.3;
