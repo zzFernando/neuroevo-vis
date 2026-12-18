@@ -21,9 +21,9 @@ Each page view is one recorded run (task, algorithm, seed):
   raw weights, `random_state=42` for every run). Hexagonal decluttering gives every
   individual its own marker. Support-weighted Gaussian-kernel streamlines are drawn over
   it for presentation only; they average the displacements around the midpoints of the
-  matched hexagon positions, with a bandwidth of 1.35 cells of a 22 x 22 grid laid over
-  the extent of the decluttered display coordinates. This grid is not the field grid
-  below, which is laid over the UMAP coordinates.
+  matched hexagon positions, with a bandwidth of 1.35 times the larger of the two axis
+  spans of the decluttered display coordinates divided by 22. This display-coordinate
+  cell is not a cell of the field grid below, which is laid over the UMAP coordinates.
 - **Displacement field:** consecutive generations are paired by uniform optimal transport
   in the 2D map; each displacement is anchored at its midpoint and averaged per cell of a
   22 x 22 grid over the extent of the UMAP coordinates. Evidence tiers, each contained in
@@ -31,9 +31,11 @@ Each page view is one recorded run (task, algorithm, seed):
   run JSON, "supported, not eligible" in the viewer when a cell reaches no higher tier);
   eligible cells (at least 10 displacements from at least 5 transitions); stable cells
   (circular block bootstrap of 5-transition blocks, 500 resamples drawn with
-  `numpy.random.default_rng(0)`; lower 2.5th percentile of the projection on the observed
-  direction positive, 95% of resamples in the same half-plane, 95th percentile of the
-  angular deviation at most 45 degrees). Hovering a cell shows its counts, disagreement of
+  `numpy.random.default_rng(0)`; the lower 2.5th percentile of the projections on the
+  observed direction is positive, at least 95% of the finite projections are positive,
+  and the 95th percentile of the angular deviation is at most 45 degrees; resamples in
+  which the projection or the angular deviation is undefined are left out of these
+  statistics). Hovering a cell shows its counts, disagreement of
   the arrows and tier. The displacement count, the number of transitions and the mean
   vector of a cell use all its displacements; the disagreement, 1 minus the mean resultant
   length of the unit directions, uses only the displacements of non-zero length, since a
@@ -81,10 +83,12 @@ the dissertation's supported-cell counts: the Make Moons SimpleGA runs give 208,
 
 The fitness shown is the recorded one. For the 2D tasks it is the negative mean binary
 cross-entropy of the upstream fitness function (`src/mlp_fitness.py` in
-beyond-fitness-curves), which adds 1e-7 inside each logarithm. The difference from the
-exact cross-entropy matters only for saturated networks: in the high-mutation runs it
-reaches 2.885 (seed 42, record 2326), while the recorded values agree with the
-1e-7 form within 0.031 when recomputed from the exported int16 weights.
+beyond-fitness-curves), which adds 1e-7 inside each logarithm. The two forms differ
+only for saturated networks. Recomputed from the exported int16 weights of the three
+high-mutation runs, the recorded fitness differs from the 1e-7 form by at most 0.031 and
+from the exact negative cross-entropy by at most 3.261 (seed 123, record 2388: recorded
+-7.422, exact -10.683). For seed 42, record 2326, the recorded value differs from the
+exact one by 2.885, and the two recomputed forms differ from each other by 2.855.
 
 The exported weights are quantized. The 2D tasks use one scale per run, the largest
 absolute weight divided by 32767, and store rounded int16 values (`<id>.w.bin`, little
