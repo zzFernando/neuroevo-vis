@@ -17,19 +17,38 @@ and so was the app that implemented it.
 Each page view is one recorded run (task, algorithm, seed):
 
 - **Joint map:** one UMAP fitted to every individual of every generation, so all
-  generations share one frame. Hexagonal decluttering gives every individual its own
-  marker; support-weighted Gaussian-kernel streamlines (bandwidth 1.35 cells of a 22 x 22
-  grid) are drawn over it for presentation only.
+  generations share one frame (`n_neighbors=15`, `min_dist=0.1`, Euclidean metric on the
+  raw weights, `random_state=42` for every run). Hexagonal decluttering gives every
+  individual its own marker. Support-weighted Gaussian-kernel streamlines are drawn over
+  it for presentation only; they average the displacements around the midpoints of the
+  matched hexagon positions, with a bandwidth of 1.35 times the larger of the two axis
+  spans of the decluttered display coordinates divided by 22. This display-coordinate
+  cell is not a cell of the field grid below, which is laid over the UMAP coordinates.
 - **Displacement field:** consecutive generations are paired by uniform optimal transport
   in the 2D map; each displacement is anchored at its midpoint and averaged per cell of a
-  22 x 22 grid. Evidence tiers: cells with any data; eligible cells (at least 10
-  displacements from at least 5 transitions); stable cells (circular block bootstrap of
-  5-transition blocks, 500 resamples; lower 2.5th percentile of the projection on the
-  observed direction positive, 95% of resamples in the same half-plane, 95th percentile
-  of the angular deviation at most 45 degrees). Hovering a cell shows its counts,
-  disagreement of the arrows (1 minus the mean resultant length of the unit directions)
-  and tier.
+  22 x 22 grid over the extent of the UMAP coordinates. Evidence tiers, each contained in
+  the previous one: supported cells (at least one displacement; `supported_cells` in the
+  run JSON, "supported, not eligible" in the viewer when a cell reaches no higher tier);
+  eligible cells (at least 10 displacements from at least 5 transitions); stable cells
+  (circular block bootstrap of 5-transition blocks, 500 resamples drawn with
+  `numpy.random.default_rng(0)`; the lower 2.5th percentile of the projections on the
+  observed direction is positive, at least 95% of the finite projections are positive,
+  and the 95th percentile of the angular deviation is at most 45 degrees; resamples in
+  which the projection or the angular deviation is undefined are left out of these
+  statistics). Hovering a cell shows its counts, disagreement of
+  the arrows and tier. The displacement count, the number of transitions and the mean
+  vector of a cell use all its displacements; the disagreement, 1 minus the mean resultant
+  length of the unit directions, uses only the displacements of non-zero length, since a
+  zero displacement has no direction.
 - **Periods:** the whole run, or the early, middle and late transitions (27, 26, 26).
+  The arrows of each period are scaled to the longest eligible arrow of that period, so
+  arrow lengths are comparable within a period but not across periods. The stable and
+  eligible cell counts in the summary above the maps are those of the whole run,
+  whichever period is shown.
+- **Summary:** mean displacement, spread, map occupied and stable cells. Map occupied is
+  the fraction of the 484 field cells that contain at least one projected individual, so
+  it counts positions, whereas supported cells count displacement midpoints. For Make
+  Moons SimpleGA seed 42, 107 of 484 cells are occupied (0.221) and 208 are supported.
 - **Colour:** generation (viridis) or fitness rank over the whole run (top 30% in greens,
   the rest in reds).
 - **Selected individual:** clicking a marker shows its fitness, its rank in the generation
@@ -58,9 +77,26 @@ The runs are the recorded populations of the dissertation, all with 50 individua
   all four algorithms), without biases, on a 3,000-example training subset.
 
 They come from the run bundle on Zenodo
-([10.5281/zenodo.24443810](https://doi.org/10.5281/zenodo.24443810)). The pipeline
-reproduces the dissertation: the Make Moons SimpleGA runs give 208, 196 and 198 cells with
-support for seeds 42, 7 and 123 (196 to 208 in the text).
+([10.5281/zenodo.24443810](https://doi.org/10.5281/zenodo.24443810)). The pipeline matches
+the dissertation's supported-cell counts: the Make Moons SimpleGA runs give 208, 196 and
+198 cells with support for seeds 42, 7 and 123 (196 to 208 in the text).
+
+The fitness shown is the recorded one. For the 2D tasks it is the negative mean binary
+cross-entropy of the upstream fitness function (`src/mlp_fitness.py` in
+beyond-fitness-curves), which adds 1e-7 inside each logarithm. The two forms differ
+only for saturated networks. Recomputed from the exported int16 weights of the three
+high-mutation runs, the recorded fitness differs from the 1e-7 form by at most 0.031 and
+from the exact negative cross-entropy by at most 3.261 (seed 123, record 2388: recorded
+-7.422, exact -10.683). For seed 42, record 2326, the recorded value differs from the
+exact one by 2.885, and the two recomputed forms differ from each other by 2.855.
+
+The exported weights are quantized. The 2D tasks use one scale per run, the largest
+absolute weight divided by 32767, and store rounded int16 values (`<id>.w.bin`, little
+endian). MNIST uses int8 values with one scale per layer of each individual, the largest
+absolute weight of that layer divided by 127 (1 when the layer is zero); the scales are
+stored in the run JSON (`wq`), rounded to 7 decimals when at least 1e-3 and to 7
+significant digits otherwise. The decision maps, the MNIST accuracy and the confusion
+matrix are computed from these quantized weights.
 
 Differences from the dissertation: hexagonal decluttering omits the flood-fill of internal
 cavities and the component-wise minimum-cost reassignment (individuals take a nearby free
