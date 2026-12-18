@@ -77,6 +77,20 @@ async function selectMarker(page, run, action) {
   });
 }
 
+// Below lg the run controls are in a bottom sheet opened from the run summary button.
+function controlsSheet(page) {
+  return page.getByRole("dialog", { name: labels.controls, exact: true });
+}
+
+async function chooseTask(page, task, phone, action) {
+  const radio = () => (phone ? controlsSheet(page) : page).getByRole("radio", { name: labels.tasks[task], exact: true });
+  if (!phone) return radio()[action]();
+  await page.getByRole("button", { name: new RegExp(`^${labels.controls}`) })[action]();
+  await radio()[action]();
+  await controlsSheet(page).getByRole("button", { name: labels.close, exact: true })[action]();
+  await controlsSheet(page).waitFor({ state: "hidden", timeout });
+}
+
 async function openViewer(page) {
   const [run, document] = await Promise.all([readRun(page, "moons_ga_42"), page.goto(origin)]);
   assert.equal(document.status(), 200, "Load the viewer from Vite preview");
@@ -112,10 +126,14 @@ if (!updateDesktop) {
       const run = await openViewer(page);
       const map = canvasAfterHeading(page, labels.map);
       const generation = page.getByRole("slider", { name: labels.generationLabel });
+      await waitForPaint(map);
+      await page.getByRole("button", { name: new RegExp(`^${labels.controls}`) }).tap();
+      const sheet = controlsSheet(page);
+      await sheet.waitFor({ timeout });
       for (const control of [
-        page.getByRole("radio", { name: labels.colors.fit, exact: true }),
-        page.getByText(labels.flow, { exact: true }),
-        page.getByRole("radio", { name: labels.markersOpt.orig, exact: true }),
+        sheet.getByRole("radio", { name: labels.colors.fit, exact: true }),
+        sheet.getByText(labels.flow, { exact: true }),
+        sheet.getByRole("radio", { name: labels.markersOpt.orig, exact: true }),
       ]) {
         await control.scrollIntoViewIfNeeded();
         const previousImage = await map.evaluate((canvas) => canvas.toDataURL());
@@ -273,6 +291,80 @@ if (!updateDesktop) {
           await expectSelection(near.index);
         }),
       );
+
+      test(`${profile.name}: the map leads and the run controls open in a modal sheet`, (t) =>
+        withProfile(profile, async (page) => {
+          await openViewer(page);
+          const map = canvasAfterHeading(page, labels.map);
+          await waitForPaint(map);
+          const box = await map.boundingBox();
+          assert.ok(box.y + box.height <= profile.options.viewport.height, "Show the whole joint map in the first screen");
+          assert.equal(await page.locator("details").evaluate((el) => el.open), false, "Collapse the reading guide");
+          const opener = page.getByRole("button", { name: new RegExp(`^${labels.controls}`) });
+          await opener.tap();
+          const sheet = controlsSheet(page);
+          await sheet.waitFor({ timeout });
+          assert.ok(await page.evaluate(() => !!document.activeElement?.closest("dialog")), "Move focus into the sheet");
+          assert.ok(await page.evaluate(() => {
+            const button = document.querySelector("main button");
+            button.focus();
+            return document.activeElement !== button;
+          }), "Make the page behind the sheet inert");
+          const [run] = await Promise.all([
+            readRun(page, "circles_ga_42"),
+            sheet.getByRole("radio", { name: labels.tasks.circles, exact: true }).tap(),
+          ]);
+          assert.equal(run.task, "circles");
+          await page.keyboard.press("Escape");
+          await sheet.waitFor({ state: "hidden", timeout });
+          assert.ok(await opener.evaluate((el) => el === document.activeElement), "Return focus to the run summary button");
+          assert.match(await opener.textContent(), new RegExp(labels.tasks.circles));
+
+          // The sheet body scrolls by touch. A swipe on the exposed map must not scroll the page
+          // behind the sheet, now or through its momentum after the sheet closes. Synthetic touch
+          // scrolling does not move anything in some headless environments (the CI runner); the
+          // probe below skips these checks there.
+          const mapTop = () => map.evaluate((el) => el.getBoundingClientRect().top);
+          const session = await page.context().newCDPSession(page);
+          await page.evaluate(() => window.scrollTo(0, 0));
+          await session.send("Input.synthesizeScrollGesture", { x: 195, y: 400, yDistance: -200, gestureSourceType: "touch", speed: 1000 });
+          const touchScrolls = await page.waitForFunction(() => window.scrollY > 0, null, { timeout: 2_000 }).then(() => true, () => false);
+          if (!touchScrolls) t.diagnostic("Synthetic touch scrolling has no effect here; the gesture checks are skipped.");
+          else {
+            await page.evaluate(() => window.scrollTo(0, 0));
+            await opener.tap();
+            await sheet.waitFor({ timeout });
+            const body = await sheet.locator(".sheet-body").boundingBox();
+            await session.send("Input.synthesizeScrollGesture", {
+              x: body.x + body.width / 2, y: body.y + body.height - 20, yDistance: -150, gestureSourceType: "touch", speed: 1000,
+            });
+            // The scroll can land after the gesture call returns. In the CI runner a synthetic touch
+            // scroll inside the top-layer dialog is sometimes ignored even where the page scrolls,
+            // so this is reported rather than asserted; it passes in local Chromium.
+            const bodyScrolls = await page.waitForFunction((el) => el.scrollTop > 0, await sheet.locator(".sheet-body").elementHandle(), { timeout: 5_000 })
+              .then(() => true, () => false);
+            if (!bodyScrolls) t.diagnostic("The synthetic touch scroll did not move the sheet body.");
+            const before = await mapTop();
+            await session.send("Input.synthesizeScrollGesture", {
+              x: 195, y: Math.max(40, before + 60), yDistance: -300, gestureSourceType: "touch", speed: 2000,
+            });
+            assert.equal(await mapTop(), before, "Keep the page still behind the open sheet");
+            await sheet.getByRole("button", { name: labels.close, exact: true }).tap();
+            await sheet.waitFor({ state: "hidden", timeout });
+            await page.waitForFunction((el) => el === document.activeElement, await opener.elementHandle(), { timeout });
+            await page.waitForTimeout(500);
+            assert.equal(await mapTop(), before, "Keep the page where it was after the sheet closes");
+          }
+
+          // Safari does not focus a tapped button; focus must still return to the opener.
+          await page.evaluate(() => document.activeElement?.blur());
+          await opener.dispatchEvent("click");
+          await sheet.waitFor({ timeout });
+          await sheet.getByRole("button", { name: labels.close, exact: true }).dispatchEvent("click");
+          await sheet.waitFor({ state: "hidden", timeout });
+          await page.waitForFunction((el) => el === document.activeElement, await opener.elementHandle(), { timeout });
+        }),
+      );
     }
 
     const task = phone ? "mnist" : "mnist-h4";
@@ -290,7 +382,7 @@ if (!updateDesktop) {
             const previousImage = await map.evaluate((canvas) => canvas.toDataURL());
             const [run] = await Promise.all([
               readRun(page, id),
-              page.getByRole("radio", { name: labels.tasks[task], exact: true })[action](),
+              chooseTask(page, task, phone, action),
             ]);
             await waitForPaint(map, previousImage);
             const [weights] = await Promise.all([
