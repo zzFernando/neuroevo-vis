@@ -13,7 +13,13 @@ merged, so the live state is always a commit in git and a rollback is a revert.
 |---|---|---|
 | Data, `site-data.tar.gz` | a person, locally (`pixi run build-data`, `pixi run pack-data`) | release `data-vN` of this repository |
 | Site, `population-field-vX.Y.Z.tar.gz` and `.sha256` | the Release workflow, on a `v*` tag | release `vX.Y.Z` of this repository |
-| MNIST weights, `weights/*.w8.bin` | a person, locally (`pixi run build-data`) | not hosted yet (issue #5) |
+| MNIST weights, `weights/*.w8.bin` | a person, locally (`pixi run build-data`), uploaded with `hf upload` | folder `data-vN/` of the Hugging Face dataset [zzfernando/neuroevo-vis-weights](https://huggingface.co/datasets/zzfernando/neuroevo-vis-weights) |
+
+The weights are about 600 MB, too large for git or for the site tarball. The viewer reads
+one individual at a time with an HTTP range request, which the Hugging Face Hub serves
+with CORS headers. The repository variable `WEIGHTS_BASE` points to the folder at a fixed
+commit of the dataset (`.../resolve/<commit>/data-v1/`), so a release always reads the
+same bytes, as `data.lock` does for the data.
 
 The data cannot be built in CI: it needs the Zenodo run bundle, the MNIST loader of
 beyond-fitness-curves and several minutes of UMAP per run. It is therefore an input of the
@@ -50,6 +56,15 @@ changes the method or the meaning of what is drawn.
 RUNS=/path/to/beyond-fitness-curves/runs pixi run build-data   # rm -rf site/data first to rebuild everything
 pixi run pack-data                                               # prints the SHA-256
 gh release create data-v2 site-data.tar.gz --latest=false --title "data-v2: ..." --notes "..."
+```
+
+If the MNIST runs changed, upload the new weights to a new folder of the dataset and point
+`WEIGHTS_BASE` at the resulting commit:
+
+```bash
+mkdir -p hf/data-v2 && cp weights/*.w8.bin hf/data-v2/ && (cd hf/data-v2 && shasum -a 256 *.bin > SHA256SUMS)
+uvx --from huggingface_hub hf upload zzfernando/neuroevo-vis-weights hf . --repo-type dataset --commit-message "data-v2"
+gh variable set WEIGHTS_BASE --body "https://huggingface.co/datasets/zzfernando/neuroevo-vis-weights/resolve/<commit>/data-v2/"
 ```
 
 Then update `data.lock` (tag and checksum) in a pull request and release a new version.

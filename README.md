@@ -90,7 +90,9 @@ with Vite and Tailwind CSS, rendering to canvas.
 - `weights/`: the int8 weights of every MNIST individual (about 600 MB). The viewer reads
   one individual with an HTTP range request to `VITE_WEIGHTS_BASE` (default `weights/`),
   so these files must be served by a host that honours `Range` and sends CORS headers.
-  They are not yet hosted for the live site (issue #5).
+  For the live site they are the Hugging Face dataset
+  [zzfernando/neuroevo-vis-weights](https://huggingface.co/datasets/zzfernando/neuroevo-vis-weights),
+  read at a fixed commit (docs/deploy.md).
 
 ## Release and deploy
 
