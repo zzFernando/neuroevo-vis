@@ -25,7 +25,7 @@ runs:
         test -f site/data/moons_ga_42.json
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 22
+        node-version-file: web/package.json
         cache: npm
         cache-dependency-path: web/package-lock.json
     - name: Build
