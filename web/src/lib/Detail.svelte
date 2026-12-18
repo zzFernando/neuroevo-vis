@@ -1,6 +1,6 @@
 <script>
   import { drawTask, lossAcc } from "./draw.js";
-  import { evaluate } from "./mnist.js";
+  import { evaluateAsync } from "./evalClient.js";
   import MnistBody from "./MnistBody.svelte";
 
   let { D, sel, w, data, wfail = false, t, dark, onpick, ongoto, onclear } = $props();
@@ -16,8 +16,22 @@
   });
   const topPct = $derived(Math.max(1, Math.round((1 - D.fitness_rank[sel.g * N + sel.i]) * 100)));
   const isMnist = $derived(!!D.hid);
-  const noW = $derived(wfail || (!isMnist && !D.wscale));
-  const ev = $derived(isMnist && w && data ? evaluate(w, data, D.hid) : null);
+  let evFail = $state(false);
+  const noW = $derived(wfail || evFail || (!isMnist && !D.wscale));
+  // MNIST: evaluated in a worker; a result is kept only if it belongs to the current run and individual
+  let ev = $state.raw(null);
+  const tag = $derived(`${D.task}_${D.algo}_${D.seed}/${sel.g}/${sel.i}`);
+  $effect(() => {
+    ev = null; evFail = false;
+    if (!isMnist || !w || !data) return;
+    let live = true;
+    const want = tag;
+    evaluateAsync(data, w, D.hid, want).then(
+      (r) => { if (live && r.tag === want) ev = r; },
+      (e) => { console.error(e); if (live) evFail = true; },
+    );
+    return () => (live = false);
+  });
   const metrics = $derived(isMnist ? (ev ? { acc: ev.acc } : null) : w && data ? lossAcc(w, data.X, data.y) : null);
   let wrong = $state(0);
 
@@ -89,7 +103,7 @@
   </div>
 
   {#if noW}
-    <div class="rounded-xl p-4 text-sm muted" style="background:var(--bg);border:1px solid var(--line)">{wfail ? t.mnist.noWeights : s.noWeights}</div>
+    <div class="rounded-xl p-4 text-sm muted" style="background:var(--bg);border:1px solid var(--line)">{wfail ? t.mnist.noWeights : evFail ? t.mnist.evalFail : s.noWeights}</div>
   {:else if !w || !data || (isMnist && !ev)}
     <div class="py-10 text-center muted text-sm">{s.loading}</div>
   {:else if isMnist}
