@@ -210,6 +210,13 @@ export function drawField(canvas, D, o) {
     ctx.strokeStyle = "#e76f51"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 8, 0, 7); ctx.stroke();
     ctx.fillStyle = "#e76f51"; ctx.beginPath(); ctx.arc(x, y, 3.2, 0, 7); ctx.fill();
   }
+  if (o.pin) {
+    // the pinned cell: a dashed outline that stays when the period changes, even on an empty cell
+    const { ix, iy } = o.pin;
+    ctx.strokeStyle = "#e76f51"; ctx.lineWidth = 2.5; ctx.setLineDash([5, 3]);
+    ctx.strokeRect(m.X(b.x0 + ix * cw), m.Y(b.y0 + (iy + 1) * ch), cw * m.s, ch * m.s);
+    ctx.setLineDash([]);
+  }
   if (o.hover) {
     const { ix, iy } = o.hover;
     ctx.strokeStyle = "#2a9d8f"; ctx.lineWidth = 2;

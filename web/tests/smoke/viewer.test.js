@@ -124,6 +124,43 @@ async function checkPeek(page, run, wholeMap) {
   return sheet;
 }
 
+// Pixel position of the centre of field cell k (k = iy * grid + ix) on the field canvas.
+async function fieldCells(page, run) {
+  const canvas = canvasAfterHeading(page, labels.field);
+  await waitForPaint(canvas);
+  const { width, height } = await canvas.evaluate((el) => ({ width: el.clientWidth, height: el.clientHeight }));
+  const projection = mapper(width, height, bounds(run.z));
+  const position = (k) => ({ x: projection.X(run.xc[k % run.grid]), y: projection.Y(run.yc[Math.floor(k / run.grid)]) });
+  return { canvas, position };
+}
+
+// The pinned-cell table: its heading, the highlighted period and the values of each period.
+async function checkPinned(page, run, k, win) {
+  const region = page.getByRole("region", { name: labels.pin.region, exact: true });
+  const ix = k % run.grid, iy = Math.floor(k / run.grid);
+  await region.getByRole("heading", { name: labels.pin.title(ix, iy), exact: true }).waitFor({ timeout });
+  const current = region.locator('th[aria-current="true"]');
+  assert.equal(await current.count(), 1, "Highlight exactly one period");
+  assert.equal(await current.textContent(), `${labels.windows[win]} (${labels.pin.current})`);
+  const rows = await region.locator("tbody tr").evaluateAll((trs) => trs.map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent)));
+  const periods = ["all", "early", "middle", "late"];
+  assert.deepEqual(rows[0], periods.map((p) => String(run.windows[p].count[k])), "Displacements per period");
+  assert.deepEqual(rows[1], periods.map((p) => String(run.windows[p].n_trans[k])), "Transitions per period");
+  const tiers = [labels.pin.tier0, labels.tier1, labels.tier2, labels.tier3];
+  assert.deepEqual(rows[4], periods.map((p) => tiers[run.windows[p].tier[k]]), "Evidence per period");
+  const highlighted = await region.locator("td.current").evaluateAll((tds) => tds.map((td) => td.cellIndex));
+  assert.deepEqual(highlighted, Array(5).fill(periods.indexOf(win) + 1), "Highlight the column of the current period");
+  await region.getByText(labels.pin.note, { exact: true }).waitFor();
+  return region;
+}
+
+// a cell with data early and in the middle, with a different evidence tier in each; in the
+// recorded Make Moons run no cell has data both early and late, so late shows an empty period
+function comparableCell(run) {
+  const W = run.windows;
+  return W.all.count.findIndex((c, k) => W.early.count[k] > 0 && W.middle.count[k] > 0 && W.early.tier[k] !== W.middle.tier[k]);
+}
+
 async function checkPhoneWidth(page) {
   const { scrollWidth, clientWidth } = await page.locator("html").evaluate((el) => ({
     scrollWidth: el.scrollWidth, clientWidth: el.clientWidth,
@@ -320,6 +357,34 @@ if (!updateDesktop) {
             el.dispatchEvent(new PointerEvent("click", options));
           }, cellPosition(populated));
           await close.waitFor();
+        }),
+      );
+
+      test(`${profile.name}: a pinned field cell keeps its position when the period changes`, () =>
+        withProfile(profile, async (page) => {
+          const run = await openViewer(page);
+          const { canvas, position } = await fieldCells(page, run);
+          const k = comparableCell(run);
+          assert.ok(k >= 0, "The recorded run has a cell with data in two periods");
+          await canvas.tap({ position: position(k) });
+          await page.getByRole("button", { name: labels.pin.pinLabel, exact: true }).tap();
+          let region = await checkPinned(page, run, k, "all");
+          await page.getByText(labels.pin.pinned(k % run.grid, Math.floor(k / run.grid)), { exact: true }).waitFor();
+          await checkTouchTargets(page);
+          await checkPhoneWidth(page);
+
+          // the period is changed in the run-controls sheet; the cell card closes, the pin stays
+          await page.getByRole("button", { name: new RegExp(`^${labels.controls}`) }).tap();
+          await controlsSheet(page).getByRole("radio", { name: labels.windows.late, exact: true }).tap();
+          await controlsSheet(page).getByRole("button", { name: labels.close, exact: true }).tap();
+          await controlsSheet(page).waitFor({ state: "hidden", timeout });
+          region = await checkPinned(page, run, k, "late");
+          await page.getByText(labels.pin.period(labels.windows.late), { exact: true }).waitFor();
+          await checkPhoneWidth(page);
+
+          await region.getByRole("button", { name: labels.pin.unpinLabel, exact: true }).tap();
+          await region.waitFor({ state: "hidden", timeout });
+          await page.getByText(labels.pin.unpinned, { exact: true }).waitFor();
         }),
       );
 
@@ -545,6 +610,41 @@ if (!updateDesktop) {
           const footer = await page.locator("footer").boundingBox();
           const barBox = await bar.boundingBox();
           assert.ok(footer.y + footer.height <= barBox.y, "Keep the last content clear of the bar");
+        }),
+      );
+    }
+
+    if (!phone) {
+      test(`${profile.name}: a field cell is pinned by click or by Enter and kept across periods`, () =>
+        withProfile(profile, async (page) => {
+          const run = await openViewer(page);
+          const { canvas, position } = await fieldCells(page, run);
+          const k = comparableCell(run);
+          assert.ok(k >= 0, "The recorded run has a cell with data in two periods");
+          const original = await canvas.evaluate((el) => el.toDataURL());
+          await canvas.click({ position: position(k) });
+          let region = await checkPinned(page, run, k, "all");
+          await waitForPaint(canvas, original);
+          await page.getByRole("radio", { name: labels.windows.early, exact: true }).click();
+          region = await checkPinned(page, run, k, "early");
+          await page.getByText(labels.pin.period(labels.windows.early), { exact: true }).waitFor();
+
+          // keyboard: the first key starts at the centre, then Home goes to the first populated cell of
+          // the period, and Enter pins it in place of k
+          const field = page.getByRole("application", { name: labels.fieldKeys, exact: true });
+          await field.focus();
+          await page.keyboard.press("Home");
+          await page.keyboard.press("Home");
+          const W = run.windows.early, G = run.grid;
+          let first = -1;
+          for (let iy = G - 1; iy >= 0 && first < 0; iy--) for (let ix = 0; ix < G; ix++) if (W.count[iy * G + ix]) { first = iy * G + ix; break; }
+          const generation = await page.getByRole("slider", { name: labels.generationLabel }).inputValue();
+          await page.keyboard.press("Enter");
+          await checkPinned(page, run, first, "early");
+          assert.equal(await page.getByRole("slider", { name: labels.generationLabel }).inputValue(), generation, "Enter does not change the generation");
+          await page.keyboard.press("Enter");
+          await region.waitFor({ state: "hidden", timeout });
+          await page.getByText(labels.pin.unpinned, { exact: true }).waitFor();
         }),
       );
     }

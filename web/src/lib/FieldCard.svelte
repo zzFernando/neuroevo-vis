@@ -1,9 +1,12 @@
 <script>
   // Displacement field card: canvas, tooltip, live region for keyboard inspection, legend and hint.
-  // App.svelte draws the canvas and handles the pointer and keys.
+  // App.svelte draws the canvas and handles the pointer and keys. A pinned cell is compared
+  // across periods below the canvas (CellPin.svelte).
+  import CellPin from "./CellPin.svelte";
   let lastPointerUp = "";
-  let { t, dark, commonArrowScale, arrowMaximum, referenceLength, hover = $bindable(), tip, cellInfo, fieldEl = $bindable(), onfieldmove, onfieldtap, onfieldkey } = $props();
+  let { t, dark, commonArrowScale, arrowMaximum, referenceLength, hover = $bindable(), tip, cellInfo, pin, pinRows, pinMsg, win, ontogglepin, fieldEl = $bindable(), onfieldmove, onfieldtap, onfieldkey } = $props();
   const headLength = $derived(Math.min(5, referenceLength));
+  const hoverPinned = $derived(!!pin && !!hover && pin.ix === hover.ix && pin.iy === hover.iy);
   function onTap(event) {
     // Older Safari sends a plain MouseEvent after dispatching pointerup.
     const pointerType = event.pointerType || (event.detail > 0 ? lastPointerUp : "");
@@ -45,6 +48,7 @@
       <div class="pointer-events-none absolute z-20 rounded-lg px-3 py-2 text-xs shadow-lg" style="left:{Math.min(tip.px + 14, 9999)}px;top:{tip.py + 14}px;background:var(--fg);color:var(--bg);max-width:220px">
         <div class="font-semibold mb-0.5">{t.cell}</div>
         {@render cellStats()}
+        <div class="mt-1 opacity-75">{hover.key ? (hoverPinned ? t.pin.keyUnpin : t.pin.keyHint) : (hoverPinned ? t.pin.clickUnpin : t.pin.clickHint)}</div>
       </div>
     {/if}
   </div>
@@ -59,8 +63,16 @@
         <h3 class="font-semibold">{t.cellAt(hover.ix, hover.iy)}</h3>
         {@render cellStats()}
       </div>
-      <button type="button" aria-label={t.closeCell} class="card min-h-11 min-w-11 shrink-0 px-3" onclick={() => { hover = null; }}>{t.closeCellShort}</button>
+      <div class="flex shrink-0 gap-2">
+        <button type="button" aria-label={hoverPinned ? t.pin.unpinLabel : t.pin.pinLabel} aria-pressed={hoverPinned} class="card min-h-11 min-w-11 px-3"
+          onclick={() => ontogglepin(hover)}>{hoverPinned ? t.pin.unpin : t.pin.pin}</button>
+        <button type="button" aria-label={t.closeCell} class="card min-h-11 min-w-11 px-3" onclick={() => { hover = null; }}>{t.closeCellShort}</button>
+      </div>
     </section>
+  {/if}
+  <div class="sr-only" aria-live="polite">{pinMsg}</div>
+  {#if pin && pinRows}
+    <CellPin {t} {pin} rows={pinRows} {win} onunpin={() => ontogglepin(pin)} />
   {/if}
   <div class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs muted">
     <span class="inline-flex items-center gap-1.5"><svg width="26" height="10"><line x1="2" y1="5" x2="20" y2="5" stroke={dark ? "#f4f6f8" : "#14130f"} stroke-width="2.2" stroke-linecap="round" /><path d="M24 5 L17 1.5 L17 8.5 Z" fill={dark ? "#f4f6f8" : "#14130f"} /></svg>{t.tier3}</span>
