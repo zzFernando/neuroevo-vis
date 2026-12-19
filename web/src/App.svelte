@@ -82,7 +82,10 @@
     if (view) scrollTo({ top: scrollY + view.getBoundingClientRect().top - 8, behavior: "instant" });
     controlsOpen = true;
   }
-  const runSummary = $derived([t.tasks[task], t.algos[algo], `${t.seed} ${seed}`, t.windows[win]].join(" · "));
+  // the task and the algorithm may be truncated on a narrow screen; the seed and the period, on which
+  // the map and the field depend, stay visible
+  const runName = $derived(`${t.tasks[task]} · ${t.algos[algo]}`);
+  const runSettings = $derived(` · ${t.seed} ${seed} · ${t.windows[win]}`);
 
   let mapEl = $state(), fieldEl = $state(), curveEl = $state(), fieldGeo = null;
   const arrowMaximum = $derived(D ? arrowScaleMaximum(D.windows, win, commonArrowScale) : 0);
@@ -251,15 +254,31 @@
     // the dialog box is not moved by the slide-in animation of its panel: its top is the settled top
     const top = sheet.getBoundingClientRect().top, map = mapEl.getBoundingClientRect(), pad = 8;
     let by = 0;
-    if (map.height <= top - 2 * pad) {
-      if (map.top < pad) by = map.top - pad;
-      else if (map.bottom > top - pad) by = map.bottom - (top - pad);
-    } else {
+    if (map.height <= top - 2 * pad) by = shiftIntoView(map, top, pad);
+    else {
       const { m, P } = mapGeo, k = s.g * D.N + s.i, y = map.top + m.Y(P[2 * k + 1]), margin = 48;
       if (y < pad + margin || y > top - pad - margin) by = y - top / 2;
     }
     if (by) scrollBy({ top: by, behavior: "instant" });
   }
+  // the scroll that brings a box between pad and the top of the sheet, less pad
+  function shiftIntoView(box, top, pad) {
+    if (box.top < pad) return box.top - pad;
+    if (box.bottom > top - pad) return box.bottom - (top - pad);
+    return 0;
+  }
+  // The field takes the place of the map: when it is chosen with the peek open, it is scrolled into
+  // the space above the sheet, or its top to the top of the viewport where it does not fit there.
+  $effect(() => {
+    if (panel !== "field" || !detailOpen || detailExpanded) return;
+    requestAnimationFrame(() => {
+      const sheet = document.querySelector("dialog.detail-sheet");
+      if (!sheet?.open || !fieldEl?.clientWidth) return;
+      const top = sheet.getBoundingClientRect().top, field = fieldEl.getBoundingClientRect(), pad = 8;
+      const by = field.height <= top - 2 * pad ? shiftIntoView(field, top, pad) : field.top - pad;
+      if (by) scrollBy({ top: by, behavior: "instant" });
+    });
+  });
 
   // keyboard path to a selection: an index in the current generation, or its best or worst member
   let pickNo = $state(1);
@@ -370,7 +389,7 @@
       <!-- below lg: a button that summarises the run and opens the controls in a sheet -->
       <button bind:this={controlsButton} type="button" class="card w-full min-h-11 px-4 py-2 text-left flex items-center gap-3" aria-haspopup="dialog" onclick={openControls}>
         <span class="muted text-lg leading-none" aria-hidden="true">☰</span>
-        <span class="min-w-0 text-sm font-medium truncate"><span class="sr-only">{t.controls}: </span>{runSummary}</span>
+        <span class="min-w-0 flex text-sm font-medium"><span class="sr-only">{t.controls}: </span><span class="truncate">{runName}</span><span class="shrink-0 whitespace-pre">{runSettings}</span></span>
       </button>
       <Sheet bind:open={controlsOpen} opener={controlsButton} title={t.controls} closeLabel={t.close} height="50dvh">
         <div class="space-y-5">

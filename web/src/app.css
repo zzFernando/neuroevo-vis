@@ -101,6 +101,11 @@ input[type="range"].touch-range::-moz-range-thumb { width: 18px; height: 18px; b
   .view > section.card > :not(.view-canvas, .field-keys) { margin-inline: var(--bleed); }
   .view .view-canvas, .view .field-keys, .view .field-keys > canvas { border: 0 !important; border-radius: 0; }
   .view .field-keys:focus-visible { outline-offset: -2px; }
+  /* no panel taller than the viewport above the generation bar (a landscape phone); phones in
+     portrait reserve the detail peek as well (below) */
+  .view > section > .view-canvas, .view > section > .field-keys {
+    width: min(100%, 100svh - var(--genbar, 3.5rem) - 1rem); margin-inline: auto;
+  }
   .panel-switch > .seg { display: flex; width: 100%; }
   .panel-switch .seg-opt { flex: 1 1 auto; text-align: center; }
   .summary-cards > .card { padding: .625rem .75rem; }

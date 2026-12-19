@@ -46,7 +46,7 @@ function readRun(page, id) {
 // The joint map projection as drawMap uses it: its inner margin is smaller below lg.
 async function mapProjection(page, width, height, box) {
   const wide = await page.evaluate(() => matchMedia("(min-width: 1024px)").matches);
-  return mapper(width, height, box, mapPad(wide));
+  return mapper(width, height, box, mapPad(width, height, wide));
 }
 
 // Below lg a switch shows either the joint map or the displacement field; from lg up both are shown.
@@ -122,6 +122,7 @@ async function checkPeek(page, run, wholeMap) {
   const index = 2 * (run.T - 1) * run.N;
   const markerY = (await mapProjection(page, width, height, bounds(run.hex))).Y(run.hex[index + 1]);
   const map = await canvas.boundingBox(), sheet = await panel.boundingBox();
+  assert.ok(map.height <= page.viewportSize().height, `The map is no taller than the viewport (${map.height})`);
   const bar = await page.getByRole("group", { name: labels.timeline, exact: true }).boundingBox();
   assert.ok(Math.abs(sheet.y + sheet.height - bar.y) <= 1, "Dock the sheet on top of the generation bar");
   const expand = await page.locator("dialog.detail-sheet").getByRole("button", { name: labels.sel.expand, exact: true }).boundingBox();
@@ -338,6 +339,9 @@ if (!updateDesktop) {
           await detail.waitFor({ timeout });
           const { canvas, position } = await fieldCells(page, run);
           assert.ok(await detail.isVisible(), "Keep the selected individual when the field is shown");
+          await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+          const shown = await canvas.boundingBox(), peek = await page.locator("dialog.detail-sheet .sheet-panel").boundingBox();
+          assert.ok(shown.y >= 0 && shown.y + shown.height <= peek.y, `Show the whole field above the peek (field ${shown.y}..${shown.y + shown.height}, sheet ${peek.y})`);
           const top = (await canvas.boundingBox()).y, sheetTop = (await page.locator("dialog.detail-sheet .sheet-panel").boundingBox()).y;
           const counts = run.windows.all.count;
           const k = counts.findIndex((count, q) => count > 0 && top + position(q).y < sheetTop - 24);
@@ -529,6 +533,8 @@ if (!updateDesktop) {
           const viewport = page.viewportSize();
           const summary = await page.getByRole("button", { name: new RegExp(`^${labels.controls}`) }).boundingBox();
           assert.ok(summary.y + summary.height <= 104, `Header and run summary end by about 100 px (${summary.y + summary.height})`);
+          const period = await page.getByRole("button", { name: new RegExp(`^${labels.controls}`) }).getByText(labels.windows.all, { exact: false }).boundingBox();
+          assert.ok(period.x + period.width <= summary.x + summary.width, "Keep the period of the run summary visible");
           assert.ok(box.width >= 0.85 * viewport.width, `The map takes at least 85% of the width (${box.width} of ${viewport.width})`);
           assert.ok(bar.height <= 64, `The generation bar is at most 64 px high (${bar.height})`);
           const play = await page.getByRole("group", { name: labels.timeline, exact: true }).getByRole("button").boundingBox();
@@ -547,7 +553,14 @@ if (!updateDesktop) {
           await waitForPaint(fieldCanvas);
           assert.equal(await map.isVisible(), false, "Show one panel at a time");
           const fieldBox = await fieldCanvas.boundingBox();
-          assert.ok(Math.abs(fieldBox.y - box.y) <= 120 && fieldBox.width === box.width, "Give the field the place of the map");
+          assert.ok(Math.abs(fieldBox.y - box.y) <= 24 && fieldBox.width === box.width, `Give the field the place of the map (${fieldBox.y} vs ${box.y})`);
+          const fieldInfo = page.getByRole("button", { name: labels.fieldInfo, exact: true });
+          const fieldSubtitle = page.getByText(labels.fieldSub, { exact: true });
+          assert.equal(await fieldSubtitle.isVisible(), false, "Collapse the field subtitle");
+          await fieldInfo.tap();
+          await fieldSubtitle.waitFor({ timeout });
+          await fieldInfo.tap();
+          await fieldSubtitle.waitFor({ state: "hidden", timeout });
           await page.getByRole("radio", { name: labels.map, exact: true }).tap();
           await waitForPaint(map);
           assert.equal(await page.locator("details").evaluate((el) => el.open), false, "Collapse the reading guide");

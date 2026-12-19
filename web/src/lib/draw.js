@@ -35,9 +35,18 @@ export function bounds(arr) {
   }
   return { x0, x1, y0, y1 };
 }
-// Inner margin of the joint map: below lg (a phone or a tablet) the points fill more of the canvas.
-// It must keep the selection ring (marker radius + 5 px, 3 px stroke) clear of the canvas edge.
-export const mapPad = (wide) => (wide ? 18 : 12);
+// Marker radius of the joint map in px: hex markers follow the lattice spacing (1.05% of the longer
+// span of the points), the original positions scale with the canvas.
+export function markerRadius(m, b, w, h, hexMode) {
+  return hexMode ? Math.max(1.6, 0.0105 * Math.max(b.x1 - b.x0, b.y1 - b.y0) * m.s * 0.58) : Math.max(1.6, Math.min(w, h) / 220);
+}
+// How far the selection ring reaches from a marker centre: radius 1.4 rad + 5 px, plus half its 3 px stroke.
+export const ringReach = (rad) => rad * 1.4 + 5 + 1.5;
+// Inner margin of the joint map. From lg up it is 18 px. Below lg (a phone or a tablet, where the
+// canvas runs edge to edge) it is the smallest margin that keeps the selection ring inside the
+// canvas, plus 1 px: the marker radius is at most 0.0061 times the longer side in both marker modes
+// (0.0105 × 0.58 of the drawn span in hex mode, 1/220 of the side otherwise).
+export const mapPad = (w, h, wide) => (wide ? 18 : ringReach(Math.max(1.6, 0.0061 * Math.max(w, h))) + 1);
 export function mapper(w, h, b, pad = 18) {
   const iw = w - 2 * pad, ih = h - 2 * pad, s = Math.min(iw / (b.x1 - b.x0), ih / (b.y1 - b.y0));
   const ox = pad + (iw - s * (b.x1 - b.x0)) / 2, oy = pad + (ih - s * (b.y1 - b.y0)) / 2;
@@ -114,7 +123,7 @@ export function drawMap(canvas, D, o) {
   ctx.fillStyle = o.bg; ctx.fillRect(0, 0, w, h);
   const P = hexMode ? D.hex : D.z;
   const useLayers = compactRendering?.matches;
-  const pad = mapPad(wideLayout?.matches !== false);
+  const pad = mapPad(w, h, wideLayout?.matches !== false);
   const layerKey = `${w}/${h}/${dpr}/${pad}/${o.markers}/${o.color}`;
   let layers = mapLayers.get(canvas);
   if (useLayers && (layers?.run !== D || layers.key !== layerKey)) {
@@ -125,8 +134,7 @@ export function drawMap(canvas, D, o) {
 
   const b = useLayers ? layers.bounds : bounds(P), m = mapper(w, h, b, pad);
   const byFit = o.color === "fit";
-  const step = 0.0105 * Math.max(b.x1 - b.x0, b.y1 - b.y0) * m.s; // hex lattice spacing in px
-  const rad = hexMode ? Math.max(1.6, step * 0.58) : Math.max(1.6, Math.min(w, h) / 220);
+  const rad = markerRadius(m, b, w, h, hexMode);
   function drawGeneration(target, k, active) {
     target.globalAlpha = active ? 1 : hexMode ? 0.5 : 0.14;
     const generationColor = byFit ? null : viridis(k / (T - 1));
