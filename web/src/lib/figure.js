@@ -10,14 +10,29 @@ import { periodSpan } from "./periodcounts.js";
 export const PANEL = 600, MARGIN = 16, WIDTH = PANEL + 2 * MARGIN;
 const FONT = "Inter, sans-serif";
 
+const lineChars = (size, width = PANEL) => Math.max(20, Math.floor(width / (0.56 * size)));
+
 function wrap(text, size, width = PANEL) {
-  const max = Math.max(20, Math.floor(width / (0.56 * size))), lines = [];
+  const max = lineChars(size, width), lines = [];
   let line = "";
-  for (const word of text.split(/\s+/)) {
+  // a word longer than a line, such as the file name of a run, is cut into pieces of a line
+  const words = text.split(/\s+/).flatMap((w) => w.match(new RegExp(`.{1,${max}}`, "gu")) ?? []);
+  for (const word of words) {
     if (line && line.length + 1 + word.length > max) { lines.push(line); line = word; } else line = line ? `${line} ${word}` : word;
   }
   if (line) lines.push(line);
   return lines;
+}
+
+// The run label, wrapped by the same rule as the details and cut after RUN_LINES lines, the last
+// one ending with an ellipsis, so that a long title of a run opened from disk stays in the figure.
+const RUN_LINES = 3;
+function runLines(label) {
+  const lines = wrap(label, 12);
+  if (lines.length <= RUN_LINES) return lines;
+  const kept = lines.slice(0, RUN_LINES), last = kept[RUN_LINES - 1];
+  kept[RUN_LINES - 1] = `${last.length < lineChars(12) ? last : last.slice(0, -1)}…`;
+  return kept;
 }
 
 const theme = (dark) => dark
@@ -39,12 +54,13 @@ export function figureLayout({ kind, D, o, t, runLabel }) {
   const details = wrap(parts.join(" · "), 12);
   if (o.sel) details.push(t.exp.selected(t.sel.individual(o.sel.i, o.sel.g)));
   if (kind === "field" && o.pin) details.push(t.pin.title(o.pin.ix, o.pin.iy));
-  const notes = wrap(t.exp.limits, 11);
-  const header = MARGIN + 16 + 18 + 16 * details.length;
+  const notes = wrap(t.exp.limits, 11), run = runLines(runLabel);
+  const detailsTop = MARGIN + 48 + 16 * (run.length - 1);
+  const header = detailsTop - 14 + 16 * details.length;
   const panelTop = header + 10, legendTop = panelTop + PANEL + 16;
   const legendHeight = kind === "map" ? 30 : 3 * 20;
   const notesTop = legendTop + legendHeight + 8;
-  return { kind, details, notes, panelTop, legendTop, notesTop, width: WIDTH, height: notesTop + 14 * notes.length + MARGIN - 4 };
+  return { kind, run, details, detailsTop, notes, panelTop, legendTop, notesTop, width: WIDTH, height: notesTop + 14 * notes.length + MARGIN - 4 };
 }
 
 function ramp(ctx, x, y, w, h, color, n = 60) {
@@ -52,13 +68,13 @@ function ramp(ctx, x, y, w, h, color, n = 60) {
 }
 
 export function paintFigure(ctx, spec) {
-  const { kind, D, o, t, runLabel } = spec, L = figureLayout(spec), c = theme(o.dark);
+  const { kind, D, o, t } = spec, L = figureLayout(spec), c = theme(o.dark);
   ctx.fillStyle = o.bg; ctx.fillRect(0, 0, L.width, L.height);
   ctx.textAlign = "left";
   ctx.fillStyle = c.fg; ctx.font = `600 16px ${FONT}`; ctx.fillText(kind === "map" ? t.map : t.field, MARGIN, MARGIN + 14);
-  ctx.font = `500 12px ${FONT}`; ctx.fillText(runLabel, MARGIN, MARGIN + 32);
+  ctx.font = `500 12px ${FONT}`; L.run.forEach((line, q) => ctx.fillText(line, MARGIN, MARGIN + 32 + 16 * q));
   ctx.fillStyle = c.muted; ctx.font = `12px ${FONT}`;
-  L.details.forEach((line, q) => ctx.fillText(line, MARGIN, MARGIN + 48 + 16 * q));
+  L.details.forEach((line, q) => ctx.fillText(line, MARGIN, L.detailsTop + 16 * q));
 
   ctx.save(); ctx.translate(MARGIN, L.panelTop);
   const drawn = kind === "map" ? paintMap(ctx, PANEL, PANEL, D, o) : paintField(ctx, PANEL, PANEL, D, { ...o, hover: null });

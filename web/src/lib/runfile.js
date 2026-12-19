@@ -168,6 +168,19 @@ export function validDataset(d) {
 export const MNIST_BYTES = 784 * 8 + 3000 + 3000 * 784;
 
 // Fitness direction (Section 4.2): maximise unless the run block says otherwise.
+// The names shown for a run in the panel of the selected individual. A published run is named by
+// the labels of its task and algorithm and its fitness by the general description, in the language
+// of the interface, also when its JSON carries a run block (build_data.py run_block), whose title
+// and fitness name are English free text; that free text names only a run opened from disk.
+export function runLabels(run, t, local) {
+  const block = local ? run.run : undefined, f = block?.fitness;
+  return {
+    title: block?.title ?? `${t.tasks[run.task] ?? run.task} · ${t.algos[run.algo] ?? run.algo}`,
+    fitness: f ? t.sel.fitnessDir(f.name, f.direction !== "minimize") : t.sel.fitnessHelp,
+    fitnessNamed: !!f,
+  };
+}
+
 export const fitnessSign = (run) => (run?.run?.fitness?.direction === "minimize" ? -1 : 1);
 
 // Index within generation g of its best (or worst) individual according to the direction; by
