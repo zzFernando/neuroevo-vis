@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { chromium, devices } from "playwright";
 import pixelmatch from "pixelmatch";
@@ -12,6 +12,8 @@ const labels = T.en;
 const weightsBase = process.env.VITE_WEIGHTS_BASE;
 const updateDesktop = process.argv.includes("--update-desktop");
 const desktopBaseline = new URL("./desktop-1280.png", import.meta.url);
+// On a mismatch the screenshot taken is kept here; CI uploads the folder as an artifact.
+const desktopActual = new URL("../../test-results/desktop-1280.actual.png", import.meta.url);
 const timeout = 15_000;
 const profiles = [
   { name: "desktop", options: { viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 } },
@@ -847,9 +849,14 @@ test("desktop: the 1280px viewer matches the reference screenshot", {
   }
   const baseline = PNG.sync.read(await readFile(desktopBaseline));
   const actual = PNG.sync.read(image);
+  const sameSize = actual.width === baseline.width && actual.height === baseline.height;
+  const changed = sameSize ? pixelmatch(baseline.data, actual.data, null, actual.width, actual.height, { threshold: 0.1 }) : Infinity;
+  const maxChanged = Math.floor(actual.width * actual.height * 0.001);
+  if (changed > maxChanged) {
+    await mkdir(new URL(".", desktopActual), { recursive: true });
+    await writeFile(desktopActual, image);
+  }
   assert.equal(actual.width, baseline.width, "Desktop screenshot width");
   assert.equal(actual.height, baseline.height, "Desktop screenshot height");
-  const changed = pixelmatch(baseline.data, actual.data, null, actual.width, actual.height, { threshold: 0.1 });
-  const maxChanged = Math.floor(actual.width * actual.height * 0.001);
   assert.ok(changed <= maxChanged, `Desktop screenshot differs in ${changed} pixels (limit ${maxChanged})`);
 }));

@@ -46,6 +46,10 @@ with the data pinned in `data.lock`, run
 `tests/smoke/desktop-1280.png`, and rerun the smoke suite before committing the new image.
 The comparison uses a 1280 × 900 viewport at DPR 1 and allows up to 0.1% differing pixels
 after Pixelmatch excludes antialiasing and applies its 0.1 color threshold.
+When the comparison fails, the test writes the screenshot it took to
+`web/test-results/desktop-1280.actual.png`, and CI uploads that folder as the
+`smoke-test-results` artifact, kept for seven days. An intended change can take its new baseline
+from that artifact; review the image before committing it.
 
 ## Data
 
