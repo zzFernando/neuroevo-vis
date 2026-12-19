@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "neuroevo-vis: interactive viewer of projected population redistribution fields for neuroevolution runs"
+abstract: >-
+  Interactive viewer of projected population redistribution fields for
+  neuroevolution runs, with a command-line tool that builds the field of a
+  user-supplied run. Companion software to the master's dissertation Beyond
+  Fitness Curves (UFRGS, PPGC).
+authors:
+  - given-names: "Fernando Souza"
+    name-particle: "da"
+    family-names: "Silveira"
+    affiliation: "Universidade Federal do Rio Grande do Sul (UFRGS)"
+repository-code: "https://github.com/zzFernando/neuroevo-vis"
+license: MIT
+keywords:
+  - neuroevolution
+  - evolutionary algorithms
+  - visualization
+  - weight space
+  - optimal transport
+  - UMAP
