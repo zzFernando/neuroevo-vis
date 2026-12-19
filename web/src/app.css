@@ -49,7 +49,7 @@ dialog.sheet::backdrop { background: rgba(0,0,0,.15); }
 .genbar { position: fixed; inset: auto 0 0 0; z-index: 30; display: flex; align-items: center; gap: .75rem;
   padding: .375rem max(1rem, env(safe-area-inset-right)) calc(.375rem + env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); background: var(--card); border-top: 1px solid var(--line);
   -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
-.genbar-pad { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
+.genbar-pad { padding-bottom: calc(var(--genbar, 3.5rem + env(safe-area-inset-bottom)) + 1rem); }
 /* 44 px of touch height around a 6 px track */
 input[type="range"].touch-range { appearance: none; display: block; height: 44px; margin: 0; background: linear-gradient(var(--line), var(--line)) center / 100% 6px no-repeat; border-radius: 999px; cursor: pointer; }
 input[type="range"].touch-range:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -96,13 +96,27 @@ input[type="range"].touch-range::-moz-range-thumb { width: 18px; height: 18px; b
 
 @media (width < 1024px) {
   .card.p-4, .card.p-5 { padding: .75rem; }
+  /* the map and the field panels run edge to edge: no card frame, no canvas border (App.svelte) */
+  .view > section.card { --bleed: 1rem; margin-inline: calc(-1 * var(--bleed)); padding: 0; background: none; border: 0; border-radius: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .view > section.card > :not(.view-canvas, .field-keys) { margin-inline: var(--bleed); }
+  .view .view-canvas, .view .field-keys, .view .field-keys > canvas { border: 0 !important; border-radius: 0; }
+  .view .field-keys:focus-visible { outline-offset: -2px; }
+  .panel-switch > .seg { display: flex; width: 100%; }
+  .panel-switch .seg-opt { flex: 1 1 auto; text-align: center; }
   .summary-cards > .card { padding: .625rem .75rem; }
   .text-\[11px\] { font-size: .75rem; }
 }
 
+@media (640px <= width < 1024px) {
+  .view > section.card { --bleed: 1.5rem; }
+}
+
 @media (width < 640px) {
-  .viewer-header { gap: .75rem; }
+  /* Phones in portrait: the panel is as wide as the screen, but no taller than the space left above
+     the generation bar and the detail peek, so that the whole map stays in view at peek height. */
+  .view > section > .view-canvas, .view > section > .field-keys {
+    width: min(100%, 100svh - var(--genbar, 3.5rem) - var(--peek, 36svh) - 1.25rem); margin-inline: auto;
+  }
   .network-diagram text { font-size: 20px; }
   .network-diagram .network-output-label { transform: translateY(6px); }
-  .brand-h1 { font-size: 1.375rem; line-height: 1.25; }
 }

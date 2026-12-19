@@ -16,6 +16,7 @@
   import Sheet from "./lib/Sheet.svelte";
   import GenerationBar from "./lib/GenerationBar.svelte";
   import Detail from "./lib/Detail.svelte";
+  import Seg from "./lib/Seg.svelte";
   import { readMnist, dequantize } from "./lib/mnist.js";
   const WB = import.meta.env.VITE_WEIGHTS_BASE || "weights/";
   // fetch that rejects on HTTP errors, so a missing file reaches .catch instead of being parsed
@@ -71,9 +72,14 @@
     wideLayout.addEventListener("change", update);
     return () => wideLayout.removeEventListener("change", update);
   });
-  // the map is scrolled to the top so that it stays in view above the half-height sheet
+  // Below lg one panel, the joint map or the displacement field, takes the space under the run
+  // summary; a switch selects it. The selection and an inspected cell are kept across switches.
+  let panel = $state("map");
+  const shows = (p) => wide || panel === p;
+  // the panel shown is scrolled to the top so that it stays in view above the half-height sheet
   function openControls() {
-    if (mapEl) scrollTo({ top: scrollY + mapEl.getBoundingClientRect().top - 8, behavior: "instant" });
+    const view = panel === "map" ? mapEl : fieldEl;
+    if (view) scrollTo({ top: scrollY + view.getBoundingClientRect().top - 8, behavior: "instant" });
     controlsOpen = true;
   }
   const runSummary = $derived([t.tasks[task], t.algos[algo], `${t.seed} ${seed}`, t.windows[win]].join(" · "));
@@ -156,11 +162,14 @@
   function renderMap() {
     const run = D, canvas = mapEl;
     const options = { gen, color, win, markers, flow, dark, bg, sel };
-    if (run && canvas) mapGeo = untrack(() => drawMap(canvas, run, options));
+    // a panel hidden by the switch below lg has no size; it is drawn when it is shown (ResizeObserver)
+    if (run && canvas?.clientWidth) mapGeo = untrack(() => drawMap(canvas, run, options));
   }
   function renderField() {
-    if (!D || !fieldEl) return;
-    fieldGeo = drawField(fieldEl, D, { gen, win, shade, dark, bg, hover, sel, pin, arrowMaximum });
+    // the options are read first, so that the effect keeps tracking them while the panel is hidden
+    const options = { gen, win, shade, dark, bg, hover, sel, pin, arrowMaximum };
+    if (!D || !fieldEl?.clientWidth) return;
+    fieldGeo = drawField(fieldEl, D, options);
     referenceLength = fieldGeo.referenceLength;
     if (hover?.key) tip = cellCentre(hover.ix, hover.iy);  // keeps a keyboard tooltip on its cell after a resize
   }
@@ -190,7 +199,7 @@
   function onKey(e) {
     // Escape first closes a field cell pinned by touch; this window listener is registered before
     // the one of the detail sheet (Sheet.svelte), which then sees the key as handled
-    if (e.key === "Escape" && hover?.touch && !e.defaultPrevented && !e.target.closest?.("dialog")) { hover = null; e.preventDefault(); return; }
+    if (e.key === "Escape" && hover?.touch && shows("field") && !e.defaultPrevented && !e.target.closest?.("dialog")) { hover = null; e.preventDefault(); return; }
     if (!D || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.target.closest?.("dialog")) return;  // the page behind an open sheet is inert
     if (e.code === "Space") {
@@ -238,7 +247,7 @@
   });
   function keepSelectionInView(s) {
     const sheet = document.querySelector("dialog.detail-sheet");
-    if (!sheet?.open || !mapEl || !mapGeo || !D || !s) return;
+    if (!sheet?.open || !mapEl?.clientWidth || !mapGeo || !D || !s) return;
     // the dialog box is not moved by the slide-in animation of its panel: its top is the settled top
     const top = sheet.getBoundingClientRect().top, map = mapEl.getBoundingClientRect(), pad = 8;
     let by = 0;
@@ -345,11 +354,13 @@
 <Backdrop {dark} />
 
 <!-- below lg the page keeps clear of the generation bar and, at peek height, of the detail sheet -->
-<div class="mx-auto max-w-[1480px] px-4 sm:px-6 pt-3 pb-4 lg:py-6" class:genbar-pad={!wide}
-  style:padding-bottom={detailOpen && !detailExpanded ? `calc(${barHeight}px + ${PEEK} + 1rem)` : null}>
+<!-- --genbar and --peek let app.css size the panels on phones so that the whole map fits above the peek -->
+<div class="mx-auto max-w-[1480px] px-4 sm:px-6 pt-2 pb-4 lg:py-6" class:genbar-pad={!wide}
+  style:padding-bottom={detailOpen && !detailExpanded ? `calc(${barHeight}px + ${PEEK} + 1rem)` : null}
+  style:--genbar={!wide && barHeight ? `${barHeight}px` : null} style:--peek={wide ? null : PEEK}>
   <Header {t} bind:lang bind:dark />
 
-  <div class="grid gap-4 lg:gap-5 lg:grid-cols-[300px_1fr]">
+  <div class="grid gap-2 lg:gap-5 lg:grid-cols-[300px_1fr]">
     {#if wide}
       <!-- sidebar -->
       <aside class="card p-5 space-y-5 h-fit lg:sticky lg:top-4">
@@ -369,17 +380,27 @@
     {/if}
 
     <!-- main -->
-    <main class="space-y-5 min-w-0">
+    <main class="space-y-3 lg:space-y-5 min-w-0">
       <!-- KPIs (below lg they follow the map and the field) -->
       {#if wide}<SummaryCards {t} {D} />{/if}
+
+      <!-- below lg: the switch between the two panels -->
+      {#if !wide}
+        <div class="panel-switch"><Seg bind:value={panel} label={t.panel} options={[{ v: "map", label: t.map }, { v: "field", label: t.field }]} /></div>
+      {/if}
 
       <!-- canvases -->
       <div class="grid gap-5 xl:grid-cols-2 relative">
         {#if status !== "ok"}
           <div class="absolute inset-0 z-10 grid place-items-center rounded-2xl text-sm muted" style="background:color-mix(in srgb,var(--bg) 70%,transparent)">{status === "error" ? t.error : t.loading}</div>
         {/if}
-        <MapCard {t} {D} {gen} {color} {lastGen} bind:mapEl bind:pickNo onmapclick={onMapClick} onpickindex={pickIndex} onpickextreme={pickExtreme} />
-        <FieldCard {t} {dark} {commonArrowScale} {arrowMaximum} {referenceLength} bind:hover {tip} {cellInfo} {pin} {pinRows} {pinMsg} {win} ontogglepin={togglePin} bind:fieldEl onfieldmove={onFieldMove} onfieldtap={onFieldTap} onfieldkey={onFieldKey} />
+        <!-- the panel not shown stays mounted, so its canvas keeps its state and is redrawn when shown -->
+        <div class="view {shows('map') ? 'contents' : 'hidden'}">
+          <MapCard {t} {D} {gen} {color} {lastGen} bind:mapEl bind:pickNo onmapclick={onMapClick} onpickindex={pickIndex} onpickextreme={pickExtreme} />
+        </div>
+        <div class="view {shows('field') ? 'contents' : 'hidden'}">
+          <FieldCard {t} {dark} {commonArrowScale} {arrowMaximum} {referenceLength} bind:hover {tip} {cellInfo} {pin} {pinRows} {pinMsg} {win} ontogglepin={togglePin} bind:fieldEl onfieldmove={onFieldMove} onfieldtap={onFieldTap} onfieldkey={onFieldKey} />
+        </div>
       </div>
 
       <!-- selected individual -->

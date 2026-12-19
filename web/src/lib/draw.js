@@ -35,6 +35,9 @@ export function bounds(arr) {
   }
   return { x0, x1, y0, y1 };
 }
+// Inner margin of the joint map: below lg (a phone or a tablet) the points fill more of the canvas.
+// It must keep the selection ring (marker radius + 5 px, 3 px stroke) clear of the canvas edge.
+export const mapPad = (wide) => (wide ? 18 : 12);
 export function mapper(w, h, b, pad = 18) {
   const iw = w - 2 * pad, ih = h - 2 * pad, s = Math.min(iw / (b.x1 - b.x0), ih / (b.y1 - b.y0));
   const ox = pad + (iw - s * (b.x1 - b.x0)) / 2, oy = pad + (ih - s * (b.y1 - b.y0)) / 2;
@@ -111,7 +114,8 @@ export function drawMap(canvas, D, o) {
   ctx.fillStyle = o.bg; ctx.fillRect(0, 0, w, h);
   const P = hexMode ? D.hex : D.z;
   const useLayers = compactRendering?.matches;
-  const layerKey = `${w}/${h}/${dpr}/${o.markers}/${o.color}`;
+  const pad = mapPad(wideLayout?.matches !== false);
+  const layerKey = `${w}/${h}/${dpr}/${pad}/${o.markers}/${o.color}`;
   let layers = mapLayers.get(canvas);
   if (useLayers && (layers?.run !== D || layers.key !== layerKey)) {
     layers = { run: D, key: layerKey, bounds: bounds(P) };
@@ -119,7 +123,7 @@ export function drawMap(canvas, D, o) {
   }
   if (!useLayers && layers) mapLayers.delete(canvas);
 
-  const b = useLayers ? layers.bounds : bounds(P), m = mapper(w, h, b);
+  const b = useLayers ? layers.bounds : bounds(P), m = mapper(w, h, b, pad);
   const byFit = o.color === "fit";
   const step = 0.0105 * Math.max(b.x1 - b.x0, b.y1 - b.y0) * m.s; // hex lattice spacing in px
   const rad = hexMode ? Math.max(1.6, step * 0.58) : Math.max(1.6, Math.min(w, h) / 220);

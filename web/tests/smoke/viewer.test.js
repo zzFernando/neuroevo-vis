@@ -5,7 +5,7 @@ import { chromium, devices } from "playwright";
 import pixelmatch from "pixelmatch";
 import { PNG } from "pngjs";
 import { preview } from "vite";
-import { bounds, mapper } from "../../src/lib/draw.js";
+import { bounds, mapPad, mapper } from "../../src/lib/draw.js";
 import { T } from "../../src/lib/i18n.js";
 
 const labels = T.en;
@@ -43,6 +43,18 @@ function readRun(page, id) {
   });
 }
 
+// The joint map projection as drawMap uses it: its inner margin is smaller below lg.
+async function mapProjection(page, width, height, box) {
+  const wide = await page.evaluate(() => matchMedia("(min-width: 1024px)").matches);
+  return mapper(width, height, box, mapPad(wide));
+}
+
+// Below lg a switch shows either the joint map or the displacement field; from lg up both are shown.
+async function showPanel(page, title) {
+  const option = page.getByRole("radiogroup", { name: labels.panel, exact: true }).getByRole("radio", { name: title, exact: true });
+  if (await option.count()) await option.check();
+}
+
 function canvasAfterHeading(page, title) {
   return page.getByRole("heading", { name: title, exact: true }).locator("xpath=following::canvas[1]");
 }
@@ -70,7 +82,7 @@ async function selectMarker(page, run, action) {
   const { width, height } = await canvas.evaluate((el) => ({
     width: el.clientWidth, height: el.clientHeight,
   }));
-  const projection = mapper(width, height, bounds(run.hex));
+  const projection = await mapProjection(page, width, height, bounds(run.hex));
   const index = 2 * (run.T - 1) * run.N;
   await canvas[action]({
     position: { x: projection.X(run.hex[index]), y: projection.Y(run.hex[index + 1]) },
@@ -108,7 +120,7 @@ async function checkPeek(page, run, wholeMap) {
   const canvas = canvasAfterHeading(page, labels.map);
   const { width, height } = await canvas.evaluate((el) => ({ width: el.clientWidth, height: el.clientHeight }));
   const index = 2 * (run.T - 1) * run.N;
-  const markerY = mapper(width, height, bounds(run.hex)).Y(run.hex[index + 1]);
+  const markerY = (await mapProjection(page, width, height, bounds(run.hex))).Y(run.hex[index + 1]);
   const map = await canvas.boundingBox(), sheet = await panel.boundingBox();
   const bar = await page.getByRole("group", { name: labels.timeline, exact: true }).boundingBox();
   assert.ok(Math.abs(sheet.y + sheet.height - bar.y) <= 1, "Dock the sheet on top of the generation bar");
@@ -126,6 +138,7 @@ async function checkPeek(page, run, wholeMap) {
 
 // Pixel position of the centre of field cell k (k = iy * grid + ix) on the field canvas.
 async function fieldCells(page, run) {
+  await showPanel(page, labels.field);
   const canvas = canvasAfterHeading(page, labels.field);
   await waitForPaint(canvas);
   const { width, height } = await canvas.evaluate((el) => ({ width: el.clientWidth, height: el.clientHeight }));
@@ -279,6 +292,7 @@ if (!updateDesktop) {
   test("iPhone 13: a common arrow scale keeps the same reference across periods", () =>
     withProfile(profiles.find(({ name }) => name === "iPhone 13"), async (page) => {
       await openViewer(page);
+      await showPanel(page, labels.field);
       const field = canvasAfterHeading(page, labels.field);
       await waitForPaint(field);
       const periodScale = page.getByText(labels.arrowScalePeriod, { exact: false });
@@ -316,9 +330,33 @@ if (!updateDesktop) {
     );
 
     if (phone) {
+      test(`${profile.name}: switching between the map and the field keeps the selection and the inspected cell`, () =>
+        withProfile(profile, async (page) => {
+          const run = await openViewer(page);
+          await selectMarker(page, run, "tap");
+          const detail = page.getByRole("dialog", { name: labels.sel.individual(0, run.T - 1), exact: true });
+          await detail.waitFor({ timeout });
+          const { canvas, position } = await fieldCells(page, run);
+          assert.ok(await detail.isVisible(), "Keep the selected individual when the field is shown");
+          const top = (await canvas.boundingBox()).y, sheetTop = (await page.locator("dialog.detail-sheet .sheet-panel").boundingBox()).y;
+          const counts = run.windows.all.count;
+          const k = counts.findIndex((count, q) => count > 0 && top + position(q).y < sheetTop - 24);
+          assert.ok(k >= 0, "A populated cell lies above the detail peek");
+          await canvas.tap({ position: position(k) });
+          const close = page.getByRole("button", { name: labels.closeCell });
+          await close.waitFor({ timeout });
+          await showPanel(page, labels.map);
+          await waitForPaint(canvasAfterHeading(page, labels.map));
+          await showPanel(page, labels.field);
+          await close.waitFor({ timeout });
+          assert.ok(await detail.isVisible(), "Keep the selected individual across both switches");
+        }),
+      );
+
       test(`${profile.name}: tapping a field cell inspects and clears it`, () =>
         withProfile(profile, async (page) => {
           const run = await openViewer(page);
+          await showPanel(page, labels.field);
           const canvas = canvasAfterHeading(page, labels.field);
           await waitForPaint(canvas);
           const { width, height } = await canvas.evaluate((el) => ({
@@ -414,7 +452,7 @@ if (!updateDesktop) {
             width: el.clientWidth, height: el.clientHeight,
           }));
           const bbox = bounds(run.hex);
-          const projection = mapper(width, height, bbox);
+          const projection = await mapProjection(page, width, height, bbox);
           const points = Array.from({ length: run.N * run.T }, (_, index) => ({
             x: projection.X(run.hex[2 * index]),
             y: projection.Y(run.hex[2 * index + 1]),
@@ -487,6 +525,31 @@ if (!updateDesktop) {
           const box = await map.boundingBox();
           const bar = await page.getByRole("group", { name: labels.timeline, exact: true }).boundingBox();
           assert.ok(box.y + box.height <= bar.y, "Show the whole joint map in the first screen, above the generation bar");
+          // issue #99: a compact header, a wide map, a one-row bar, and the field one tap away
+          const viewport = page.viewportSize();
+          const summary = await page.getByRole("button", { name: new RegExp(`^${labels.controls}`) }).boundingBox();
+          assert.ok(summary.y + summary.height <= 104, `Header and run summary end by about 100 px (${summary.y + summary.height})`);
+          assert.ok(box.width >= 0.85 * viewport.width, `The map takes at least 85% of the width (${box.width} of ${viewport.width})`);
+          assert.ok(bar.height <= 64, `The generation bar is at most 64 px high (${bar.height})`);
+          const play = await page.getByRole("group", { name: labels.timeline, exact: true }).getByRole("button").boundingBox();
+          const scrub = await page.getByRole("slider", { name: labels.generationLabel, exact: true }).boundingBox();
+          assert.ok(scrub.y < play.y + play.height && play.y < scrub.y + scrub.height, "Play and the slider share one row");
+          const info = page.getByRole("button", { name: labels.mapInfo, exact: true });
+          const subtitle = page.getByText(labels.mapSub, { exact: true });
+          assert.equal(await subtitle.isVisible(), false, "Collapse the map subtitle");
+          await info.tap();
+          await subtitle.waitFor({ timeout });
+          assert.equal(await info.getAttribute("aria-expanded"), "true");
+          await info.tap();
+          await subtitle.waitFor({ state: "hidden", timeout });
+          await page.getByRole("radio", { name: labels.field, exact: true }).tap();
+          const fieldCanvas = canvasAfterHeading(page, labels.field);
+          await waitForPaint(fieldCanvas);
+          assert.equal(await map.isVisible(), false, "Show one panel at a time");
+          const fieldBox = await fieldCanvas.boundingBox();
+          assert.ok(Math.abs(fieldBox.y - box.y) <= 120 && fieldBox.width === box.width, "Give the field the place of the map");
+          await page.getByRole("radio", { name: labels.map, exact: true }).tap();
+          await waitForPaint(map);
           assert.equal(await page.locator("details").evaluate((el) => el.open), false, "Collapse the reading guide");
           const opener = page.getByRole("button", { name: new RegExp(`^${labels.controls}`) });
           await opener.tap();
@@ -617,7 +680,8 @@ if (!updateDesktop) {
           assert.ok(box.height >= 44, "Give the slider at least 44 px of touch height");
           await slider.tap({ position: { x: 1, y: box.height / 2 } });
           assert.equal(await slider.inputValue(), "0", "Scrub to the first generation by touch");
-          await bar.getByText(`${labels.generation(0)} ${labels.of} ${run.T - 1}`).waitFor({ timeout });
+          await bar.getByText(`0 / ${run.T - 1}`, { exact: true }).waitFor({ timeout });
+          assert.equal(await slider.getAttribute("aria-valuetext"), `${labels.generation(0)} ${labels.of} ${run.T - 1}`, "Announce the generation in words");
           await bar.getByRole("button", { name: labels.play, exact: true }).tap();
           await page.waitForFunction((el) => Number(el.value) > 0, await slider.elementHandle(), { timeout });
           await bar.getByRole("button", { name: labels.pause, exact: true }).tap();

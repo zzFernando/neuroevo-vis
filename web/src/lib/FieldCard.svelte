@@ -21,7 +21,7 @@
 
 <section class="card p-4">
   <div class="flex flex-wrap items-baseline justify-between gap-x-2">
-    <h2 class="font-semibold">{t.field}</h2>
+    <h2 class="font-semibold max-lg:sr-only">{t.field}</h2>
     <span class="inline-flex flex-wrap items-center gap-x-1.5 text-xs muted">
       {commonArrowScale ? t.arrowScaleRun : t.arrowScalePeriod}
       {#if arrowMaximum > 0 && referenceLength > 0}
