@@ -47,3 +47,11 @@ jobs:
       - run: npm run test:smoke
         env:
           VITE_WEIGHTS_BASE: ${{ vars.WEIGHTS_BASE }}
+      - name: Upload the desktop screenshot after a mismatch
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke-test-results
+          path: web/test-results
+          if-no-files-found: ignore
+          retention-days: 7
