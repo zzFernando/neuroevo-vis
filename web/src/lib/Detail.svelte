@@ -3,8 +3,9 @@
   import { evaluateAsync } from "./evalClient.js";
   import MnistBody from "./MnistBody.svelte";
 
-  // embedded: inside the detail sheet (below lg), which shows the title and supplies the card
-  let { D, sel, w, data, wfail = false, t, dark, embedded = false, onpick, ongoto, onclear } = $props();
+  // embedded: inside the detail sheet, which shows the title and supplies the card; side: in the
+  // side panel from lg up, which is narrower than the page, so the blocks stay in one or two columns
+  let { D, sel, w, data, wfail = false, t, dark, embedded = false, side = false, onpick, ongoto, onclear } = $props();
   const s = $derived(t.sel);
   let taskEl = $state();
 
@@ -82,7 +83,7 @@
     </div>
   </div>
 
-  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+  <div class="grid grid-cols-2 {side ? '' : 'lg:grid-cols-4'} gap-3 mb-5">
     <div class="rounded-xl p-3" style="background:var(--bg);border:1px solid var(--line)" title={s.fitnessHelp}>
       <div class="text-[11px] font-semibold uppercase tracking-wider muted">{s.fitness}</div>
       <div class="text-xl font-bold tabular-nums">{fit.toFixed(3)}</div>
@@ -108,10 +109,10 @@
   {:else if !w || !data || (isMnist && !ev)}
     <div class="py-10 text-center muted text-sm">{s.loading}</div>
   {:else if isMnist}
-    <MnistBody {D} {w} {data} {ev} {t} {dark} />
+    <MnistBody {D} {w} {data} {ev} {t} {dark} {side} />
     <p class="text-xs muted mt-4">{t.mnist.quant}</p>
   {:else}
-    <div class="grid gap-5 lg:grid-cols-2">
+    <div class="grid gap-5 {side ? '' : 'lg:grid-cols-2'}">
       <div>
         <h3 class="font-semibold">{s.network}</h3>
         <p class="text-sm muted mb-2">{s.networkSub}</p>

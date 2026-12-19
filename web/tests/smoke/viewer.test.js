@@ -242,6 +242,36 @@ if (!updateDesktop) {
     }),
   );
 
+  // From lg up the map, the field and the generation slider are in view together at page load, and
+  // the detail of a selection opens in a side panel that leaves the panels where they are.
+  for (const [width, height] of [[1280, 900], [1440, 900], [1920, 1080]]) {
+    test(`${width} × ${height}: the map, the field and the generation slider are in view at load`, () =>
+      withProfile({ options: { viewport: { width, height }, deviceScaleFactor: 1 } }, async (page) => {
+        const run = await openViewer(page);
+        await waitForPaint(canvasAfterHeading(page, labels.field));
+        const map = await canvasAfterHeading(page, labels.map).boundingBox();
+        const field = await canvasAfterHeading(page, labels.field).boundingBox();
+        const slider = await page.getByRole("slider", { name: labels.generationLabel }).boundingBox();
+        const bar = await page.getByRole("group", { name: labels.timeline, exact: true }).boundingBox();
+        for (const [name, box] of [["map", map], ["field", field], ["slider", slider]]) {
+          assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height,
+            `Show the whole ${name} at load (${box.x},${box.y} ${box.width} × ${box.height})`);
+        }
+        assert.ok(map.y + map.height <= bar.y && field.y + field.height <= bar.y, "Keep the panels above the generation bar");
+        assert.ok(Math.abs(map.y - field.y) <= 1 && map.x + map.width < field.x, "Show the map and the field side by side");
+        if (width !== 1280) return;
+        await selectMarker(page, run, "click");
+        const detail = page.getByRole("dialog", { name: labels.sel.individual(0, run.T - 1), exact: true });
+        await detail.waitFor({ timeout });
+        assert.deepEqual(await canvasAfterHeading(page, labels.map).boundingBox(), map, "The detail does not move the map");
+        const panel = await detail.locator(".sheet-panel").boundingBox();
+        assert.ok(panel.y + panel.height <= bar.y, "Keep the detail above the generation bar");
+        await page.keyboard.press("Escape");
+        await detail.waitFor({ state: "hidden", timeout });
+      }),
+    );
+  }
+
   test("iPad landscape: the wide viewer has 44px touch targets", () =>
     withProfile({ options: devices["iPad (gen 7) landscape"] }, async (page) => {
       const run = await openViewer(page);

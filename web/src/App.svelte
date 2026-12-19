@@ -372,18 +372,18 @@
 
 <Backdrop {dark} />
 
-<!-- below lg the page keeps clear of the generation bar and, at peek height, of the detail sheet -->
-<!-- --genbar and --peek let app.css size the panels on phones so that the whole map fits above the peek -->
-<div class="mx-auto max-w-[1480px] px-4 sm:px-6 pt-2 pb-4 lg:py-6" class:genbar-pad={!wide}
+<!-- the page keeps clear of the generation bar and, below lg at peek height, of the detail sheet -->
+<!-- --genbar and --peek let app.css size the panels so that they fit above the bar (and, on phones, the peek) -->
+<div class="mx-auto max-w-[1480px] lg:max-w-[2400px] px-4 sm:px-6 pt-2 pb-4 lg:pt-3 genbar-pad"
   style:padding-bottom={detailOpen && !detailExpanded ? `calc(${barHeight}px + ${PEEK} + 1rem)` : null}
-  style:--genbar={!wide && barHeight ? `${barHeight}px` : null} style:--peek={wide ? null : PEEK}>
+  style:--genbar={barHeight ? `${barHeight}px` : null} style:--peek={wide ? null : PEEK}>
   <Header {t} bind:lang bind:dark />
 
-  <div class="grid gap-2 lg:gap-5 lg:grid-cols-[300px_1fr]">
+  <div class="grid gap-2 lg:gap-3 lg:grid-cols-[232px_1fr] xl:grid-cols-[256px_1fr]">
     {#if wide}
-      <!-- sidebar -->
-      <aside class="card p-5 space-y-5 h-fit lg:sticky lg:top-4">
-        <RunControls {t} {D} bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:shade bind:flow bind:commonArrowScale />
+      <!-- sidebar: kept in view above the generation bar; it scrolls on its own when taller -->
+      <aside class="sidebar card p-4 space-y-4 h-fit sticky top-3 overflow-y-auto" aria-label={t.controls}>
+        <RunControls {t} {D} grouped bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:shade bind:flow bind:commonArrowScale />
       </aside>
     {:else}
       <!-- below lg: a button that summarises the run and opens the controls in a sheet -->
@@ -399,9 +399,9 @@
     {/if}
 
     <!-- main -->
-    <main class="space-y-3 lg:space-y-5 min-w-0">
-      <!-- KPIs (below lg they follow the map and the field) -->
-      {#if wide}<SummaryCards {t} {D} />{/if}
+    <main class="space-y-3 min-w-0">
+      <!-- KPIs: a strip above the panels from lg up; below lg cards after the map and the field -->
+      {#if wide}<SummaryCards {t} {D} strip />{/if}
 
       <!-- below lg: the switch between the two panels -->
       {#if !wide}
@@ -409,7 +409,7 @@
       {/if}
 
       <!-- canvases -->
-      <div class="grid gap-5 xl:grid-cols-2 relative">
+      <div class="grid gap-5 lg:gap-3 lg:grid-cols-2 relative">
         {#if status !== "ok"}
           <div class="absolute inset-0 z-10 grid place-items-center rounded-2xl text-sm muted" style="background:color-mix(in srgb,var(--bg) 70%,transparent)">{status === "error" ? t.error : t.loading}</div>
         {/if}
@@ -432,16 +432,22 @@
           {/snippet}
           {#if sel}<Detail {D} {sel} w={wsel} data={dataset} {wfail} {t} {dark} embedded onpick={pick} ongoto={(g) => (gen = g)} onclear={() => (sel = null)} />{/if}
         </Sheet>
-      {/if}{#if sel && D && wide}
-        <Detail {D} {sel} w={wsel} data={dataset} {wfail} {t} {dark} onpick={pick} ongoto={(g) => (gen = g)} onclear={() => (sel = null)} />
-      {:else if D && !sel}
+      {/if}
+      <!-- from lg up: a non-modal panel on the right, above the generation bar; the panels do not move -->
+      {#if wide && D}
+        <Sheet bind:open={() => !!sel, (v) => { if (!v) sel = null; }} modal={false} side offset={barHeight + 12}
+          title={sel ? t.sel.individual(sel.i, sel.g) : ""} closeLabel={t.sel.clear} class="detail-sheet">
+          {#if sel}<Detail {D} {sel} w={wsel} data={dataset} {wfail} {t} {dark} embedded side onpick={pick} ongoto={(g) => (gen = g)} onclear={() => (sel = null)} />{/if}
+        </Sheet>
+      {/if}
+      {#if D && !sel && !wide}
         <div class="card px-5 py-4 text-sm muted flex items-center gap-3"><span class="text-lg">☝</span><span class="[@media(pointer:coarse)]:hidden">{t.sel.empty}</span><span class="hidden [@media(pointer:coarse)]:inline">{t.sel.emptyTouch}</span></div>
       {/if}
 
       {#if !wide}<SummaryCards {t} {D} />{/if}
 
       <!-- timeline -->
-      <PlayerCard {t} compact={!wide} {playing} {lastGen} bind:gen bind:speed bind:curveEl ontoggle={togglePlay} onseek={seekCurve} />
+      <PlayerCard {t} bind:speed bind:curveEl onseek={seekCurve} />
 
       <!-- reading guide -->
       <ReadingGuide {t} open={wide} />
@@ -455,4 +461,4 @@
   </div>
 </div>
 
-{#if !wide}<GenerationBar {t} {playing} {lastGen} bind:gen bind:height={barHeight} ontoggle={togglePlay} />{/if}
+<GenerationBar {t} {playing} {lastGen} bind:gen bind:height={barHeight} ontoggle={togglePlay} />
