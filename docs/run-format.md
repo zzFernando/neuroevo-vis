@@ -177,19 +177,38 @@ assumes it. The inputs are standardised per pixel with the mean and standard dev
 the 3,000 examples (a standard deviation of 0 is replaced by 1), as in
 `build_data.export_mnist_data`.
 
-**Example.** The manifest of the published run `moons_ga_42`:
+**Manifests of the published runs.** Each of the 63 published runs has its manifest in
+`manifests/<id>.json` of this repository. `build_data.py --write-manifests` generates them
+from the tables of `build_data.py` (task, algorithm key, seed, title, fitness, network and
+dataset) and from the `metadata_json` of each archive (`algorithm`, `algorithm_config`,
+`dimensions`, `generations` and `population_size`), and `build_data.py` builds every
+published run from its manifest through `neuroevo_field.validate` and `neuroevo_field.build`.
+Their paths are base names of files in the bundle's `runs/` directory, which the tool reads
+with `--data-dir` (Section 3.1), except the MNIST dataset `mnist_subset_seed<seed>.npz`. The
+bundle holds no archive of the 3,000-example subset, so `build_data.write_mnist_subset(seed,
+folder)` writes it, drawn from MNIST with the sampling of the run generator, and
+`build_data.py` builds each run from a temporary folder that holds the subset and links the
+archives of `runs/`. The titles omit the seed, which the viewer shows next to the title. The
+fitness names follow Eqs. (3.13) and (3.14) of the dissertation. No manifest has a
+`description`.
+
+**Example.** The manifest of the published run `moons_ga_42`, as in
+`manifests/moons_ga_42.json`:
 
 ```json
 {
   "schema_version": "1.0.0",
   "id": "moons_ga_42",
-  "title": "Make Moons, SimpleGA, seed 42",
+  "title": "Make Moons, SimpleGA",
   "data": "moons_simple_ga_tuned_seed42.npz",
   "task": "moons",
   "algorithm": {
     "name": "simple_ga_tuned",
-    "config": {"engine": "evosax", "mutation_std": 0.1, "init_std": 0.5,
-               "elite_ratio": 0.5, "crossover_rate": 0.0}
+    "config": {"crossover_rate": 0.0, "elite_ratio": 0.5, "engine": "evosax",
+               "evosax_version": "0.2.0",
+               "generation_zero": "iid_initial_population_evaluated_before_selection",
+               "implementation": "evosax.algorithms.population_based.simple_ga.SimpleGA",
+               "init_std": 0.5, "mutation_std": 0.1, "preserves_elites": false}
   },
   "seed": 42,
   "generations": 80,
@@ -277,9 +296,13 @@ The tool is `neuroevo_field.py`, installed as the command `neuroevo-field` by th
 `pixi run neuroevo-field` a relative path is read from there.
 
 ```bash
-neuroevo-field validate RUN
-neuroevo-field build RUN --out DIR
+neuroevo-field validate RUN [--data-dir DATA]
+neuroevo-field build RUN --out DIR [--data-dir DATA]
 ```
+
+With `--data-dir`, the paths of the manifest are read from the folder `DATA` instead of the
+folder of the manifest. For example, `neuroevo-field build manifests/moons_ga_42.json
+--data-dir beyond-fitness-curves/runs --out DIR` builds a published 2D run from the bundle.
 
 `validate` prints each violation as `error V12: {message}` or `warning W3: {message}`, in
 the order of the table, and exits with status 1 when there is at least one error.
@@ -534,8 +557,9 @@ library versions and platforms; a field is reproduced exactly only under the sam
 `dataset`), so that the viewer can detect optional features and the fitness direction
 from the output alone (Sections 4.2 and 6). It carries metadata only: the paths of the
 manifest are removed, so `run` has no `data` and `run.dataset` has no `file`, and
-`record` is moved to `provenance.input.record`. The tool writes it; the build of the
-dissertation data writes it once the bundle has manifests (#107, step 2).
+`record` is moved to `provenance.input.record`. The tool writes it, and so does
+`build_data.py`, which builds each published run from its manifest (Section 2.2) and
+therefore also records `provenance.input.manifest_sha256`.
 
 **`files`** is optional in 1.1.0 and declares the side files of Section 4.4 by base name,
 without a folder: `weights` (`int16`, with `wscale`), `weights_int8` (`int8`, with `hid`

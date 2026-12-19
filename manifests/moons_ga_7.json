@@ -1,0 +1,48 @@
+{
+  "schema_version": "1.0.0",
+  "id": "moons_ga_7",
+  "title": "Make Moons, SimpleGA",
+  "data": "moons_simple_ga_tuned_seed7.npz",
+  "task": "moons",
+  "algorithm": {
+    "name": "simple_ga_tuned",
+    "config": {
+      "crossover_rate": 0.0,
+      "elite_ratio": 0.5,
+      "engine": "evosax",
+      "evosax_version": "0.2.0",
+      "generation_zero": "iid_initial_population_evaluated_before_selection",
+      "implementation": "evosax.algorithms.population_based.simple_ga.SimpleGA",
+      "init_std": 0.5,
+      "mutation_std": 0.1,
+      "preserves_elites": false
+    }
+  },
+  "seed": 7,
+  "generations": 80,
+  "population_size": 50,
+  "fitness": {
+    "name": "negative mean binary cross-entropy",
+    "direction": "maximize"
+  },
+  "genome": {
+    "kind": "real",
+    "dimension": 48
+  },
+  "network": {
+    "layers": [
+      2,
+      16,
+      1
+    ],
+    "activation": "tanh",
+    "output": "logit",
+    "bias": false,
+    "input_scaling": "none"
+  },
+  "dataset": {
+    "kind": "points2d",
+    "file": "moons_data_seed7.npz"
+  },
+  "record": "10.5281/zenodo.24443810"
+}

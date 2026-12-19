@@ -429,8 +429,9 @@ def manifest_file(path):
     return path / "run.json" if path.is_dir() else path
 
 
-def validate(path) -> Checked:
-    """Apply rules V1 to V23 and W1 to W5 of docs/run-format.md to a recorded run."""
+def validate(path, data_dir=None) -> Checked:
+    """Apply rules V1 to V23 and W1 to W5 of docs/run-format.md to a recorded run. The paths of
+    the manifest are read from data_dir when it is given, otherwise from the manifest's folder."""
     mpath = manifest_file(path)
     out = Checked(mpath)
     issues = out.issues
@@ -457,7 +458,7 @@ def validate(path) -> Checked:
     valid = _check_fields(manifest, name, issues)
     if "parameters" in valid:
         _check_parameters(manifest["parameters"], name, issues)
-    base = mpath.parent
+    base = mpath.parent if data_dir is None else Path(data_dir)
     T = None
     if "data" in valid:
         data = manifest["data"]
@@ -583,9 +584,13 @@ def validate_output(run):
 
 
 # --------------------------------------------------------------------------- build
-def build(checked: Checked):
+def build(checked: Checked, algo=None, names=None):
     """The run JSON of a validated run and its side files ({base name: bytes}), validated
-    against the schema and the invariants. Raises ValueError when the output is invalid."""
+    against the schema and the invariants. Raises ValueError when the output is invalid.
+
+    algo replaces algorithm.name as the output's algo, and names replaces the default base name
+    of a side file by its key in the files block; build_data.py uses both to keep the names of
+    the published runs (docs/run-format.md, section 4.4)."""
     if checked.errors:
         raise ValueError("the run has validation errors")
     manifest, arrays = checked.manifest, checked.arrays
@@ -594,12 +599,10 @@ def build(checked: Checked):
     run, record = build_data.run_block(manifest)
     params = build_data.parameters(pops.shape[0] - 1, manifest["seed"], manifest.get("parameters"))
     out = build_data.build_run(
-        pops, fit, task=manifest.get("task", manifest["id"]), algo=manifest["algorithm"]["name"],
+        pops, fit, task=manifest.get("task", manifest["id"]), algo=algo or manifest["algorithm"]["name"],
         seed=manifest["seed"], source=checked.data_path, params=params,
         direction=manifest["fitness"]["direction"], record=record, run=run, manifest=checked.manifest_path)
     out["fitness"] = build_data.nn(arrays["fitnesses"], params["decimals"]["fitness"])
-    if "parent_index" in arrays:
-        out["parent"] = arrays["parent_index"].astype(int).ravel().tolist()
     rid, files, blobs = manifest["id"], {}, {}
     feature = renderable(manifest.get("network"))
     dataset = checked.dataset if feature and manifest.get("dataset", {}).get("kind") == feature else None
@@ -616,6 +619,12 @@ def build(checked: Checked):
         if dataset is not None:
             files["mnist"] = f"{rid}.mnist.bin"
             blobs[files["mnist"]] = build_data.mnist_bytes(dataset["X"], dataset["y"])
+    if "parent_index" in arrays:
+        out["parent"] = arrays["parent_index"].astype(int).ravel().tolist()
+    for key, name in (names or {}).items():
+        if key in files:
+            blobs[name] = blobs.pop(files[key])
+            files[key] = name
     out["files"] = files
     out = json.loads(json.dumps(out))
     errors = validate_output(out)
@@ -636,12 +645,14 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="command", required=True)
     v = sub.add_parser("validate", help="check a recorded run against rules V1 to V23 and W1 to W5")
     v.add_argument("run", type=Path, help="run.json manifest, or the folder that holds it")
+    v.add_argument("--data-dir", type=Path, help="folder of the files the manifest names (default: its own folder)")
     b = sub.add_parser("build", help="validate a recorded run and write its run JSON and side files")
     b.add_argument("run", type=Path, help="run.json manifest, or the folder that holds it")
+    b.add_argument("--data-dir", type=Path, help="folder of the files the manifest names (default: its own folder)")
     b.add_argument("--out", type=Path, required=True, help="output folder of <id>.json and its side files")
     args = ap.parse_args(argv)
 
-    checked = validate(args.run)
+    checked = validate(args.run, args.data_dir)
     _report(checked, sys.stderr)
     errors, warnings = len(checked.errors), len(checked.warnings)
     if errors:

@@ -1,0 +1,48 @@
+{
+  "schema_version": "1.0.0",
+  "id": "mnist-h4_ga_123",
+  "title": "MNIST h4, SimpleGA",
+  "data": "mnist_h4_simple_ga_tuned_seed123.npz",
+  "task": "mnist-h4",
+  "algorithm": {
+    "name": "simple_ga_tuned",
+    "config": {
+      "crossover_rate": 0.0,
+      "elite_ratio": 0.5,
+      "engine": "evosax",
+      "evosax_version": "0.2.0",
+      "generation_zero": "iid_initial_population_evaluated_before_selection",
+      "implementation": "evosax.algorithms.population_based.simple_ga.SimpleGA",
+      "init_std": 0.5,
+      "mutation_std": 0.1,
+      "preserves_elites": false
+    }
+  },
+  "seed": 123,
+  "generations": 80,
+  "population_size": 50,
+  "fitness": {
+    "name": "negative mean cross-entropy",
+    "direction": "maximize"
+  },
+  "genome": {
+    "kind": "real",
+    "dimension": 3176
+  },
+  "network": {
+    "layers": [
+      784,
+      4,
+      10
+    ],
+    "activation": "tanh",
+    "output": "softmax",
+    "bias": false,
+    "input_scaling": "fan_in"
+  },
+  "dataset": {
+    "kind": "mnist",
+    "file": "mnist_subset_seed123.npz"
+  },
+  "record": "10.5281/zenodo.24443810"
+}

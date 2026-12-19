@@ -415,3 +415,30 @@ def test_pyproject_declares_the_entry_point():
     module, _, attr = project["project"]["scripts"]["neuroevo-field"].partition(":")
     assert getattr(__import__(module), attr) is nf.main
     assert set(project["tool"]["setuptools"]["py-modules"]) == {"core", "build_data", "neuroevo_field"}
+
+
+def test_data_dir_replaces_the_folder_of_the_manifest(tmp_path, capsys):
+    data = _write(tmp_path / "data")
+    manifest = tmp_path / "manifests" / "synthetic_ga_7.json"
+    manifest.parent.mkdir()
+    manifest.write_bytes((data / "run.json").read_bytes())
+    (data / "run.json").unlink()
+    assert [i.rule for i in nf.validate(manifest).issues] == ["V6", "V6"]
+    assert nf.validate(manifest, data_dir=data).issues == []
+    out = tmp_path / "out"
+    assert nf.main(["build", str(manifest), "--data-dir", str(data), "--out", str(out)]) == 0
+    d = json.loads((out / "synthetic_ga_7.json").read_text())
+    assert d["provenance"]["input"]["manifest_sha256"] == hashlib.sha256(manifest.read_bytes()).hexdigest()
+
+
+def test_build_takes_the_algo_and_the_side_file_names_of_the_caller(tmp_path):
+    checked = nf.validate(_write(tmp_path / "run"))
+    d, blobs = nf.build(checked, algo="ga", names={"dataset": "data_moons_7.json", "mnist": "unused.bin"})
+    ref, ref_blobs = nf.build(checked)
+    assert d["algo"] == "ga" and d["files"] == {"weights": "synthetic_ga_7.w.bin", "dataset": "data_moons_7.json"}
+    assert blobs == {"synthetic_ga_7.w.bin": ref_blobs["synthetic_ga_7.w.bin"],
+                     "data_moons_7.json": ref_blobs["synthetic_ga_7.data.json"]}
+    assert {k: v for k, v in d.items() if k not in ("algo", "files")} == \
+        {k: v for k, v in ref.items() if k not in ("algo", "files")}
+    # the key order of the published runs (data-v2), with run after provenance
+    assert list(d)[-7:] == ["parameters", "provenance", "run", "fitness", "wscale", "parent", "files"]

@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0.0",
+  "id": "blobs_cma_7",
+  "title": "Blobs, CMA-ES",
+  "data": "blobs_cma_es_seed7.npz",
+  "task": "blobs",
+  "algorithm": {
+    "name": "cma_es",
+    "config": {
+      "engine": "evosax",
+      "evosax_version": "0.2.0",
+      "implementation": "evosax.algorithms.distribution_based.cma_es.CMA_ES",
+      "parameters": "library_defaults"
+    }
+  },
+  "seed": 7,
+  "generations": 80,
+  "population_size": 50,
+  "fitness": {
+    "name": "negative mean binary cross-entropy",
+    "direction": "maximize"
+  },
+  "genome": {
+    "kind": "real",
+    "dimension": 48
+  },
+  "network": {
+    "layers": [
+      2,
+      16,
+      1
+    ],
+    "activation": "tanh",
+    "output": "logit",
+    "bias": false,
+    "input_scaling": "none"
+  },
+  "dataset": {
+    "kind": "points2d",
+    "file": "blobs_data_seed7.npz"
+  },
+  "record": "10.5281/zenodo.24443810"
+}

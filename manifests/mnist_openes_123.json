@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0.0",
+  "id": "mnist_openes_123",
+  "title": "MNIST h16, OpenES",
+  "data": "mnist_open_es_seed123.npz",
+  "task": "mnist",
+  "algorithm": {
+    "name": "open_es",
+    "config": {
+      "engine": "evosax",
+      "evosax_version": "0.2.0",
+      "implementation": "evosax.algorithms.distribution_based.open_es.Open_ES",
+      "learning_rate": 0.05,
+      "optimizer": "optax.adam",
+      "sampling_std": 0.1
+    }
+  },
+  "seed": 123,
+  "generations": 80,
+  "population_size": 50,
+  "fitness": {
+    "name": "negative mean cross-entropy",
+    "direction": "maximize"
+  },
+  "genome": {
+    "kind": "real",
+    "dimension": 12704
+  },
+  "network": {
+    "layers": [
+      784,
+      16,
+      10
+    ],
+    "activation": "tanh",
+    "output": "softmax",
+    "bias": false,
+    "input_scaling": "fan_in"
+  },
+  "dataset": {
+    "kind": "mnist",
+    "file": "mnist_subset_seed123.npz"
+  },
+  "record": "10.5281/zenodo.24443810"
+}
