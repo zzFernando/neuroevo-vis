@@ -221,6 +221,33 @@ if (!updateDesktop) {
     }),
   );
 
+  test("iPhone 13: a common arrow scale keeps the same reference across periods", () =>
+    withProfile(profiles.find(({ name }) => name === "iPhone 13"), async (page) => {
+      await openViewer(page);
+      const field = canvasAfterHeading(page, labels.field);
+      await waitForPaint(field);
+      const periodScale = page.getByText(labels.arrowScalePeriod, { exact: false });
+      const runScale = page.getByText(labels.arrowScaleRun, { exact: false });
+      const defaultReference = await periodScale.innerText();
+
+      await page.getByRole("button", { name: new RegExp(`^${labels.controls}`) }).tap();
+      const sheet = controlsSheet(page);
+      const toggle = sheet.getByText(labels.commonArrowScale, { exact: true });
+      const checkbox = sheet.getByRole("checkbox", { name: labels.commonArrowScale });
+      assert.equal(await checkbox.isChecked(), false);
+      const previousImage = await field.evaluate((canvas) => canvas.toDataURL());
+      await toggle.tap();
+      assert.equal(await checkbox.isChecked(), true);
+      await waitForPaint(field, previousImage);
+      const sharedReference = await runScale.innerText();
+
+      await sheet.getByRole("radio", { name: labels.windows.late, exact: true }).tap();
+      assert.equal(await runScale.innerText(), sharedReference);
+      await toggle.tap();
+      assert.notEqual(await periodScale.innerText(), defaultReference);
+    }),
+  );
+
   for (const profile of profiles) {
     const phone = profile.options.hasTouch;
     const action = phone ? "tap" : "click";

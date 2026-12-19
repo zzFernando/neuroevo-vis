@@ -2,7 +2,7 @@
   import { onMount, untrack } from "svelte";
   import { compactRendering, wideLayout } from "./lib/device.js";
   import { T } from "./lib/i18n.js";
-  import { drawMap, drawField, drawCurve } from "./lib/draw.js";
+  import { arrowScaleMaximum, drawMap, drawField, drawCurve } from "./lib/draw.js";
   import { nextCell, NAV_KEYS } from "./lib/cellnav.js";
   import Backdrop from "./lib/Backdrop.svelte";
   import Header from "./lib/Header.svelte";
@@ -31,6 +31,7 @@
   let lang = $state(initialLanguage());
   let dark = $state(document.documentElement.classList.contains("dark"));
   let task = $state("moons"), algo = $state("ga"), seed = $state("42");
+  let commonArrowScale = $state(false), referenceLength = $state(0);
   let color = $state("gen"), win = $state("all"), markers = $state("hex"), flow = $state(true), shade = $state("occ");
   let gen = $state(0), playing = $state(false), speed = $state("1");
   let D = $state(null), status = $state("loading"), hover = $state(null), tip = $state(null);
@@ -77,6 +78,7 @@
   const runSummary = $derived([t.tasks[task], t.algos[algo], `${t.seed} ${seed}`, t.windows[win]].join(" · "));
 
   let mapEl = $state(), fieldEl = $state(), curveEl = $state(), fieldGeo = null;
+  const arrowMaximum = $derived(D ? arrowScaleMaximum(D.windows, win, commonArrowScale) : 0);
   const t = $derived(T[lang]);
   const moons = $derived(task === "moons");
   const lastGen = $derived(D ? D.T - 1 : 0);
@@ -157,7 +159,8 @@
   }
   function renderField() {
     if (!D || !fieldEl) return;
-    fieldGeo = drawField(fieldEl, D, { gen, win, shade, dark, bg, hover, sel });
+    fieldGeo = drawField(fieldEl, D, { gen, win, shade, dark, bg, hover, sel, arrowMaximum });
+    referenceLength = fieldGeo.referenceLength;
     if (hover?.key) tip = cellCentre(hover.ix, hover.iy);  // keeps a keyboard tooltip on its cell after a resize
   }
   const cellCentre = (ix, iy) => { const { m, cw, ch, b } = fieldGeo; return { px: m.X(b.x0 + (ix + 0.5) * cw), py: m.Y(b.y0 + (iy + 0.5) * ch) }; };
@@ -329,7 +332,7 @@
     {#if wide}
       <!-- sidebar -->
       <aside class="card p-5 space-y-5 h-fit lg:sticky lg:top-4">
-        <RunControls {t} {D} bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:shade bind:flow />
+        <RunControls {t} {D} bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:shade bind:flow bind:commonArrowScale />
       </aside>
     {:else}
       <!-- below lg: a button that summarises the run and opens the controls in a sheet -->
@@ -339,7 +342,7 @@
       </button>
       <Sheet bind:open={controlsOpen} opener={controlsButton} title={t.controls} closeLabel={t.close} height="50dvh">
         <div class="space-y-5">
-          <RunControls {t} {D} bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:shade bind:flow />
+          <RunControls {t} {D} bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:shade bind:flow bind:commonArrowScale />
         </div>
       </Sheet>
     {/if}
@@ -355,7 +358,7 @@
           <div class="absolute inset-0 z-10 grid place-items-center rounded-2xl text-sm muted" style="background:color-mix(in srgb,var(--bg) 70%,transparent)">{status === "error" ? t.error : t.loading}</div>
         {/if}
         <MapCard {t} {D} {gen} {color} {lastGen} bind:mapEl bind:pickNo onmapclick={onMapClick} onpickindex={pickIndex} onpickextreme={pickExtreme} />
-        <FieldCard {t} {dark} bind:hover {tip} {cellInfo} bind:fieldEl onfieldmove={onFieldMove} onfieldtap={onFieldTap} onfieldkey={onFieldKey} />
+        <FieldCard {t} {dark} {commonArrowScale} {arrowMaximum} {referenceLength} bind:hover {tip} {cellInfo} bind:fieldEl onfieldmove={onFieldMove} onfieldtap={onFieldTap} onfieldkey={onFieldKey} />
       </div>
 
       <!-- selected individual -->
