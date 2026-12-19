@@ -45,24 +45,13 @@ def ot_pairs(src: np.ndarray, tgt: np.ndarray):
 
 
 # ---------------------------------------------------------------- decluttering
-def hex_declutter(z: np.ndarray, marker_frac: float = 0.0105):
-    """Presentation-only hexagonal decluttering of all T*N projected points.
-
-    Anchors with the densest neighbourhood (radius containing the 12 nearest anchors)
-    are processed first and take the nearest free site of a regular hexagonal lattice.
-    Generation, fitness, row position and lineage are never consulted.
-    Returns points unchanged when the projected extent is zero.
-    Simplification with respect to the dissertation: the flood-fill of internal
-    cavities and the component-wise minimum-cost reassignment are not implemented.
-    """
+def _hex_lattice(pts: np.ndarray, marker_frac: float):
+    """Sites of the decluttering lattice (x, y in row-major order) and the processing
+    order of the anchors (densest neighbourhood first, coordinate tie-break)."""
     from scipy.spatial import cKDTree
 
-    T, N, _ = z.shape
-    pts = z.reshape(-1, 2)
     lo, hi = pts.min(0), pts.max(0)
     extent = float((hi - lo).max())
-    if extent == 0:
-        return z.copy()
     step = marker_frac * extent
     a = 0.12 * extent  # absolute padding on every side; grown until the lattice has room to spare
     while True:
@@ -72,34 +61,41 @@ def hex_declutter(z: np.ndarray, marker_frac: float = 0.0105):
             break
         a *= 1.25
     nx, ny = len(xs), len(ys)
-    sx = xs[None, :] + (np.arange(ny)[:, None] % 2) * step / 2  # (ny, nx) site x
-    sy = np.repeat(ys[:, None], nx, axis=1)  # (ny, nx) site y
-    taken = np.zeros((ny, nx), dtype=bool)
+    fx = (xs[None, :] + (np.arange(ny)[:, None] % 2) * step / 2).ravel()
+    fy = np.repeat(ys[:, None], nx, axis=1).ravel()
     radius = cKDTree(pts).query(pts, k=min(12, len(pts)))[0][:, -1]
-    order = np.lexsort((pts[:, 1], pts[:, 0], radius))  # densest first, coordinate tie-break
+    order = np.lexsort((pts[:, 1], pts[:, 0], radius))
+    return fx, fy, order
+
+
+def hex_declutter(z: np.ndarray, marker_frac: float = 0.0105):
+    """Presentation-only hexagonal decluttering of all T*N projected points.
+
+    Anchors with the densest neighbourhood (radius containing the 12 nearest anchors)
+    are processed first; each takes the free site of a regular hexagonal lattice that is
+    nearest to it given the sites already taken (ties go to the first site in row-major
+    order). The assignment is greedy, not a globally optimal matching.
+    Generation, fitness, row position and lineage are never consulted.
+    Returns points unchanged when the projected extent is zero.
+    Simplification with respect to the dissertation: the flood-fill of internal
+    cavities and the component-wise minimum-cost reassignment are not implemented.
+    """
+    T, N, _ = z.shape
+    pts = z.reshape(-1, 2)
+    if float((pts.max(0) - pts.min(0)).max()) == 0:
+        return z.copy()
+    fx, fy, order = _hex_lattice(pts, marker_frac)
+    free = np.ones(fx.size, dtype=bool)
     out = np.zeros_like(pts)
     for idx in order:
         p = pts[idx]
-        j0 = int(np.clip(round((p[1] - ys[0]) / (step * 0.8660254)), 0, ny - 1))
-        i0 = int(np.clip(round((p[0] - xs[0]) / step), 0, nx - 1))
-        r = 1
-        while True:
-            ja, jb, ia, ib = max(0, j0 - r), min(ny, j0 + r + 1), max(0, i0 - r), min(nx, i0 + r + 1)
-            free = ~taken[ja:jb, ia:ib]
-            if free.any():
-                if r < max(ny, nx):  # look two rings further so the nearest free site is not missed
-                    r += 2
-                    ja, jb, ia, ib = max(0, j0 - r), min(ny, j0 + r + 1), max(0, i0 - r), min(nx, i0 + r + 1)
-                    free = ~taken[ja:jb, ia:ib]
-                jj, ii = np.nonzero(free)
-                d = (sx[ja:jb, ia:ib][jj, ii] - p[0]) ** 2 + (sy[ja:jb, ia:ib][jj, ii] - p[1]) ** 2
-                q = int(np.argmin(d)); jq, iq = ja + jj[q], ia + ii[q]
-                taken[jq, iq] = True
-                out[idx] = (sx[jq, iq], sy[jq, iq])
-                break
-            r += 4
-            if r > 4 * max(ny, nx):
-                raise RuntimeError('hexagonal lattice exhausted')
+        d = (fx - p[0]) ** 2 + (fy - p[1]) ** 2
+        d[~free] = np.inf
+        q = int(np.argmin(d))  # exact nearest free site; ties go to the first site in row-major order
+        if not free[q]:
+            raise RuntimeError('hexagonal lattice exhausted')
+        free[q] = False
+        out[idx] = (fx[q], fy[q])
     return out.reshape(T, N, 2)
 
 
