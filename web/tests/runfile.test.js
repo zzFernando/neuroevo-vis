@@ -7,7 +7,7 @@ import {
 } from "../src/lib/runfile.js";
 
 const read = (url) => JSON.parse(readFileSync(url));
-const schema = read(new URL("../../schema/run.schema.json", import.meta.url));
+const schema = read(new URL("../../src/neuroevo_vis/run.schema.json", import.meta.url));
 const base = read(new URL("../../tests/fixtures/run_v1_1.json", import.meta.url));
 const localDir = new URL("./fixtures/local-run/", import.meta.url);
 const dataDir = new URL("../../site/data/", import.meta.url);

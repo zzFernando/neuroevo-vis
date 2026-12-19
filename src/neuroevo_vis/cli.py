@@ -1,11 +1,11 @@
-"""neuroevo-field: validate a recorded run and build the run JSON that the viewer reads.
+"""neuroevo-vis: validate a recorded run and build the run JSON that the viewer reads.
 
-    neuroevo-field validate RUN          # RUN is a run.json manifest or the folder that holds it
-    neuroevo-field build RUN --out DIR   # writes DIR/<id>.json and its side files
+    neuroevo-vis validate RUN          # RUN is a run.json manifest or the folder that holds it
+    neuroevo-vis build RUN --out DIR   # writes DIR/<id>.json and its side files
 
 The input format, the validation rules V1 to V23 and W1 to W5, the output format (version
 1.1.0) and its invariants are specified in docs/run-format.md. The field is computed with
-core.py through build_data.build_run, the code that builds the published runs, with the
+core.py through export.build_run, the code that builds the published runs, with the
 dissertation defaults of every parameter unless the manifest overrides them.
 """
 from __future__ import annotations
@@ -16,14 +16,14 @@ import re
 import sys
 import warnings
 from dataclasses import dataclass, field
+from importlib import resources
 from pathlib import Path
 
 import numpy as np
 
-import build_data
+from neuroevo_vis import core, export
 
-ROOT = Path(__file__).resolve().parent
-SCHEMA_PATH = ROOT / "schema" / "run.schema.json"
+SCHEMA = "run.schema.json"  # package data of neuroevo_vis
 ID_PATTERN = r"^[a-z0-9][a-z0-9_-]{0,63}$"
 READ_ARRAYS = ("populations", "fitnesses", "parent_index")
 PERIODS = ("all", "early", "middle", "late")
@@ -175,7 +175,7 @@ def renderable(network):
 
 # ---------------------------------------------------------------------- parameters
 def _schema():
-    return json.loads(SCHEMA_PATH.read_text())
+    return json.loads(resources.files("neuroevo_vis").joinpath(SCHEMA).read_text(encoding="utf-8"))
 
 
 def _expected(leaf):
@@ -224,10 +224,10 @@ def _check_parameters(overrides, name, issues):
                 elif not _leaf_ok(value, spec["additionalProperties"]):
                     bad(f"decimals.{key}", _expected(spec["additionalProperties"]), _value(value))
             # best_fitness[g] must equal the best exported fitness of generation g (section 4.6)
-            fit, best = ({**build_data.DECIMALS, **values}[k] for k in ("fitness", "best_fitness"))
+            fit, best = ({**export.DECIMALS, **values}[k] for k in ("fitness", "best_fitness"))
             if fit != best and all(_leaf_ok(v, spec["additionalProperties"]) for v in (fit, best)):
                 key, other = ("fitness", "best_fitness") if "fitness" in values else ("best_fitness", "fitness")
-                bad(f"decimals.{key}", f"equal to decimals.{other} = {values.get(other, build_data.DECIMALS[other])}",
+                bad(f"decimals.{key}", f"equal to decimals.{other} = {values.get(other, export.DECIMALS[other])}",
                     _value(values[key]))
             continue
         for key, value in values.items():
@@ -256,13 +256,13 @@ def _check_derived(overrides, seed, T, name, issues):
     """V23 for the derived values: an override may only repeat them."""
     st = overrides.get("stability")
     if isinstance(st, dict) and "seed" in st and isinstance(seed, int):
-        base = st.get("seed_base", build_data.core.BOOTSTRAP_RANDOM_STATE)
+        base = st.get("seed_base", core.BOOTSTRAP_RANDOM_STATE)
         if isinstance(base, int) and st["seed"] != base + seed:
             issues.append(Issue("V23", f"{name}: parameters.stability.seed must be seed_base + seed = {base + seed}, "
                                        f"got {_value(st['seed'])}"))
     windows = overrides.get("field", {}).get("windows") if isinstance(overrides.get("field"), dict) else None
     if isinstance(windows, dict) and T is not None and T >= 4:
-        spans = build_data.parameters(T - 1, 0)["field"]["windows"]
+        spans = export.parameters(T - 1, 0)["field"]["windows"]
         for key in PERIODS:
             if key in windows and windows[key] != spans[key]:
                 issues.append(Issue("V23", f"{name}: parameters.field.windows.{key} must be {spans[key]}, the span "
@@ -409,11 +409,11 @@ def _periods(manifest, T, valid, data, issues):
     if T is None or T < 4:
         return
     try:
-        params = build_data.parameters(T - 1, 0, manifest.get("parameters") if "parameters" in valid else None)
+        params = export.parameters(T - 1, 0, manifest.get("parameters") if "parameters" in valid else None)
         k = max(int(params["field"]["min_transitions"]), int(params["stability"]["min_window_transitions"]))
     except (TypeError, ValueError, KeyError, AttributeError):
         k = 5
-    spans = build_data.windows_for(T - 1)
+    spans = export.windows_for(T - 1)
     if T - 1 < k:
         issues.append(Issue("W1", f"{data}: T = {T}; no window has the {k} transitions that eligibility and the "
                                   "stability test need, so no cell can be eligible or stable"))
@@ -497,7 +497,7 @@ def validate(path, data_dir=None) -> Checked:
 
 # ----------------------------------------------------------------- output checks
 def schema_errors(run, limit=50):
-    """Errors of a run JSON against schema/run.schema.json (JSON Schema draft 2020-12)."""
+    """Errors of a run JSON against run.schema.json, the schema shipped with the package (JSON Schema draft 2020-12)."""
     import jsonschema
 
     validator = jsonschema.Draft202012Validator(_schema())
@@ -517,7 +517,7 @@ def invariant_errors(run):
                "wq": 2 * T * N, "best_fitness": T, "mean_fitness": T, "xc": G, "yc": G,
                "edges_x": G + 1, "edges_y": G + 1}
     out += [f"{k}: length {len(run[k])}, expected {n}" for k, n in lengths.items() if k in run and len(run[k]) != n]
-    spans = build_data.windows_for(T - 1)
+    spans = export.windows_for(T - 1)
     params = run.get("parameters", {})
     min_count = params.get("field", {}).get("min_count", 10)
     min_nt = params.get("field", {}).get("min_transitions", 5)
@@ -599,33 +599,33 @@ def build(checked: Checked, algo=None, names=None):
     manifest, arrays = checked.manifest, checked.arrays
     pops32 = np.asarray(arrays["populations"], dtype=np.float32)
     pops, fit = arrays["populations"].astype(float), arrays["fitnesses"].astype(float)
-    run, record = build_data.run_block(manifest)
-    params = build_data.parameters(pops.shape[0] - 1, manifest["seed"], manifest.get("parameters"))
+    run, record = export.run_block(manifest)
+    params = export.parameters(pops.shape[0] - 1, manifest["seed"], manifest.get("parameters"))
     with warnings.catch_warnings():
         # umap-learn warns on every seeded fit that it runs single-threaded; the seed is required.
         warnings.filterwarnings("ignore", message=r"n_jobs value .* overridden to 1 by setting random_state",
                                 category=UserWarning)
-        out = build_data.build_run(
+        out = export.build_run(
             pops, fit, task=manifest.get("task", manifest["id"]), algo=algo or manifest["algorithm"]["name"],
             seed=manifest["seed"], source=checked.data_path, params=params,
             direction=manifest["fitness"]["direction"], record=record, run=run, manifest=checked.manifest_path)
-    out["fitness"] = build_data.nn(arrays["fitnesses"], params["decimals"]["fitness"])
+    out["fitness"] = export.nn(arrays["fitnesses"], params["decimals"]["fitness"])
     rid, files, blobs = manifest["id"], {}, {}
     feature = renderable(manifest.get("network"))
     dataset = checked.dataset if feature and manifest.get("dataset", {}).get("kind") == feature else None
     if feature == "points2d":
         files["weights"] = f"{rid}.w.bin"
-        blobs[files["weights"]], out["wscale"] = build_data.int16_weights(pops32)
+        blobs[files["weights"]], out["wscale"] = export.int16_weights(pops32)
         if dataset is not None:
             files["dataset"] = f"{rid}.data.json"
-            blobs[files["dataset"]] = build_data.dataset_json(dataset["X"], dataset["y"]).encode()
+            blobs[files["dataset"]] = export.dataset_json(dataset["X"], dataset["y"]).encode()
     elif feature == "mnist":
         out["hid"] = manifest["network"]["layers"][1]
         files["weights_int8"] = f"{rid}.w8.bin"
-        blobs[files["weights_int8"]], out["wq"] = build_data.int8_weights(pops32, out["hid"])
+        blobs[files["weights_int8"]], out["wq"] = export.int8_weights(pops32, out["hid"])
         if dataset is not None:
             files["mnist"] = f"{rid}.mnist.bin"
-            blobs[files["mnist"]] = build_data.mnist_bytes(dataset["X"], dataset["y"])
+            blobs[files["mnist"]] = export.mnist_bytes(dataset["X"], dataset["y"])
     if "parent_index" in arrays:
         out["parent"] = arrays["parent_index"].astype(int).ravel().tolist()
     for key, name in (names or {}).items():
@@ -636,7 +636,7 @@ def build(checked: Checked, algo=None, names=None):
     out = json.loads(json.dumps(out))
     errors = validate_output(out)
     if errors:
-        raise ValueError("the output does not satisfy schema/run.schema.json and its invariants:\n  "
+        raise ValueError("the output does not satisfy run.schema.json and its invariants:\n  "
                          + "\n  ".join(errors))
     return out, blobs
 
@@ -648,7 +648,7 @@ def _report(checked, stream):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="neuroevo-field", description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(prog="neuroevo-vis", description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="command", required=True)
     v = sub.add_parser("validate", help="check a recorded run against rules V1 to V23 and W1 to W5")
     v.add_argument("run", type=Path, help="run.json manifest, or the folder that holds it")

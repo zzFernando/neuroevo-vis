@@ -1,3 +1,4 @@
+src = [".", "src"]
 line-length = 130
 target-version = "py311"
 

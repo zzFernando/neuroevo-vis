@@ -8,7 +8,8 @@ import numpy as np
 import pytest
 
 import build_data
-import neuroevo_field as nf
+from neuroevo_vis import cli as nf
+from neuroevo_vis import core, export
 
 pytestmark = pytest.mark.filterwarnings("error")
 ROOT = Path(__file__).resolve().parent.parent
@@ -72,14 +73,14 @@ def _bundle(runs, task, algo, seed, dim, T=16, N=12):
 @pytest.mark.parametrize(("task", "algo", "dim"), [("moons", "ga", 48), ("blobs", "cma", 48),
                                                     ("mnist-h4", "ga", 3176)])
 def test_a_published_run_built_from_its_manifest_equals_the_previous_build(monkeypatch, tmp_path, task, algo, dim):
-    """build_published (manifest, neuroevo_field.validate and build) writes what build_one and
+    """build_published (manifest, neuroevo_vis.cli.validate and build) writes what build_one and
     export_extras wrote, apart from the run block and the hash of the manifest."""
     runs, out, weights, manifests = (tmp_path / n for n in ("runs", "out", "weights", "manifests"))
     for folder in (runs, out, manifests):
         folder.mkdir()
     for name, value in (("RUNS", runs), ("OUT", out), ("WEIGHTS", weights), ("MANIFESTS", manifests)):
         monkeypatch.setattr(build_data, name, value)
-    monkeypatch.setattr(build_data.core, "joint_umap", lambda w, **kw: (w[..., :2] * np.float32(1.37)).astype(np.float32))
+    monkeypatch.setattr(core, "joint_umap", lambda w, **kw: (w[..., :2] * np.float32(1.37)).astype(np.float32))
     seed = 7
     rng = np.random.default_rng(3)
     subset = (rng.integers(0, 256, size=(3000, 784), dtype=np.uint8), rng.integers(0, 10, size=3000, dtype=np.uint8))
@@ -104,7 +105,7 @@ def test_a_published_run_built_from_its_manifest_equals_the_previous_build(monke
     manifest = json.loads(mpath.read_text())
     manifest.get("dataset", {}).pop("file", None)
     assert run == {k: manifest[k] for k in run} and "data" not in run and "record" not in run
-    assert new["provenance"]["input"].pop("manifest_sha256") == build_data.sha256(mpath)
+    assert new["provenance"]["input"].pop("manifest_sha256") == export.sha256(mpath)
     assert json.dumps(new) == json.dumps(ref)  # same keys in the same order, same values
     assert side == ref_side
     assert set(new["files"]) == ({"weights", "dataset"} if dim == 48 else {"weights_int8", "mnist"})

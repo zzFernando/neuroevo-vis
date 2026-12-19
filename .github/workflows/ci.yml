@@ -27,6 +27,56 @@ jobs:
       - run: pixi run lint
       - run: pixi run test
 
+  package:
+    name: package (wheel install)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # setuptools-scm derives the version from the v* tags
+      - name: Build the sdist and the wheel
+        run: |
+          python3 -m venv "$RUNNER_TEMP/build-env"
+          "$RUNNER_TEMP/build-env/bin/pip" install --quiet build
+          "$RUNNER_TEMP/build-env/bin/python" -m build --outdir "$RUNNER_TEMP/dist"
+      - name: Install the wheel into a fresh virtual environment outside the checkout
+        working-directory: ${{ runner.temp }}
+        run: |
+          python3 -m venv venv
+          venv/bin/pip install --quiet dist/*.whl
+      - name: Validate and build the example run with the installed command
+        working-directory: ${{ runner.temp }}
+        env:
+          CHECKOUT: ${{ github.workspace }}
+        run: |
+          . venv/bin/activate
+          neuroevo-vis --help
+          python "$CHECKOUT/examples/make_example_run.py" --out toy-run
+          neuroevo-vis validate toy-run
+          neuroevo-vis build toy-run --out out
+          python - <<'EOF'
+          import json
+          import os
+          from importlib import metadata
+          from pathlib import Path
+
+          import jsonschema
+          import neuroevo_vis
+
+          checkout = Path(os.environ["CHECKOUT"]).resolve()
+          package = Path(neuroevo_vis.__file__).resolve().parent
+          assert not package.is_relative_to(checkout), f"imported from the checkout: {package}"
+          schema = json.loads((checkout / "src" / "neuroevo_vis" / "run.schema.json").read_text())
+          assert json.loads((package / "run.schema.json").read_text()) == schema, "packaged schema differs"
+          rid = json.loads(Path("toy-run/run.json").read_text())["id"]
+          run = json.loads(Path("out", f"{rid}.json").read_text())
+          jsonschema.Draft202012Validator(schema).validate(run)
+          generator = run["provenance"]["generator"]
+          assert generator == {"name": "neuroevo-vis", "version": metadata.version("neuroevo-vis")}, generator
+          assert not generator["version"].startswith("0.1.dev"), "the v* tags were not fetched"
+          print("valid against the schema; generator", generator)
+          EOF
+
   web:
     name: web (build)
     runs-on: ubuntu-24.04

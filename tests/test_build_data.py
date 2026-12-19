@@ -8,6 +8,7 @@ import pytest
 
 import build_data
 import verify_data
+from neuroevo_vis import core, export
 
 pytestmark = pytest.mark.filterwarnings("error")
 
@@ -101,10 +102,10 @@ def test_export_extras_unknown_dimension_raises(monkeypatch, tmp_path):
 
 
 def test_windows_for_derives_thirds_and_validates():
-    assert build_data.windows_for(79) == build_data.WINDOWS
-    assert build_data.windows_for(10) == {"all": None, "early": (0, 4), "middle": (4, 7), "late": (7, 10)}
+    assert export.windows_for(79) == export.WINDOWS
+    assert export.windows_for(10) == {"all": None, "early": (0, 4), "middle": (4, 7), "late": (7, 10)}
     with pytest.raises(ValueError, match="at least 3 transitions"):
-        build_data.windows_for(2)
+        export.windows_for(2)
 
 
 def test_build_one_fitness_rank(monkeypatch, tmp_path):
@@ -113,7 +114,7 @@ def test_build_one_fitness_rank(monkeypatch, tmp_path):
     pops = rng.normal(0.0, 1.0, size=(5, 4, 48)).astype(np.float32)
     fit = np.array([[19, 0, 6, 2], [10, 3, 15, 9], [4, 12, 7, 13], [14, 1, 16, 8], [11, 18, 5, 17]])
     np.savez(runs / "moons_cma_es_seed0.npz", populations=pops, fitnesses=fit)
-    monkeypatch.setattr(build_data.core, "joint_umap", lambda w, **kw: w[..., :2])
+    monkeypatch.setattr(core, "joint_umap", lambda w, **kw: w[..., :2])
 
     d = build_data.build_one("moons", "cma", 0)
     assert d["fitness_rank"] == [round(rank / 19, 3) for rank in fit.ravel()]
@@ -121,30 +122,30 @@ def test_build_one_fitness_rank(monkeypatch, tmp_path):
 
 def test_fitness_rank_averages_ties_and_handles_one_individual():
     fit = np.array([[3.0, 1.0, 3.0], [2.0, 3.0, 0.0]])
-    assert build_data.fitness_rank(fit).tolist() == [0.8, 0.2, 0.8, 0.4, 0.8, 0.0]
-    assert build_data.fitness_rank(fit[:, ::-1]).tolist() == [0.8, 0.2, 0.8, 0.0, 0.8, 0.4]
-    assert build_data.fitness_rank(np.array([[0.5]])).tolist() == [0.0]
+    assert export.fitness_rank(fit).tolist() == [0.8, 0.2, 0.8, 0.4, 0.8, 0.0]
+    assert export.fitness_rank(fit[:, ::-1]).tolist() == [0.8, 0.2, 0.8, 0.0, 0.8, 0.4]
+    assert export.fitness_rank(np.array([[0.5]])).tolist() == [0.0]
 
 
 def test_fitness_rank_matches_the_previous_ranks_without_ties():
     fit = np.random.default_rng(3).normal(size=(6, 7))
     previous = fit.ravel().argsort().argsort() / (fit.size - 1)
-    np.testing.assert_allclose(build_data.fitness_rank(fit), previous, rtol=0, atol=1e-12)
+    np.testing.assert_allclose(export.fitness_rank(fit), previous, rtol=0, atol=1e-12)
 
 
 def test_build_one_seeds_the_bootstrap_with_the_dissertation_state(monkeypatch, tmp_path):
     _, _, runs = _patch_paths(monkeypatch, tmp_path)
     pops = np.random.default_rng(2).normal(0.0, 1.0, size=(7, 4, 48)).astype(np.float32)
     np.savez(runs / "moons_cma_es_seed123.npz", populations=pops, fitnesses=np.zeros((7, 4)))
-    monkeypatch.setattr(build_data.core, "joint_umap", lambda w, **kw: w[..., :2])
+    monkeypatch.setattr(core, "joint_umap", lambda w, **kw: w[..., :2])
     seeds = []
-    window_field = build_data.core.window_field
+    window_field = core.window_field
 
     def spy(*args, **kwargs):
         seeds.append(kwargs.get("seed"))
         return window_field(*args, **kwargs)
 
-    monkeypatch.setattr(build_data.core, "window_field", spy)
+    monkeypatch.setattr(core, "window_field", spy)
     build_data.build_one("moons", "cma", 123)
     assert seeds == [20260714 + 123] * 4
 
@@ -199,7 +200,7 @@ def _synthetic_build(monkeypatch, tmp_path, direction="maximize", run=None):
     np.savez(runs / "moons_simple_ga_tuned_seed7.npz", populations=pops, fitnesses=fit,
              parent_index=np.vstack([-np.ones((1, N), int), rng.integers(0, N, size=(T - 1, N))]))
     np.savez(runs / "moons_data_seed7.npz", X=rng.normal(size=(4, 2)), y=np.array([0, 1, 0, 1]))
-    monkeypatch.setattr(build_data.core, "joint_umap",
+    monkeypatch.setattr(core, "joint_umap",
                         lambda w, **kw: (w[..., :2] * np.float32(1.37)).astype(np.float32))
     d = build_data.build_one("moons", "ga", 7, direction=direction, run=run)
     build_data.export_extras("moons", "ga", 7, "moons_ga_7", d)
@@ -207,7 +208,7 @@ def _synthetic_build(monkeypatch, tmp_path, direction="maximize", run=None):
 
 
 def _run_block(direction):
-    block, record = build_data.run_block({
+    block, record = export.run_block({
         "schema_version": "1.0.0", "id": "moons_ga_7", "title": "Synthetic", "data": "run.npz",
         "task": "moons", "algorithm": {"name": "simple_ga"}, "seed": 7,
         "fitness": {"name": "loss" if direction == "minimize" else "negative loss", "direction": direction},
@@ -219,7 +220,7 @@ def _run_block(direction):
 
 @pytest.mark.parametrize("direction", ["maximize", "minimize"])
 def test_build_writes_a_valid_version_1_1_file(monkeypatch, tmp_path, direction):
-    from neuroevo_field import validate_output as _validate
+    from neuroevo_vis.cli import validate_output as _validate
 
     run = _run_block(direction)[0] if direction == "minimize" else None
     d, _, fit, out = _synthetic_build(monkeypatch, tmp_path, direction, run)
@@ -228,8 +229,8 @@ def test_build_writes_a_valid_version_1_1_file(monkeypatch, tmp_path, direction)
     assert d["files"] == {"weights": "moons_ga_7.w.bin", "dataset": "data_moons_7.json"}
     assert all((out / name).exists() for name in d["files"].values())
     best = fit.max(1) if direction == "maximize" else fit.min(1)
-    assert d["best_fitness"] == build_data.nn(best, 4)
-    assert d["fitness"] == build_data.nn(fit, 4)  # recorded values, never negated
+    assert d["best_fitness"] == export.nn(best, 4)
+    assert d["fitness"] == export.nn(fit, 4)  # recorded values, never negated
     ranks = np.array(d["fitness_rank"])
     assert ranks[np.argmax(fit) if direction == "maximize" else np.argmin(fit)] == 1.0
     by_window = d["summary"]["by_window"]
@@ -239,18 +240,18 @@ def test_build_writes_a_valid_version_1_1_file(monkeypatch, tmp_path, direction)
 
 def test_by_window_counts_the_tiers_of_each_period():
     tier = [0, 1, 2, 3, 3, 1, 0]
-    assert build_data.cell_counts(tier) == {"supported_cells": 5, "eligible_cells": 3, "stable_cells": 2}
+    assert export.cell_counts(tier) == {"supported_cells": 5, "eligible_cells": 3, "stable_cells": 2}
 
 
 def test_parameters_record_the_values_used(monkeypatch, tmp_path):
     seeds = []
-    window_field = build_data.core.window_field
+    window_field = core.window_field
 
     def spy(tr, ts, grid, **kwargs):
         seeds.append((ts[0], ts[-1] + 1, grid, kwargs["seed"]))
         return window_field(tr, ts, grid, **kwargs)
 
-    monkeypatch.setattr(build_data.core, "window_field", spy)
+    monkeypatch.setattr(core, "window_field", spy)
     d, *_ = _synthetic_build(monkeypatch, tmp_path)
     p = d["parameters"]
     assert p["field"]["windows"] == {"rule": "thirds_earliest_first", "all": [0, 15], "early": [0, 5],
@@ -261,19 +262,18 @@ def test_parameters_record_the_values_used(monkeypatch, tmp_path):
     assert (p["stability"]["n_boot"], p["stability"]["block"]) == (500, 5)
     assert p["declutter"]["marker_frac"] == 0.0105
     assert p["flow"]["n"] == d["flow"]["n"] == 32 and p["field"]["grid"] == d["grid"] == 22
-    assert p["decimals"] == build_data.DECIMALS
+    assert p["decimals"] == export.DECIMALS
 
 
 def test_recorded_parameters_are_the_defaults_of_core():
     def default(fn, name):
         return inspect.signature(fn).parameters[name].default
 
-    core = build_data.core
-    assert (build_data.MIN_COUNT, build_data.MIN_TRANSITIONS) == (default(core.window_field, "min_cnt"),
+        assert (export.MIN_COUNT, export.MIN_TRANSITIONS) == (default(core.window_field, "min_cnt"),
                                                                  default(core.window_field, "min_nt"))
-    assert (build_data.N_BOOT, build_data.BLOCK) == (default(core.stable_cells, "n_boot"),
+    assert (export.N_BOOT, export.BLOCK) == (default(core.stable_cells, "n_boot"),
                                                      default(core.stable_cells, "block"))
-    assert build_data.MARKER_FRAC == default(core.hex_declutter, "marker_frac")
+    assert export.MARKER_FRAC == default(core.hex_declutter, "marker_frac")
 
 
 def _decimals_of(d, path):
@@ -301,11 +301,11 @@ def test_exported_values_have_at_most_their_declared_decimals(monkeypatch, tmp_p
 def test_fields_reproduce_from_the_exported_z(monkeypatch, tmp_path):
     d, *_ = _synthetic_build(monkeypatch, tmp_path)
     z = np.array(d["z"]).reshape(d["T"], d["N"], 2)
-    tr = build_data.core.collect_transitions(z, z, d["grid"])
+    tr = core.collect_transitions(z, z, d["grid"])
     for name, span in d["parameters"]["field"]["windows"].items():
         if name == "rule":
             continue
-        f = build_data.core.window_field(tr, list(range(*span)), d["grid"], seed=d["parameters"]["stability"]["seed"])
+        f = core.window_field(tr, list(range(*span)), d["grid"], seed=d["parameters"]["stability"]["seed"])
         w = d["windows"][name]
         assert f.count.astype(int).ravel().tolist() == w["count"]
         assert f.tier.astype(int).ravel().tolist() == w["tier"]
@@ -331,6 +331,27 @@ def test_run_block_drops_the_paths_of_the_manifest():
 
 def test_fitness_rank_follows_the_direction():
     fit = np.array([[3.0, 1.0, 3.0], [2.0, 3.0, 0.0]])
-    assert build_data.fitness_rank(fit, "minimize").tolist() == [0.2, 0.8, 0.2, 0.6, 0.2, 1.0]
+    assert export.fitness_rank(fit, "minimize").tolist() == [0.2, 0.8, 0.2, 0.6, 0.2, 1.0]
     with pytest.raises(ValueError, match="maximize or minimize"):
-        build_data.fitness_rank(fit, "up")
+        export.fitness_rank(fit, "up")
+
+
+def test_generator_reads_git_only_in_a_checkout_of_this_repository(monkeypatch, tmp_path):
+    calls = []
+
+    def run(cmd, cwd, **kwargs):
+        calls.append(cmd[1:])
+        out = {"rev-parse --show-toplevel": str(top), "describe --tags --match v* --dirty": "v9.9.9",
+               "rev-parse HEAD": "abc"}[" ".join(cmd[1:])]
+        return type("Done", (), {"stdout": out + "\n"})()
+
+    monkeypatch.setattr(export.subprocess, "run", run)
+    top = export.PACKAGE.parent.parent  # a checkout: <top>/src/neuroevo_vis
+    export.generator.cache_clear()
+    assert export.generator() == {"name": "neuroevo-vis", "version": "9.9.9", "commit": "abc"}
+    top = tmp_path  # installed inside another repository: its git metadata is not ours
+    monkeypatch.setattr(export.metadata, "version", lambda name: "1.2.3")
+    export.generator.cache_clear()
+    assert export.generator() == {"name": "neuroevo-vis", "version": "1.2.3"}
+    assert calls[-1] == ["rev-parse", "--show-toplevel"]
+    export.generator.cache_clear()

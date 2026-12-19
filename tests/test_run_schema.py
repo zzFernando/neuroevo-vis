@@ -1,7 +1,7 @@
-"""Validate run JSON files against schema/run.schema.json (docs/run-format.md).
+"""Validate run JSON files against src/neuroevo_vis/run.schema.json (docs/run-format.md).
 
 The schema is applied with jsonschema (draft 2020-12) and the invariants of section 4.6 with
-neuroevo_field.invariant_errors, the checks that `neuroevo-field build` applies to its own
+neuroevo_vis.cli.invariant_errors, the checks that `neuroevo-vis build` applies to its own
 output. The published runs in site/data are checked when that folder exists; the synthetic
 fixture is checked always.
 """
@@ -13,10 +13,10 @@ from pathlib import Path
 import jsonschema
 import pytest
 
-from neuroevo_field import validate_output as _validate
+from neuroevo_vis.cli import validate_output as _validate
 
 ROOT = Path(__file__).resolve().parent.parent
-SCHEMA = json.loads((ROOT / "schema" / "run.schema.json").read_text())
+SCHEMA = json.loads((ROOT / "src" / "neuroevo_vis" / "run.schema.json").read_text())
 FIXTURE = json.loads((ROOT / "tests" / "fixtures" / "run_v1_1.json").read_text())
 DATA = ROOT / "site" / "data"
 
