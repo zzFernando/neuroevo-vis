@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { T } from "../src/lib/i18n.js";
 import {
-  classifyJson, detectFeatures, extremeOf, hiddenNotes, validDataset, openRunFiles, pickRunJson, rankInGeneration, sideFileNames, validateRun,
+  classifyJson, detectFeatures, extremeOf, hiddenNotes, validDataset, openRunFiles, pickRunJson, rankInGeneration, runLabels, sideFileNames, validateRun,
 } from "../src/lib/runfile.js";
 
 const read = (url) => JSON.parse(readFileSync(url));
@@ -150,4 +150,51 @@ test("openRunFiles matches the side files by base name and reports the hidden fe
 const published = existsSync(dataDir) ? readdirSync(dataDir).filter((n) => n.endsWith(".json") && n !== "index.json" && !n.startsWith("data_")) : [];
 test("the published runs are valid", { skip: !published.length && "site/data is not present" }, () => {
   for (const n of published) assert.equal(validateRun(read(new URL(n, dataDir)), schema), null, n);
+});
+
+// the run block that build_data.py run_block writes from a manifest: its metadata without paths
+function runBlock(manifest) {
+  const block = {};
+  for (const k of ["id", "title", "description", "task", "algorithm", "seed", "fitness", "genome", "network", "dataset"]) {
+    if (k in manifest) block[k] = structuredClone(manifest[k]);
+  }
+  if (block.dataset) delete block.dataset.file;
+  return block;
+}
+
+test("a published run is named by the labels of the interface, a run opened from disk by its run block", () => {
+  const plain = structuredClone(base);
+  delete plain.run;
+  for (const lang of ["en", "pt"]) {
+    const tl = T[lang], labels = runLabels(base, tl, false);
+    assert.deepEqual(labels, runLabels(plain, tl, false));
+    assert.equal(labels.title, `${tl.tasks.synthetic ?? "synthetic"} · ${tl.algos.ga}`);
+    assert.equal(labels.fitness, tl.sel.fitnessHelp);
+    assert.equal(labels.fitnessNamed, false);
+    const local = runLabels(base, tl, true);
+    assert.equal(local.title, base.run.title);
+    assert.equal(local.fitness, tl.sel.fitnessDir(base.run.fitness.name, base.run.fitness.direction !== "minimize"));
+    assert.equal(local.fitnessNamed, true);
+    // a run opened from disk without a run block falls back on the labels
+    assert.deepEqual(runLabels(plain, tl, true), labels);
+  }
+});
+
+test("a published run with the run block of its manifest keeps its localized labels and its features", () => {
+  const manifests = new URL("../../manifests/", import.meta.url);
+  const runs = published.filter((n) => existsSync(new URL(n, manifests)));
+  for (const n of runs) {
+    const run = read(new URL(n, dataDir)), manifest = read(new URL(n, manifests));
+    const withBlock = { ...run, run: runBlock(manifest) };
+    assert.equal(validateRun(withBlock, schema), null, n);
+    for (const lang of ["en", "pt"]) {
+      const tl = T[lang], labels = runLabels(withBlock, tl, false);
+      assert.deepEqual(labels, runLabels({ ...run, run: undefined }, tl, false), n);
+      assert.equal(labels.title, `${tl.tasks[run.task]} · ${tl.algos[run.algo]}`, n);
+      assert.equal(labels.fitness, tl.sel.fitnessHelp, n);
+      assert.equal(runLabels(withBlock, tl, true).title, manifest.title, n);
+    }
+    assert.notEqual(runLabels(withBlock, T.pt, false).fitness, manifest.fitness.name, n);
+    assert.deepEqual(detectFeatures(withBlock), detectFeatures(run), n);
+  }
 });

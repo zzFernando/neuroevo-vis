@@ -163,3 +163,31 @@ test("file names identify the run, the period and, for figures, the generation",
   assert.equal(cellsName("moons_ga_42", "early"), "moons_ga_42_early_cells.csv");
   assert.equal(periodsName("moons_ga_42"), "moons_ga_42_periods.csv");
 });
+
+test("a long run label is wrapped within the figure width and cut after three lines", () => {
+  const D = richRun(), o = { gen: 3, color: "fit", win: "middle", markers: "hex", flow: true, shade: "occ", dark: false, bg: "#fbfaf7", sel: null, pin: null, arrowMaximum: 0.6, commonArrowScale: false };
+  const short = figureLayout({ kind: "map", D, o, t, runLabel: "Moons · SimpleGA · seed 42" });
+  // a short label keeps the layout of one line
+  assert.deepEqual(short.run, ["Moons · SimpleGA · seed 42"]);
+  assert.equal(short.detailsTop, 16 + 48);
+  assert.equal(short.panelTop, 16 + 34 + 16 * short.details.length + 10);
+  const max = Math.floor(600 / (0.56 * 12));
+  const cases = [
+    ["Two lines", `${"A recorded run of a long and descriptive title ".repeat(2)}(x_1)`, 2, false],
+    ["Many lines", `${"Neuroevolution of a small network on a synthetic task ".repeat(8)}(local_run)`, 3, true],
+    ["One long word", `Title (${"run_".repeat(60)})`, 3, true],
+  ];
+  for (const [name, runLabel, n, cut] of cases) {
+    for (const kind of ["map", "field"]) {
+      const spec = { kind, D, o, t, runLabel }, layout = figureLayout(spec), ctx = svgContext(layout.width, layout.height);
+      paintFigure(ctx, spec);
+      assert.equal(layout.run.length, n, name);
+      assert.ok(layout.run.every((line) => line.length <= max), name);
+      assert.equal(layout.run.at(-1).endsWith("…"), cut, name);
+      assert.equal(layout.detailsTop, short.detailsTop + 16 * (n - 1), name);
+      assert.equal(layout.panelTop, figureLayout({ ...spec, runLabel: "Short" }).panelTop + 16 * (n - 1), name);
+      const svg = String(ctx);
+      for (const line of layout.run) assert.ok(svg.includes(`>${line.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</text>`), name);
+    }
+  }
+});
