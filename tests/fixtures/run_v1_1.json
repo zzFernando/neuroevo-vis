@@ -442,10 +442,12 @@
   "flow": {
    "n": 2,
    "bandwidth_cells": 1.35,
+   "bandwidth_grid": 22,
    "space": "hex"
   },
   "fitness_rank": {
-   "scope": "run"
+   "scope": "run",
+   "ties": "average"
   },
   "decimals": {
    "z": 3,
@@ -454,17 +456,27 @@
    "best_fitness": 4,
    "mean_fitness": 4,
    "fitness": 4,
-   "u": 4,
-   "v": 4,
-   "disp": 3,
-   "flow": 3
+   "xc": 3,
+   "yc": 3,
+   "edges_x": 3,
+   "edges_y": 3,
+   "windows.u": 4,
+   "windows.v": 4,
+   "windows.disp": 3,
+   "flow.gx": 3,
+   "flow.gy": 3,
+   "flow.bandwidth": 3,
+   "flow.fields.u": 4,
+   "flow.fields.v": 4,
+   "flow.fields.s": 3,
+   "summary": 3
   }
  },
  "provenance": {
   "generator": {
    "name": "neuroevo-vis",
-   "version": "0.0.0",
-   "commit": "1945027"
+   "version": "1.0.28",
+   "commit": "6116149"
   },
   "software": {
    "python": "3.11",

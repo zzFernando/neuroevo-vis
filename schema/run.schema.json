@@ -27,9 +27,9 @@
   ],
   "properties": {
     "schema_version": {
-      "description": "MAJOR.MINOR.PATCH. Absent in version 1.0.0 files; written from 1.1.0. This schema accepts major version 1 only.",
+      "description": "MAJOR.MINOR.PATCH. Absent in version 1.0.0 files, never written as 1.0.0; written from 1.1.0. This schema accepts major version 1 only.",
       "type": "string",
-      "pattern": "^1\\.[0-9]+\\.[0-9]+$"
+      "pattern": "^1\\.[1-9][0-9]*\\.[0-9]+$"
     },
     "task": {
       "description": "Task label, for example moons or mnist-h4.",
@@ -689,6 +689,7 @@
           "required": [
             "n",
             "bandwidth_cells",
+            "bandwidth_grid",
             "space"
           ],
           "properties": {
@@ -699,6 +700,10 @@
             "bandwidth_cells": {
               "type": "number",
               "exclusiveMinimum": 0
+            },
+            "bandwidth_grid": {
+              "type": "integer",
+              "minimum": 1
             },
             "space": {
               "type": "string",
@@ -711,7 +716,8 @@
         "fitness_rank": {
           "type": "object",
           "required": [
-            "scope"
+            "scope",
+            "ties"
           ],
           "properties": {
             "scope": {
@@ -719,16 +725,45 @@
               "enum": [
                 "run"
               ]
+            },
+            "ties": {
+              "type": "string",
+              "enum": [
+                "average",
+                "ordinal"
+              ]
             }
           }
         },
         "decimals": {
-          "description": "Decimal places to which each exported array or value is rounded.",
+          "description": "Decimal places to which each exported array or value is rounded, by dotted path (docs/run-format.md, section 4.5).",
           "type": "object",
           "additionalProperties": {
             "type": "integer",
             "minimum": 0
-          }
+          },
+          "required": [
+            "z",
+            "hex",
+            "fitness_rank",
+            "best_fitness",
+            "mean_fitness",
+            "fitness",
+            "xc",
+            "yc",
+            "edges_x",
+            "edges_y",
+            "windows.u",
+            "windows.v",
+            "windows.disp",
+            "flow.gx",
+            "flow.gy",
+            "flow.bandwidth",
+            "flow.fields.u",
+            "flow.fields.v",
+            "flow.fields.s",
+            "summary"
+          ]
         }
       }
     },

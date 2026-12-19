@@ -201,6 +201,8 @@ def _set(path, value):
     (lambda run: run["summary"].pop("by_window"), "missing by_window"),
     (_set(["schema_version"], "2.0.0"), "does not match"),
     (_set(["schema_version"], 1), "expected string"),
+    (_set(["schema_version"], "1.0.0"), "does not match"),
+    (lambda run: run["parameters"]["decimals"].pop("z"), "missing z"),
     (_set(["T"], "80"), "expected integer"),
     (_set(["hid"], 16), "hid requires wq"),
     (_set(["windows", "all", "tier", 0], 4), "not in [0, 1, 2, 3]"),

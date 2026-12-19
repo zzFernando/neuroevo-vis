@@ -89,21 +89,24 @@ listed below.
 
 **Contents of the dissertation bundle.** The bundle of Zenodo record
 [10.5281/zenodo.24443810](https://doi.org/10.5281/zenodo.24443810), extracted into
-`beyond-fitness-curves/runs`, was read with numpy for this specification. Every run archive
-contains `populations` (`float32`, `80 × 50 × d`, with `d` = 48, 3,176 or 12,704),
-`fitnesses` (`float32`, `80 × 50`) and `metadata_json`, a zero-dimensional Unicode string
-holding a JSON object with the keys `algorithm`, `algorithm_config`, `dimensions`,
-`generations`, `population_size`, `purpose`, `schema_version` (the integer 1, the version of
-the bundle's own metadata, unrelated to the versions of this specification), `seed` and
-`task`. The SimpleGA archives, including the 99 archives of the mutation diagnostic, also
-contain `parent_index` (`int64`, `80 × 50`, `-1` in generation 0 and in `[0, 49]`
+`beyond-fitness-curves/runs`, was read with numpy for this specification. All 156 run archives
+contain `populations` (`float32`, `80 × 50 × d`, with `d` = 48, 3,176 or 12,704; finite
+throughout), `fitnesses` (`float32`, `80 × 50`; finite throughout) and `metadata_json`, a
+zero-dimensional Unicode string holding a JSON object. That object has at least the keys
+`algorithm`, `algorithm_config`, `dimensions`, `generations`, `population_size`, `purpose`,
+`schema_version` (the integer 1, the version of the bundle's own metadata, unrelated to the
+versions of this specification) and `task`; the archives of the canonical runs also have
+`seed`, and those of the mutation diagnostic have further keys of their protocol
+(`condition_id`, `data_seed`, `search_seed`, `sigma`, `phase` and others). The 114 SimpleGA
+archives, of which 99 belong to the mutation diagnostic, also contain `parent_index` (`int64`, `80 × 50`, `-1` in generation 0 and in `[0, 49]`
 afterwards), `individual_id` and `parent_id` (`int64`, `80 × 50`), `ask_keys` (`uint32`,
 `80 × 2`), and a `lineage` entry in `metadata_json` whose `semantics` is
-`unique_sampled_parent_before_gaussian_mutation`. Version 1 reads `populations`,
+`unique_sampled_parent_before_gaussian_mutation`. These statements were checked on every
+archive. Version 1 reads `populations`,
 `fitnesses` and `parent_index`, and ignores `individual_id`, `parent_id`, `ask_keys` and
 `metadata_json`. The datasets of the 2D tasks are separate archives
-(`<task>_data_seed<seed>.npz`) with `X` (`float32`, `1000 × 2`) and `y` (`float32`, values
-0 and 1).
+(`<task>_data_seed<seed>.npz`, 12 archives) with `X` (`float32`, `1000 × 2`) and `y`
+(`float32`, values 0 and 1).
 
 ### 2.2 The manifest `run.json`
 
@@ -250,7 +253,10 @@ Section 4.6 before writing it.
 
 The output is one JSON object per run, written compactly (`separators=(",", ":")`) to
 `site/data/<id>.json`, plus the side files of Section 4.4. Version 1.0.0 is the format of
-the 63 published runs of data release `data-v1`; they carry no `schema_version`. Version
+the 63 published runs of data release `data-v1`; they carry no `schema_version`. The
+values of `data-v1` were computed before pull requests #108, #110 and #111, so its `hex`,
+`fitness_rank` (ordinal ranks, ties ordered by `numpy.argsort`) and `flow` differ from what
+the current code produces; the format is the same. Version
 1.1.0 adds the keys of Section 4.5. The schema accepts both: the keys added in 1.1.0 are
 required only when `schema_version` is present.
 
@@ -279,7 +285,7 @@ edge can lie in the neighbouring cell.
 | `grid` | integer | | cells per side of the field grid (22) |
 | `z` | numbers | 2TN | joint UMAP coordinates |
 | `hex` | numbers | 2TN | hexagonally decluttered display coordinates |
-| `fitness_rank` | numbers | TN, in [0, 1] | ordinal rank over the whole run divided by `TN - 1`; 1 is the highest fitness; ties are ordered by `numpy.argsort` with its default algorithm |
+| `fitness_rank` | numbers | TN, in [0, 1] | rank over the whole run, from 0 for the lowest to 1 for the highest fitness, divided by `TN - 1`; equal values share the mean of the ranks they occupy (`build_data.fitness_rank`, `scipy.stats.rankdata` with `method="average"`) |
 | `best_fitness` | numbers | T | highest fitness of each generation |
 | `mean_fitness` | numbers | T | mean fitness of each generation |
 | `xc`, `yc` | numbers | grid | cell centres |
@@ -310,7 +316,8 @@ remainder to the earliest periods (`build_data.windows_for`). Each period holds:
 | `tier` | integers 0 to 3 | 0 empty, 1 supported, 2 eligible, 3 stable |
 
 **`flow`** holds `n` (32), `gx` and `gy` (lattice coordinates, length `n`, over the extent
-of `hex`), `bandwidth` (the Gaussian kernel bandwidth in display units) and `fields`, which
+of `hex`), `bandwidth` (the Gaussian kernel bandwidth in display units: 1.35 times the
+mean of the two cell sides of a `grid × grid` grid over the extent of `hex`) and `fields`, which
 has the four periods, each with `u`, `v` (kernel averages of the displacements, 0 where
 there is no support) and `s` (kernel support divided by its maximum, in [0, 1]).
 
@@ -349,7 +356,9 @@ How the viewer obtains side files for a run opened from disk is an open question
 Files of version 1.1.0 must contain `schema_version`, `parameters`, `provenance` and
 `summary.by_window`; `run` is optional. A reader of 1.0.0 ignores all of them.
 
-**`schema_version`** is the string `"1.1.0"`.
+**`schema_version`** is the string `"1.1.0"`. A 1.0.0 file never carries the key, and the
+schema rejects an explicit `"1.0.0"`: every declared version has a minor version of at
+least 1.
 
 **`summary.by_window`** has the four periods, each an object with `supported_cells`,
 `eligible_cells` and `stable_cells` computed from the tiers of that period, as issue #49
@@ -389,16 +398,38 @@ is listed; the tool uses these defaults unless the manifest overrides them.
 | `stability.angle_percentile` | 95 | `core.stable_cells` |
 | `stability.max_angle_deg` | 45 | `core.stable_cells` |
 | `declutter.method` | `hex_lattice_densest_first` | `core.hex_declutter` |
-| `declutter.marker_frac` | 0.0105 | `core.hex_declutter` |
+| `declutter.marker_frac` | 0.0105 | `core.hex_declutter` (each anchor takes the exact nearest free lattice site) |
 | `declutter.density_neighbours` | 12 | `core.hex_declutter` |
 | `flow.n` | 32 | `build_data.build_one` |
-| `flow.bandwidth_cells` | 1.35 | `core.smoothed_flow` |
+| `flow.bandwidth_cells` | 1.35 | `core.smoothed_flow`: bandwidth in mean cell sides |
+| `flow.bandwidth_grid` | 22 | `core.smoothed_flow`: cells per side of the display grid that defines the cell side |
 | `flow.space` | `hex` | kernel over the decluttered coordinates |
 | `fitness_rank.scope` | `run` | rank over all individuals of the run |
-| `decimals` | `z` 3, `hex` 3, `fitness_rank` 3, `best_fitness` 4, `mean_fitness` 4, `fitness` 4, cells `u` and `v` 4, `disp` 3, edges and centres 3, flow `u` and `v` 4, flow `s` 3, summary 3 | `build_data.nn` calls |
+| `fitness_rank.ties` | `average` | `build_data.fitness_rank`; `data-v1` used `ordinal` |
+| `decimals.<key>` | see below | the rounding of `build_data.build_one` and `export_extras` |
 
-The schema constrains the types and ranges of these values but not the decimals, so that
-issue #49 may change the precision of `z` within version 1.
+`decimals` maps each exported array or value to the number of decimal places to which it is
+rounded. Its keys are dotted paths in the run JSON, where a path through `windows` or
+`flow.fields` stands for all four periods. All of them are required in 1.1.0; the values
+used for `data-v1` are:
+
+| Key | Decimals | Key | Decimals |
+|---|---|---|---|
+| `z` | 3 | `windows.u` | 4 |
+| `hex` | 3 | `windows.v` | 4 |
+| `fitness_rank` | 3 | `windows.disp` | 3 |
+| `best_fitness` | 4 | `flow.gx` | 3 |
+| `mean_fitness` | 4 | `flow.gy` | 3 |
+| `fitness` | 4 | `flow.bandwidth` | 3 |
+| `xc` | 3 | `flow.fields.u` | 4 |
+| `yc` | 3 | `flow.fields.v` | 4 |
+| `edges_x` | 3 | `flow.fields.s` | 3 |
+| `edges_y` | 3 | `summary` | 3 (`mean_displacement`, `spread`, `occupied`) |
+
+`wscale` is not rounded, and `wq` follows its own rule (7 decimals when at least 1e-3,
+7 significant digits otherwise), so neither has a key. The schema requires the keys but
+does not fix their values, so that issue #49 may change the precision of `z` within
+version 1.
 
 **`provenance`** records what produced the file:
 
@@ -445,7 +476,7 @@ current environment (`pixi.lock`):
                   "angle_percentile": 95, "max_angle_deg": 45}
   },
   "provenance": {
-    "generator": {"name": "neuroevo-vis", "version": "1.0.28", "commit": "1945027"},
+    "generator": {"name": "neuroevo-vis", "version": "1.0.28", "commit": "6116149"},
     "software": {"python": "3.11.15", "numpy": "1.26.4", "scipy": "1.17.1",
                  "umap-learn": "0.5.7", "numba": "0.64.0"},
     "input": {"file": "moons_simple_ga_tuned_seed42.npz",
@@ -494,7 +525,7 @@ bundle's `metadata_json`.
 A run JSON without `schema_version` is version 1.0.0. The viewer opens any file of major
 version 1 and ignores unknown keys. A file of another major version is not opened: the
 viewer states the file's version and the major version it supports, and does not attempt a
-partial reading. The schema enforces the same rule by accepting only `1.x.y`.
+partial reading. The schema enforces the same rule by accepting only `1.x.y` with `x ≥ 1`.
 
 A change of version does not change results. A change to `core.py` that alters results
 changes the published data, requires a new data release and a new `data.lock`, and is
@@ -508,9 +539,9 @@ inference from the keys of the output.
 
 | Feature | Specified condition | Inference today |
 |---|---|---|
-| network diagram | `run.network` is `[2, 16, 1]`, `tanh`, `logit`, no bias, no input scaling; `wscale` and `<id>.w.bin` are available | `task` does not start with `mnist` and `wscale` is present |
+| network diagram | `run.network` is `[2, 16, 1]`, `tanh`, `logit`, no bias, no input scaling; `wscale` and `<id>.w.bin` are available | `hid` is absent and `wscale` is present; the URLs of the side files are built from `task`, `algo` and `seed` |
 | decision map | the network diagram's condition and `run.dataset.kind` is `points2d` | as above, and `data_<task>_<seed>.json` loads |
-| MNIST evaluation (accuracy, confusion matrix, filters, examples) | `run.network` is `[784, h, 10]` with `h` 4 or 16, `tanh`, `softmax`, `fan_in`; `run.dataset.kind` is `mnist`; `hid` and `wq` present and the weights reachable by range request | `task` starts with `mnist` and `wq` is present |
+| MNIST evaluation (accuracy, confusion matrix, filters, examples) | `run.network` is `[784, h, 10]` with `h` 4 or 16, `tanh`, `softmax`, `fan_in`; `run.dataset.kind` is `mnist`; `hid` and `wq` present and the weights reachable by range request | `hid` is present (panel) and `wq` is present (weights request, sent when `task` starts with `mnist`) |
 | recorded parent | `parent` is present | `parent` is present |
 | fitness curve, map, field, summary | always | always |
 
