@@ -43,6 +43,24 @@ def test_hex_declutter_gives_every_point_its_own_site():
     assert len(np.unique(np.round(h.reshape(-1, 2), 9), axis=0)) == T * N
 
 
+def test_hex_declutter_places_each_anchor_on_the_nearest_free_site():
+    # A dense cluster fills many lattice rings around its centre; the former box search
+    # placed about 100 of these anchors on a free site that was not the nearest (#13).
+    rng = np.random.default_rng(0)
+    z = np.concatenate([rng.normal(0, 0.01, (6, 100, 2)), rng.uniform(-1, 1, (6, 4, 2))], axis=1)
+    h = core.hex_declutter(z).reshape(-1, 2)
+    pts = z.reshape(-1, 2)
+    fx, fy, order = core._hex_lattice(pts, 0.0105)
+    free = np.ones(fx.size, dtype=bool)
+    for i in order:
+        site = np.flatnonzero((fx == h[i, 0]) & (fy == h[i, 1]))
+        assert site.size == 1 and free[site[0]]
+        d = (fx - pts[i, 0]) ** 2 + (fy - pts[i, 1]) ** 2
+        assert d[site[0]] == d[free].min()
+        free[site[0]] = False
+    assert np.array_equal(core.hex_declutter(z).reshape(-1, 2), h)
+
+
 def test_coherent_drift_gives_stable_cells_pointing_along_the_drift():
     z = drifting_population()
     tr = core.collect_transitions(z, z, grid=22)

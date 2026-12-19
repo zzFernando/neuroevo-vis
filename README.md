@@ -108,9 +108,9 @@ significant digits otherwise. The decision maps, the MNIST accuracy and the conf
 matrix are computed from these quantized weights.
 
 Differences from the dissertation: hexagonal decluttering omits the flood-fill of internal
-cavities and the component-wise minimum-cost reassignment (individuals take a nearby free
-lattice site, densest neighbourhoods first); the mutation-diagnostic rule, the controls
-and the lineage comparison are not included.
+cavities and the component-wise minimum-cost reassignment (individuals are placed one at a
+time, densest neighbourhoods first, each on the nearest lattice site not yet taken); the
+mutation-diagnostic rule, the controls and the lineage comparison are not included.
 
 ## Build
 
