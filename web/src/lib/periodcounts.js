@@ -13,3 +13,16 @@ export function periodCounts(run, period) {
   }
   return counts;
 }
+
+// The transitions of a period as the viewer numbers them, from 1 (generation 0 to 1) to
+// lastGen = T - 1: the thirds of build_data.windows_for, which gives spare transitions to the
+// earliest periods.
+export function periodSpan(lastGen, period) {
+  const third = Math.floor(lastGen / 3);
+  const earlyEnd = third + Number(lastGen % 3 > 0);
+  const middleEnd = earlyEnd + third + Number(lastGen % 3 > 1);
+  if (period === "early") return [1, earlyEnd];
+  if (period === "middle") return [earlyEnd + 1, middleEnd];
+  if (period === "late") return [middleEnd + 1, lastGen];
+  return [1, lastGen];
+}

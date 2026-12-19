@@ -11,6 +11,7 @@
   <ul class="mt-3 space-y-2 text-sm leading-relaxed list-disc pl-5">
     {#each t.read as r}<li>{r}</li>{/each}
   </ul>
+  <p class="text-sm mt-3 leading-relaxed">{t.exp.about}</p>
   <p class="text-xs muted mt-4 leading-relaxed">{t.about}</p>
   {#if local}<p class="text-xs muted mt-2 leading-relaxed">{t.local.about}</p>{/if}
 </details>

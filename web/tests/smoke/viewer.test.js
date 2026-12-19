@@ -234,6 +234,18 @@ async function checkTouchTargets(page) {
   assert.deepEqual(undersized, [], "Every enabled touch target must be at least 44 × 44 CSS px");
 }
 
+// Clicks or taps an export button and returns the name and the bytes of the file downloaded.
+async function exportFile(page, controls, what, action) {
+  const button = controls.getByRole("button", { name: labels.exp.names[what], exact: true });
+  await button.scrollIntoViewIfNeeded();
+  const [download] = await Promise.all([page.waitForEvent("download", { timeout }), button[action]()]);
+  const name = download.suggestedFilename();
+  await controls.getByText(labels.exp.done(name), { exact: true }).waitFor();
+  return { name, bytes: await readFile(await download.path()) };
+}
+const csvRows = (bytes) => bytes.toString("utf8").trimEnd().split("\r\n");
+const withData = (run, period) => run.windows[period].count.filter((c) => c > 0).length;
+
 async function withProfile(profile, run) {
   const page = await browser.newPage({ ...profile.options, locale: "en-US", reducedMotion: profile.motion ?? "reduce" });
   page.setDefaultTimeout(timeout);
@@ -435,6 +447,69 @@ if (!updateDesktop) {
       assert.equal(await runScale.innerText(), sharedReference);
       await toggle.tap();
       assert.notEqual(await periodScale.innerText(), defaultReference);
+    }),
+  );
+
+  test("desktop: the map, the field and the tables are exported from the sidebar", () =>
+    withProfile(profiles[0], async (page) => {
+      const run = await openViewer(page);
+      const controls = await runControls(page, false, "click");
+      const gen = run.T - 1;
+      const map = await exportFile(page, controls, "mapSvg", "click");
+      assert.equal(map.name, `moons_ga_42_all_g${gen}_map.svg`);
+      const svg = map.bytes.toString("utf8");
+      assert.match(svg, /^<\?xml[^]*<svg xmlns="http:\/\/www.w3.org\/2000\/svg"/);
+      // T x N markers and the N outlines of the generation shown
+      assert.equal((svg.match(/<circle /g) ?? []).length, run.T * run.N + run.N);
+      for (const text of [labels.map, `${labels.tasks.moons} · ${labels.algos.ga} · ${labels.seed} 42`, labels.generation(gen)]) assert.ok(svg.includes(text), text);
+
+      await controls.getByRole("radio", { name: labels.windows.late, exact: true }).click();
+      const field = await exportFile(page, controls, "fieldPng", "click");
+      assert.equal(field.name, `moons_ga_42_late_g${gen}_field.png`);
+      const png = PNG.sync.read(field.bytes);
+      assert.equal(png.width, 3 * 632, "PNG at 3 times the figure width");
+      assert.ok(png.height > png.width, "Header, panel and legend");
+      const fieldSvg = (await exportFile(page, controls, "fieldSvg", "click")).bytes.toString("utf8");
+      assert.ok(fieldSvg.includes(labels.windows.late) && fieldSvg.includes(labels.tier3));
+
+      const cells = await exportFile(page, controls, "cells", "click");
+      assert.equal(cells.name, "moons_ga_42_late_cells.csv");
+      const rows = csvRows(cells.bytes);
+      assert.equal(rows[0], labels.exp.cells.columns.join(","));
+      assert.equal(rows.length - 1, withData(run, "late"));
+      const periods = await exportFile(page, controls, "periods", "click");
+      assert.equal(periods.name, "moons_ga_42_periods.csv");
+      const summary = csvRows(periods.bytes).slice(1).map((r) => r.split(","));
+      assert.deepEqual(summary.map((r) => r[0]), ["all", "early", "middle", "late"]);
+      assert.deepEqual(summary.map((r) => r.slice(6).map(Number)), ["all", "early", "middle", "late"].map((p) => {
+        const c = run.summary.by_window[p];
+        return [c.supported_cells, c.eligible_cells, c.stable_cells];
+      }));
+
+      // a run opened from disk is named by its id
+      await controls.locator('input[data-open="folder"]').setInputFiles(fileURLToPath(localRun));
+      const fixture = JSON.parse(await readFile(new URL("synthetic_ga_0.json", localRun), "utf8"));
+      await controls.getByRole("region", { name: labels.local.label, exact: true }).getByText(fixture.run.title, { exact: true }).waitFor();
+      const local = await exportFile(page, controls, "mapSvg", "click");
+      assert.equal(local.name, `${fixture.run.id}_late_g${fixture.T - 1}_map.svg`);
+      assert.ok(local.bytes.toString("utf8").includes(fixture.run.title));
+    }),
+  );
+
+  test("iPhone 13: the field and the cell table are exported from the controls sheet", () =>
+    withProfile(profiles.find(({ name }) => name === "iPhone 13"), async (page) => {
+      const run = await openViewer(page);
+      const sheet = await runControls(page, true, "tap");
+      const field = await exportFile(page, sheet, "fieldSvg", "tap");
+      assert.equal(field.name, `moons_ga_42_all_g${run.T - 1}_field.svg`);
+      const svg = field.bytes.toString("utf8");
+      const arrows = run.windows.all.tier.filter((tier) => tier >= 2).length;
+      // one arrowhead per eligible cell, and the stable, eligible and scale reference arrows of the legend
+      assert.equal((svg.match(/<path [^>]*fill="(?!none)/g) ?? []).length, arrows + 3, "One arrowhead per eligible cell");
+      const map = await exportFile(page, sheet, "mapPng", "tap");
+      assert.equal(PNG.sync.read(map.bytes).width, 3 * 632);
+      const cells = await exportFile(page, sheet, "cells", "tap");
+      assert.equal(csvRows(cells.bytes).length - 1, withData(run, "all"));
     }),
   );
 

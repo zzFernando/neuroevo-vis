@@ -119,20 +119,41 @@ function drawStreamlines(ctx, D, m, win, dark) {
 }
 
 export function drawMap(canvas, D, o) {
-  const { ctx, w, h, dpr } = fit(canvas), N = D.N, T = D.T, g = o.gen, hexMode = o.markers === "hex";
-  ctx.fillStyle = o.bg; ctx.fillRect(0, 0, w, h);
-  const P = hexMode ? D.hex : D.z;
+  const { ctx, w, h, dpr } = fit(canvas), hexMode = o.markers === "hex";
   const useLayers = compactRendering?.matches;
   const pad = mapPad(w, h, wideLayout?.matches !== false);
   const layerKey = `${w}/${h}/${dpr}/${pad}/${o.markers}/${o.color}`;
   let layers = mapLayers.get(canvas);
   if (useLayers && (layers?.run !== D || layers.key !== layerKey)) {
-    layers = { run: D, key: layerKey, bounds: bounds(P) };
+    layers = { run: D, key: layerKey, bounds: bounds(hexMode ? D.hex : D.z) };
     mapLayers.set(canvas, layers);
   }
   if (!useLayers && layers) mapLayers.delete(canvas);
+  // On phones and tablets the inactive markers and the streamlines are kept as bitmaps
+  const cached = useLayers && {
+    bounds: layers.bounds,
+    markers(paint) {
+      layers.markers ??= mapLayer(canvas, dpr, paint);
+      ctx.drawImage(layers.markers, 0, 0, canvas.width / dpr, canvas.height / dpr);
+    },
+    streamlines(key, paint) {
+      if (layers.streamlineKey !== key) {
+        layers.streamlines = mapLayer(canvas, dpr, paint);
+        layers.streamlineKey = key;
+      }
+      ctx.drawImage(layers.streamlines, 0, 0, canvas.width / dpr, canvas.height / dpr);
+    },
+  };
+  return paintMap(ctx, w, h, D, o, pad, cached || null);
+}
 
-  const b = useLayers ? layers.bounds : bounds(P), m = mapper(w, h, b, pad);
+// The joint map on a context of w x h px: a canvas, or the SVG context of svgctx.js for export.
+// layers, from drawMap only, replaces the inactive markers and the streamlines by cached bitmaps.
+export function paintMap(ctx, w, h, D, o, pad = 18, layers = null) {
+  const N = D.N, T = D.T, g = o.gen, hexMode = o.markers === "hex";
+  ctx.fillStyle = o.bg; ctx.fillRect(0, 0, w, h);
+  const P = hexMode ? D.hex : D.z;
+  const b = layers ? layers.bounds : bounds(P), m = mapper(w, h, b, pad);
   const byFit = o.color === "fit";
   const rad = markerRadius(m, b, w, h, hexMode);
   function drawGeneration(target, k, active) {
@@ -143,27 +164,18 @@ export function drawMap(canvas, D, o) {
       target.beginPath(); target.arc(m.X(P[(k * N + i) * 2]), m.Y(P[(k * N + i) * 2 + 1]), active ? rad * 1.4 : rad, 0, 7); target.fill();
     }
   }
-  if (useLayers) {
-    layers.markers ??= mapLayer(canvas, dpr, (target) => {
+  if (layers) {
+    layers.markers((target) => {
       for (let k = 0; k < T; k++) drawGeneration(target, k, false);
     });
-    ctx.drawImage(layers.markers, 0, 0, canvas.width / dpr, canvas.height / dpr);
     drawGeneration(ctx, g, true);
   } else {
     for (let k = 0; k < T; k++) drawGeneration(ctx, k, k === g);
   }
   ctx.globalAlpha = 1;
   if (hexMode && o.flow) {
-    if (useLayers) {
-      const streamlineKey = `${o.win}/${o.dark}`;
-      if (layers.streamlineKey !== streamlineKey) {
-        layers.streamlines = mapLayer(canvas, dpr, (target) => drawStreamlines(target, D, m, o.win, o.dark));
-        layers.streamlineKey = streamlineKey;
-      }
-      ctx.drawImage(layers.streamlines, 0, 0, canvas.width / dpr, canvas.height / dpr);
-    } else {
-      drawStreamlines(ctx, D, m, o.win, o.dark);
-    }
+    if (layers) layers.streamlines(`${o.win}/${o.dark}`, (target) => drawStreamlines(target, D, m, o.win, o.dark));
+    else drawStreamlines(ctx, D, m, o.win, o.dark);
   }
   ctx.strokeStyle = o.dark ? "#ffffff" : "#14130f"; ctx.lineWidth = 1.3;
   for (let i = 0; i < N; i++) { ctx.beginPath(); ctx.arc(m.X(P[(g * N + i) * 2]), m.Y(P[(g * N + i) * 2 + 1]), rad * 1.4, 0, 7); ctx.stroke(); }
@@ -175,7 +187,7 @@ export function drawMap(canvas, D, o) {
   return { m, P, rad };
 }
 
-function arrow(ctx, x0, y0, x1, y1, color, w) {
+export function arrow(ctx, x0, y0, x1, y1, color, w) {
   ctx.strokeStyle = ctx.fillStyle = color; ctx.lineWidth = w; ctx.lineCap = "round";
   ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
   const a = Math.atan2(y1 - y0, x1 - x0), hh = 4 + w * 1.6;
@@ -195,7 +207,13 @@ export function arrowScaleMaximum(windows, win, common) {
 
 // returns the mapper so the caller can translate pointer positions into cells
 export function drawField(canvas, D, o) {
-  const { ctx, w, h } = fit(canvas), G = D.grid, W = D.windows[o.win], N = D.N, g = o.gen;
+  const { ctx, w, h } = fit(canvas);
+  return paintField(ctx, w, h, D, o);
+}
+
+// The displacement field on a context of w x h px, as paintMap
+export function paintField(ctx, w, h, D, o) {
+  const G = D.grid, W = D.windows[o.win], N = D.N, g = o.gen;
   ctx.fillStyle = o.bg; ctx.fillRect(0, 0, w, h);
   const b = bounds(D.z), m = mapper(w, h, b), cw = (b.x1 - b.x0) / G, ch = (b.y1 - b.y0) / G;
   let maxc = 1; for (const c of W.count) if (c > maxc) maxc = c;

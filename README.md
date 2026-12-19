@@ -91,6 +91,20 @@ Each page view is one recorded run (task, algorithm, seed):
   The language and the theme are not part of the link. A run opened from disk cannot be
   linked: its link carries `run=local` and the rest of the view, which is applied when a
   run is next opened from disk.
+- **Export:** the Export controls, in the sidebar from lg up and in the controls sheet
+  below it, download the joint map or the displacement field as SVG or as PNG at 3 times
+  the resolution, and the numbers as CSV. A figure is drawn by the same paint functions as
+  the canvas (`web/src/lib/svgctx.js` records them as SVG elements), in the current theme,
+  with a header naming the run, the period and the generation, the legend of the panel and
+  a note on the reading limits; the selected individual and the pinned cell are drawn, the
+  pointer is not. The cell table has one row per cell with data in the current period:
+  column and row (from 1, row 1 at the lowest y), cell centre, displacements, transitions,
+  mean displacement vector and its length (map units), disagreement and evidence tier. The
+  period table gives, for each period, its transitions and generations and its supported,
+  eligible and stable cells. File names start with the run id (`<task>_<algo>_<seed>`, or
+  for a run opened from disk `run.id`, else the file name), followed by the period and, for
+  figures, the generation: `moons_ga_42_late_g79_field.svg`, `moons_ga_42_late_cells.csv`,
+  `moons_ga_42_periods.csv`.
 
 Reading limits: the field is a regional, retrospective summary under the chosen
 projection and cost. It does not say who descends from whom, and arrows are not

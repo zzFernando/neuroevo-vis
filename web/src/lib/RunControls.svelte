@@ -2,7 +2,7 @@
   // The run and display control groups; the enclosing container belongs to App.svelte. With
   // `grouped` (the sidebar from lg up) each group has a heading; below lg a rule separates them.
   import Field from "./Field.svelte";
-  import { periodCounts } from "./periodcounts.js";
+  import { periodCounts, periodSpan } from "./periodcounts.js";
   import Seg from "./Seg.svelte";
   import { hiddenNotes, runVersion } from "./runfile.js";
 
@@ -10,10 +10,11 @@
   // it is closed; openError: why the last files could not be opened; copyMsg: the result of the
   // last copy of the link, announced politely; linkedLocal: the page was opened from a link made
   // with a run opened from disk; copy: the Copy link control is here (below lg; from lg up it is in
-  // the header)
+  // the header); onexport(what): download a figure or a table of the view (App.svelte), whose
+  // result exportMsg announces
   let {
     t, D, grouped = false, local = null, opening = false, openError = null, onopenfiles, oncloselocal,
-    copy = true, oncopylink, copyMsg = "", linkedLocal = false,
+    copy = true, oncopylink, copyMsg = "", linkedLocal = false, onexport, exportMsg = "",
     task = $bindable(), algo = $bindable(), seed = $bindable(),
     color = $bindable(), win = $bindable(), markers = $bindable(), shade = $bindable(), flow = $bindable(), commonArrowScale = $bindable(),
   } = $props();
@@ -22,14 +23,8 @@
   const lastGen = $derived(D ? D.T - 1 : 0);
   const windowHint = $derived.by(() => {
     if (!D) return "";
-    // Match the exporter's split, giving spare transitions to the earliest windows.
-    const third = Math.floor(lastGen / 3);
-    const earlyEnd = third + Number(lastGen % 3 > 0);
-    const middleEnd = earlyEnd + third + Number(lastGen % 3 > 1);
     if (win === "all") return t.windowHelp.all(lastGen);
-    if (win === "early") return t.windowHelp.span(1, earlyEnd);
-    if (win === "middle") return t.windowHelp.span(earlyEnd + 1, middleEnd);
-    return t.windowHelp.span(middleEnd + 1, lastGen);
+    return t.windowHelp.span(...periodSpan(lastGen, win));
   });
   const counts = $derived(D ? periodCounts(D, win) : null);
   let fileInput = $state(), folderInput = $state();
@@ -109,4 +104,21 @@
   {#if local}<p class="text-xs muted leading-snug">{t.link.localNote}</p>{/if}
   {#if linkedLocal && !local}<p class="text-xs muted leading-snug">{t.link.linkedLocal}</p>{/if}
   {#if copy}<p class="text-xs leading-snug" role="status" aria-live="polite">{copyMsg}</p>{/if}
+</div>
+
+{#if grouped}<h2 class="group-head pt-1">{t.exp.group}</h2>{:else}<hr style="border-color:var(--line)" /><h3 class="text-sm font-medium">{t.exp.group}</h3>{/if}
+<div class="export space-y-1.5">
+  {#snippet exportButton(what)}
+    <button type="button" class="card min-h-11 lg:min-h-9 px-3 py-1.5" disabled={!D} title={t.exp.labels[what]}
+      aria-label={t.exp.names[what] === t.exp.buttons[what] ? null : t.exp.names[what]} onclick={() => onexport(what)}>{t.exp.buttons[what]}</button>
+  {/snippet}
+  <div class="grid grid-cols-2 gap-2 text-sm">
+    {#each ["mapSvg", "mapPng", "fieldSvg", "fieldPng"] as what}{@render exportButton(what)}{/each}
+  </div>
+  <p class="text-xs muted">{t.exp.tables}</p>
+  <div class="grid grid-cols-2 gap-2 text-sm">
+    {#each ["cells", "periods"] as what}{@render exportButton(what)}{/each}
+  </div>
+  <p class="text-xs muted leading-snug">{t.exp.hint}</p>
+  <p class="text-xs leading-snug" role="status" aria-live="polite">{exportMsg}</p>
 </div>
