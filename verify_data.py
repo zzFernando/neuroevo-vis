@@ -8,7 +8,7 @@ from zipfile import BadZipFile
 
 import numpy as np
 
-from build_data import GRID, OUT, RUNS, SEEDS, TASKS, WEIGHTS, run_file, task_algos, windows_for
+from build_data import GRID, OUT, RUNS, WEIGHTS, run_file, run_index, windows_for
 
 T, N = 80, 50
 MOONS_GA_SUPPORT = {42: 208, 7: 196, 123: 198}
@@ -20,10 +20,7 @@ def require(condition, message):
 
 
 def verify_index(data_dir):
-    entries = [
-        {"id": f"{task}_{algo}_{seed}", "task": task, "algo": algo, "seed": seed}
-        for task in TASKS for algo in task_algos(task) for seed in SEEDS
-    ]
+    entries = run_index()
     expected = {entry["id"]: entry for entry in entries}
     index = json.loads((data_dir / "index.json").read_text())
     require(isinstance(index, list) and all(isinstance(entry, dict) for entry in index),

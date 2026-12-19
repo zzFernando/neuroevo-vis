@@ -7,10 +7,8 @@ import verify_data
 
 
 def test_index_rejects_extra_run_file(tmp_path, monkeypatch):
-    monkeypatch.setattr(verify_data, "TASKS", ["moons"])
-    monkeypatch.setattr(verify_data, "SEEDS", [42])
-    monkeypatch.setattr(verify_data, "task_algos", lambda task: ["ga"])
     entries = [{"id": "moons_ga_42", "task": "moons", "algo": "ga", "seed": 42}]
+    monkeypatch.setattr(verify_data, "run_index", lambda: entries)
     (tmp_path / "index.json").write_text(json.dumps(entries))
     (tmp_path / "moons_ga_42.json").touch()
     assert verify_data.verify_index(tmp_path) == entries

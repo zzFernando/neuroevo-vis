@@ -47,6 +47,13 @@ def task_algos(task):
     return algos
 
 
+def run_index():
+    return [
+        {"id": f"{task}_{algo}_{seed}", "task": task, "algo": algo, "seed": seed}
+        for task in TASKS for algo in task_algos(task) for seed in SEEDS
+    ]
+
+
 def nn(a, nd=3):
     a = np.asarray(a, dtype=float)
     return [None if not np.isfinite(x) else round(float(x), nd) for x in a.ravel()]
@@ -182,30 +189,28 @@ def main():
     ap.add_argument("--runs", type=Path, default=RUNS)
     ap.add_argument("--only", help="build a single id, e.g. moons_ga_42")
     ap.add_argument("--tasks", nargs="*", help="restrict to these tasks")
-    ap.add_argument("--extras-only", action="store_true", help="add weights/fitness/dataset to already built runs")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--extras-only", action="store_true", help="add weights/fitness/dataset to already built runs")
+    mode.add_argument("--force", action="store_true", help="rebuild selected runs even if their JSON already exists")
     args = ap.parse_args()
     RUNS = args.runs
     OUT.mkdir(parents=True, exist_ok=True)
-    index = []
-    for task in (args.tasks or TASKS):
-        for algo in task_algos(task):
-            for seed in SEEDS:
-                name = f"{task}_{algo}_{seed}"
-                if args.only and args.only != name:
-                    continue
-                path = OUT / f"{name}.json"
-                if args.extras_only:
-                    export_extras(task, algo, seed, name)
-                    print("extras", name, flush=True)
-                elif not path.exists():
-                    rec = np.load(run_file(task, algo, seed))
-                    d = build_one(task, algo, seed, rec=rec)
-                    export_extras(task, algo, seed, name, d, rec=rec)
-                    path.write_text(json.dumps(d, separators=(",", ":")))
-                    print("built", name, flush=True)
-                index.append({"id": name, "task": task, "algo": algo, "seed": seed})
-    if not args.only:
-        (OUT / "index.json").write_text(json.dumps(index, indent=1))
+    index = run_index()
+    for entry in index:
+        name, task, algo, seed = entry["id"], entry["task"], entry["algo"], entry["seed"]
+        if (args.tasks and task not in args.tasks) or (args.only and name != args.only):
+            continue
+        path = OUT / f"{name}.json"
+        if args.extras_only:
+            export_extras(task, algo, seed, name)
+            print("extras", name, flush=True)
+        elif args.force or not path.exists():
+            with np.load(run_file(task, algo, seed)) as rec:
+                d = build_one(task, algo, seed, rec=rec)
+                export_extras(task, algo, seed, name, d, rec=rec)
+            path.write_text(json.dumps(d, separators=(",", ":")))
+            print("built", name, flush=True)
+    (OUT / "index.json").write_text(json.dumps(index, indent=1))
 
 
 if __name__ == "__main__":
