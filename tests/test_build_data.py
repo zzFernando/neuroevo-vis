@@ -1,3 +1,5 @@
+import hashlib
+import inspect
 import json
 import sys
 
@@ -188,3 +190,155 @@ def test_main_rebuilds_selected_runs_and_writes_full_index(monkeypatch, tmp_path
         assert json.loads((out / f"{name}.json").read_text()) == (
             {"marker": 1, "extras": 1} if name in rebuilt else {"stale": True}
         )
+
+
+def _synthetic_build(monkeypatch, tmp_path, direction="maximize", run=None):
+    """build_one and export_extras of a synthetic 2D run, with the UMAP replaced by a fixed
+    float32 projection of the weights (as joint_umap returns float32)."""
+    out, _, runs = _patch_paths(monkeypatch, tmp_path)
+    rng = np.random.default_rng(5)
+    T, N = 16, 12
+    pops = rng.normal(0.0, 1.0, size=(T, N, 48)).astype(np.float32)
+    # a drifting cluster between two fixed individuals, so that some cells are eligible
+    pops[:, 2:, :2] = rng.normal(0.0, 0.05, size=(T, N - 2, 2)) + np.linspace(0, 0.3, T)[:, None, None]
+    pops[:, 0, :2], pops[:, 1, :2] = -2.0 + 0.01 * pops[:, 0, 2:4], 2.0 + 0.01 * pops[:, 1, 2:4]
+    fit = rng.normal(size=(T, N)).astype(np.float32)
+    fit[3, :2] = fit[3, 2]  # ties
+    np.savez(runs / "moons_simple_ga_tuned_seed7.npz", populations=pops, fitnesses=fit,
+             parent_index=np.vstack([-np.ones((1, N), int), rng.integers(0, N, size=(T - 1, N))]))
+    np.savez(runs / "moons_data_seed7.npz", X=rng.normal(size=(4, 2)), y=np.array([0, 1, 0, 1]))
+    monkeypatch.setattr(build_data.core, "joint_umap",
+                        lambda w, seed=42: (w[..., :2] * np.float32(1.37)).astype(np.float32))
+    d = build_data.build_one("moons", "ga", 7, direction=direction, run=run)
+    build_data.export_extras("moons", "ga", 7, "moons_ga_7", d)
+    return json.loads(json.dumps(d)), pops, fit, out
+
+
+def _run_block(direction):
+    block, record = build_data.run_block({
+        "schema_version": "1.0.0", "id": "moons_ga_7", "title": "Synthetic", "data": "run.npz",
+        "task": "moons", "algorithm": {"name": "simple_ga"}, "seed": 7,
+        "fitness": {"name": "loss" if direction == "minimize" else "negative loss", "direction": direction},
+        "genome": {"kind": "real", "dimension": 48},
+        "dataset": {"kind": "points2d", "file": "data.npz"}, "record": "10.5281/zenodo.1",
+    })
+    return block, record
+
+
+@pytest.mark.parametrize("direction", ["maximize", "minimize"])
+def test_build_writes_a_valid_version_1_1_file(monkeypatch, tmp_path, direction):
+    from test_run_schema import _validate
+
+    run = _run_block(direction)[0] if direction == "minimize" else None
+    d, _, fit, out = _synthetic_build(monkeypatch, tmp_path, direction, run)
+    assert _validate(d) == []
+    assert d["schema_version"] == "1.1.0" and next(iter(d)) == "schema_version"
+    assert d["files"] == {"weights": "moons_ga_7.w.bin", "dataset": "data_moons_7.json"}
+    assert all((out / name).exists() for name in d["files"].values())
+    best = fit.max(1) if direction == "maximize" else fit.min(1)
+    assert d["best_fitness"] == build_data.nn(best, 4)
+    assert d["fitness"] == build_data.nn(fit, 4)  # recorded values, never negated
+    ranks = np.array(d["fitness_rank"])
+    assert ranks[np.argmax(fit) if direction == "maximize" else np.argmin(fit)] == 1.0
+    by_window = d["summary"]["by_window"]
+    assert by_window["all"]["eligible_cells"] > 0 and by_window["all"]["stable_cells"] > 0
+    assert {k: d["summary"][k] for k in by_window["all"]} == by_window["all"]
+
+
+def test_by_window_counts_the_tiers_of_each_period():
+    tier = [0, 1, 2, 3, 3, 1, 0]
+    assert build_data.cell_counts(tier) == {"supported_cells": 5, "eligible_cells": 3, "stable_cells": 2}
+
+
+def test_parameters_record_the_values_used(monkeypatch, tmp_path):
+    seeds = []
+    window_field = build_data.core.window_field
+
+    def spy(tr, ts, grid, **kwargs):
+        seeds.append((ts[0], ts[-1] + 1, grid, kwargs["seed"]))
+        return window_field(tr, ts, grid, **kwargs)
+
+    monkeypatch.setattr(build_data.core, "window_field", spy)
+    d, *_ = _synthetic_build(monkeypatch, tmp_path)
+    p = d["parameters"]
+    assert p["field"]["windows"] == {"rule": "thirds_earliest_first", "all": [0, 15], "early": [0, 5],
+                                     "middle": [5, 10], "late": [10, 15]}
+    assert seeds == [(a, b, 22, 20260714 + 7) for a, b in ([0, 15], [0, 5], [5, 10], [10, 15])]
+    assert p["stability"]["seed"] == p["stability"]["seed_base"] + d["seed"] == 20260721
+    assert (p["field"]["min_count"], p["field"]["min_transitions"]) == (10, 5)
+    assert (p["stability"]["n_boot"], p["stability"]["block"]) == (500, 5)
+    assert p["declutter"]["marker_frac"] == 0.0105
+    assert p["flow"]["n"] == d["flow"]["n"] == 32 and p["field"]["grid"] == d["grid"] == 22
+    assert p["decimals"] == build_data.DECIMALS
+
+
+def test_recorded_parameters_are_the_defaults_of_core():
+    def default(fn, name):
+        return inspect.signature(fn).parameters[name].default
+
+    core = build_data.core
+    assert (build_data.MIN_COUNT, build_data.MIN_TRANSITIONS) == (default(core.window_field, "min_cnt"),
+                                                                 default(core.window_field, "min_nt"))
+    assert (build_data.N_BOOT, build_data.BLOCK) == (default(core.stable_cells, "n_boot"),
+                                                     default(core.stable_cells, "block"))
+    assert build_data.MARKER_FRAC == default(core.hex_declutter, "marker_frac")
+
+
+def _decimals_of(d, path):
+    node = d
+    parts = path.split(".")
+    if parts[0] == "summary":
+        return [d["summary"][k] for k in ("mean_displacement", "spread", "occupied")]
+    if parts[0] == "windows":
+        return [x for w in d["windows"].values() for x in w[parts[1]]]
+    if parts[:2] == ["flow", "fields"]:
+        return [x for w in d["flow"]["fields"].values() for x in w[parts[2]]]
+    for part in parts:
+        node = node[part]
+    return node if isinstance(node, list) else [node]
+
+
+def test_exported_values_have_at_most_their_declared_decimals(monkeypatch, tmp_path):
+    d, *_ = _synthetic_build(monkeypatch, tmp_path)
+    for path, k in d["parameters"]["decimals"].items():
+        values = [x for x in _decimals_of(d, path) if x is not None]
+        assert values, path
+        assert all(round(x, k) == x for x in values), path
+
+
+def test_fields_reproduce_from_the_exported_z(monkeypatch, tmp_path):
+    d, *_ = _synthetic_build(monkeypatch, tmp_path)
+    z = np.array(d["z"]).reshape(d["T"], d["N"], 2)
+    tr = build_data.core.collect_transitions(z, z, d["grid"])
+    for name, span in d["parameters"]["field"]["windows"].items():
+        if name == "rule":
+            continue
+        f = build_data.core.window_field(tr, list(range(*span)), d["grid"], seed=d["parameters"]["stability"]["seed"])
+        w = d["windows"][name]
+        assert f.count.astype(int).ravel().tolist() == w["count"]
+        assert f.tier.astype(int).ravel().tolist() == w["tier"]
+
+
+def test_provenance_hashes_the_input_and_records_the_software(monkeypatch, tmp_path):
+    d, *_ = _synthetic_build(monkeypatch, tmp_path)
+    prov = d["provenance"]
+    source = build_data.RUNS / "moons_simple_ga_tuned_seed7.npz"
+    assert prov["input"] == {"file": source.name, "sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+                             "record": "10.5281/zenodo.24443810"}
+    assert set(prov["software"]) == {"python", "numpy", "scipy", "umap-learn", "numba"}
+    assert prov["software"]["numpy"] == np.__version__
+    assert prov["generator"]["name"] == "neuroevo-vis" and prov["generator"]["version"]
+    assert "created" not in prov  # byte-identical rebuilds
+
+
+def test_run_block_drops_the_paths_of_the_manifest():
+    block, record = _run_block("minimize")
+    assert "data" not in block and "record" not in block and "schema_version" not in block
+    assert block["dataset"] == {"kind": "points2d"} and record == "10.5281/zenodo.1"
+
+
+def test_fitness_rank_follows_the_direction():
+    fit = np.array([[3.0, 1.0, 3.0], [2.0, 3.0, 0.0]])
+    assert build_data.fitness_rank(fit, "minimize").tolist() == [0.2, 0.8, 0.2, 0.6, 0.2, 1.0]
+    with pytest.raises(ValueError, match="maximize or minimize"):
+        build_data.fitness_rank(fit, "up")

@@ -815,6 +815,9 @@ if (!updateDesktop) {
           await page.getByRole("radio", { name: labels.windows.early, exact: true }).click();
           region = await checkPinned(page, run, k, "early");
           await page.getByText(labels.pin.period(labels.windows.early), { exact: true }).waitFor();
+          const counted = (level) => run.windows.early.tier.filter((tier) => tier >= level).length;
+          await page.getByText(labels.periodCounts({ supported_cells: counted(1), eligible_cells: counted(2), stable_cells: counted(3) }),
+            { exact: true }).waitFor({ timeout });
 
           // keyboard: the first key starts at the centre, then Home goes to the first populated cell of
           // the period, and Enter pins it in place of k

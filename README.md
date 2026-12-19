@@ -56,9 +56,9 @@ Each page view is one recorded run (task, algorithm, seed):
   zero displacement has no direction.
 - **Periods:** the whole run, or the early, middle and late transitions (27, 26, 26).
   The arrows of each period are scaled to the longest eligible arrow of that period, so
-  arrow lengths are comparable within a period but not across periods. The stable and
-  eligible cell counts in the summary above the maps are those of the whole run,
-  whichever period is shown.
+  arrow lengths are comparable within a period but not across periods. The summary above
+  the maps describes the whole run, whichever period is shown; the supported, eligible
+  and stable cells of the selected period are shown below the period selector.
 - **Summary:** mean displacement, spread, map occupied and stable cells. Map occupied is
   the fraction of the 484 field cells that contain at least one projected individual, so
   it counts positions, whereas supported cells count displacement midpoints. For Make
