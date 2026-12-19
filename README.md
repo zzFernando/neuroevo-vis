@@ -20,10 +20,15 @@ Each page view is one recorded run (task, algorithm, seed):
   generations share one frame (`n_neighbors=15`, `min_dist=0.1`, Euclidean metric on the
   raw weights, `random_state=42` for every run). Hexagonal decluttering gives every
   individual its own marker. Support-weighted Gaussian-kernel streamlines are drawn over
-  it for presentation only; they average the displacements around the midpoints of the
-  matched hexagon positions, with a bandwidth of 1.35 times the larger of the two axis
-  spans of the decluttered display coordinates divided by 22. This display-coordinate
-  cell is not a cell of the field grid below, which is laid over the UMAP coordinates.
+  it for presentation only. As in `display_anchored_transport_field` of the dissertation
+  pipeline, the individuals are paired and their displacements measured in the UMAP
+  coordinates, but the Gaussian kernel is anchored at the midpoints of the matched hexagon
+  positions, which can lie away from the midpoints in the UMAP coordinates. The kernel is
+  isotropic, with a bandwidth of 1.35 times the mean of the two cell sides of a 22 x 22
+  grid over the decluttered display coordinates; in an elongated map it therefore covers
+  more of these cells along the shorter axis than along the longer one. This
+  display-coordinate grid is not the field grid below, which is laid over the UMAP
+  coordinates.
 - **Displacement field:** consecutive generations are paired by uniform optimal transport
   in the 2D map; each displacement is anchored at its midpoint and averaged per cell of a
   22 x 22 grid over the extent of the UMAP coordinates. Evidence tiers, each contained in
@@ -59,7 +64,7 @@ Each page view is one recorded run (task, algorithm, seed):
   it counts positions, whereas supported cells count displacement midpoints. For Make
   Moons SimpleGA seed 42, 107 of 484 cells are occupied (0.221) and 208 are supported.
 - **Colour:** generation (viridis) or fitness rank over the whole run (top 30% in greens,
-  the rest in reds).
+  the rest in reds). Equal fitness values share the mean of the ranks they occupy.
 - **Selected individual:** clicking a marker shows its fitness, its rank in the generation
   and in the run, and the recorded parent (SimpleGA only). For the 2D tasks it also draws
   the network and its decision map; for MNIST, the hidden-layer filters, the output
@@ -108,9 +113,12 @@ significant digits otherwise. The decision maps, the MNIST accuracy and the conf
 matrix are computed from these quantized weights.
 
 Differences from the dissertation: hexagonal decluttering omits the flood-fill of internal
-cavities and the component-wise minimum-cost reassignment (individuals take a nearby free
-lattice site, densest neighbourhoods first); the mutation-diagnostic rule, the controls
-and the lineage comparison are not included.
+cavities and the component-wise minimum-cost reassignment (individuals are placed one at a
+time, densest neighbourhoods first, each on the nearest lattice site not yet taken); the
+streamline kernel is evaluated on a 32 x 32 grid spanning the display extent rather than at
+the centres of the 22 x 22 cells, and its support is divided by its maximum rather than by
+its 75th percentile clipped to 1; the mutation-diagnostic rule, the controls and the
+lineage comparison are not included.
 
 ## Build
 
