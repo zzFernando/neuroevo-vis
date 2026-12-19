@@ -1,0 +1,210 @@
+# Method: what the field of a run computes
+
+This page describes, for a researcher who builds the field of a run of their own with
+`neuroevo-field`, what the pipeline of `core.py` computes, which parameters it uses, what
+the exported values mean and within which limits they may be read. The input and output
+formats, the validation rules and the complete list of parameters are specified in
+[run-format.md](run-format.md); this page refers to its sections instead of repeating them.
+The pipeline is that of the dissertation *Beyond Fitness Curves* (UFRGS/PPGC, 2026), with
+the presentation differences listed in Section 7.
+
+## 1. Input
+
+A recorded run consists of the weight vectors `populations` (`T × N × d`) and the fitnesses
+`fitnesses` (`T × N`) of every individual of every generation, stored in an NPZ archive and
+described by a `run.json` manifest (run-format.md, Section 2). The field uses only the
+weights. The fitness enters the colour, the rank and the fitness curve of the viewer, and
+an optional `parent_index` is shown as recorded but is never used by the field.
+
+## 2. Pipeline
+
+**Joint projection.** One UMAP is fitted to all `T × N` weight vectors of the run at once
+(`core.joint_umap`), so that every generation is placed in the same two-dimensional frame.
+The input is the raw weights, with the Euclidean metric, `n_neighbors = 15`,
+`min_dist = 0.1` and `random_state = 42`. The result is one point `z` per individual. The
+projection is fitted to this run alone, and nothing in it relates the frame of one run to
+the frame of another.
+
+**Transport between consecutive generations.** For each transition `t`, which joins
+generations `t` and `t + 1`, the `N` points of the two generations are paired by uniform
+optimal transport in the map (`core.ot_pairs`): an assignment that minimises the sum of
+squared Euclidean distances, computed with `scipy.optimize.linear_sum_assignment`. Both
+point sets are first sorted by `x` and then by `y`, so the pairing does not depend on the
+order in which individuals are stored. Each pair gives one displacement `q - p`, from the
+point `p` of generation `t` to the point `q` of generation `t + 1`, anchored at its
+midpoint `(p + q) / 2`. A run of `T` generations therefore yields `N (T - 1)`
+displacements.
+
+**Cell field.** A `22 × 22` grid is laid over the bounding box of all projected points, and
+each displacement is assigned to the cell that contains its midpoint
+(`core.collect_transitions`). For a set of transitions, each cell records the number of
+displacements (`count`), the number of distinct transitions that contribute to it
+(`n_trans`), the mean displacement vector (`u`, `v`) and the disagreement of its
+directions, 1 minus the mean resultant length of the unit directions (`core.window_field`).
+The count, the number of transitions and the mean vector use every displacement; the
+disagreement uses only displacements of non-zero length, since a zero displacement has no
+direction.
+
+**Periods.** The field is computed for the whole run (`all`) and for three consecutive
+periods, `early`, `middle` and `late`, which split the `T - 1` transitions into thirds and
+give the remainder to the earliest periods (`build_data.windows_for`). With 80 generations
+the periods have 27, 26 and 26 transitions.
+
+**Evidence tiers.** Each cell of a period receives one of four tiers, each contained in the
+previous one:
+
+1. *supported*: at least one displacement;
+2. *eligible*: at least 10 displacements from at least 5 distinct transitions;
+3. *stable*: eligible, and its mean vector passes the bootstrap test below;
+4. cells without displacements are *empty* (tier 0).
+
+**Bootstrap stability.** The stability test (`core.stable_cells`) is a circular block
+bootstrap over the `A` transitions of the period. Each of 500 resamples draws
+`ceil(A / 5)` starting transitions uniformly, takes 5 consecutive transitions from each
+start, wrapping around the end of the period, and keeps the first `A` of them. All
+displacements of a transition stay together. For each eligible cell, the mean vector of the
+resample is projected on the direction of the observed mean vector. The cell is stable when
+the 2.5th percentile of these projections is positive, at least 95% of them are positive,
+and the 95th percentile of the angle between the resampled and the observed mean vector is
+at most 45 degrees. A resample in which the cell receives no displacement has no mean
+vector and is left out of all three statistics. A resample whose mean vector is exactly
+zero has a projection of zero, which counts as a failure in the 95% fraction and enters the
+2.5th percentile, but it has no angle and is left out of the angular percentile. The
+generator is `numpy.random.default_rng(20260714 + seed)`, where `seed` is the seed of the
+manifest, so the result is reproducible for a given run. The test is run only in periods
+of at least 5 transitions; in a shorter period no cell is stable.
+
+**Decluttering.** The projected points often overlap. For display only, every individual is
+moved to its own site of a regular hexagonal lattice (`core.hex_declutter`). The lattice
+spacing is 0.0105 times the larger side of the bounding box of the points. Points are
+processed in order of the density of their neighbourhood, measured by the distance to the
+twelfth nearest point (counting the point itself), densest first; each takes the free
+lattice site nearest to it. The assignment is greedy and does not consult generation,
+fitness or lineage. The decluttered positions (`hex`) are used for the markers and the
+streamlines, never for the cell field.
+
+**Streamlines.** The streamlines are drawn from a smoothed flow (`core.smoothed_flow`),
+evaluated on a `32 × 32` lattice that spans the decluttered positions. At each lattice
+point, the flow is the Gaussian-kernel average of the displacements of the period. The
+displacements are those measured in the UMAP coordinates, but the kernel is centred at the
+midpoints of the decluttered positions of the paired individuals. The kernel is isotropic,
+with a bandwidth of 1.35 times the mean of the two cell sides of a `22 × 22` grid over the
+decluttered positions. The total kernel weight, divided by its maximum, is the support `s`
+in `[0, 1]`, which weights the drawing. The streamlines serve presentation only; the
+evidence tiers come from the cell field alone.
+
+**Summary.** For the whole run, `summary` gives the mean length of the transport
+displacements (`mean_displacement`), the mean over generations of the root mean square
+distance of the points to their generation centroid (`spread`), the fraction of the
+`22 × 22` cells that contain at least one projected individual (`occupied`), and the
+numbers of supported, eligible and stable cells. `summary.by_window` gives the three counts
+for each period. `occupied` counts positions, whereas supported cells count displacement
+midpoints, so the two measure different things.
+
+## 3. Parameters
+
+The defaults above are those of the dissertation. The tool uses them unless the manifest
+overrides a parameter in its `parameters` block, with the names of run-format.md,
+Section 4.5, where every parameter is listed with its default and the function that uses
+it. An override must lie within the range of [schema/run.schema.json](../schema/run.schema.json),
+otherwise rule V23 rejects the manifest (run-format.md, Section 3). The numeric parameters
+can be changed: the UMAP settings, the grid size, `min_count` and `min_transitions`, the
+number of resamples, the block length and the four stability thresholds, the decluttering
+spacing and neighbourhood, and the size and bandwidth of the flow lattice. The methods
+themselves cannot: the schema admits only raw weights as UMAP input, uniform assignment
+with squared Euclidean cost in the map as transport, midpoint anchoring over the bounding
+box of the map, the circular block bootstrap and the hexagonal decluttering. The period
+spans and the bootstrap seed `stability.seed` are derived from `T` and from the seed of the
+manifest; an override may only repeat the derived value.
+
+The output records every parameter used in its `parameters` block, together with the
+versions of Python, numpy, scipy, umap-learn and numba in `provenance.software`. UMAP
+coordinates may differ between library versions and platforms, so a field is reproduced
+exactly only under the same versions (run-format.md, Section 4.5).
+
+The minimum sizes follow from the pipeline (run-format.md, Section 3). A run needs at least
+4 generations (3 transitions, one per period) and at least 2 individuals per generation,
+and `T × N` must exceed `n_neighbors`. With the default parameters, a run of fewer than 6
+generations can have no eligible or stable cell (W1), and a run of fewer than 16
+generations has at least one period of fewer than 5 transitions, in which no cell can be
+eligible or stable (W2).
+
+## 4. Outputs
+
+`neuroevo-field build` writes the run JSON `<id>.json` and, for a network the viewer renders,
+its side files (run-format.md, Sections 3.1 and 4.4). The main keys are:
+
+- `z`, the joint UMAP coordinates, and `hex`, the decluttered display positions, one pair
+  per individual;
+- `xc`, `yc`, `edges_x` and `edges_y`, the centres and edges of the grid cells, in UMAP
+  units;
+- `windows`, with the four periods, each holding per cell `count`, `n_trans`, `u`, `v`,
+  `disp` (the disagreement) and `tier` (0 empty, 1 supported, 2 eligible, 3 stable);
+- `flow`, the lattice, the bandwidth and the smoothed flow of each period for the
+  streamlines;
+- `summary`, `fitness`, `best_fitness`, `mean_fitness` and `fitness_rank`, the rank of
+  every individual over the whole run, from 0 for the worst to 1 for the best according
+  to `fitness.direction`;
+- `parameters`, `provenance` and `run`, which record how the file was produced and copy the
+  metadata of the manifest.
+
+All lengths, vectors and summary distances are in the units of the run's own UMAP map. The
+viewer scales the arrows of each period to the longest eligible arrow of that period, so
+arrow lengths are comparable within a period but not between periods.
+
+## 5. Reading limits
+
+Each run has its own joint UMAP, fitted to that run only. Positions, distances, directions
+and cell coordinates of two runs are therefore not comparable, even for the same task and
+algorithm, and overlaying or subtracting the maps of different runs has no meaning. The
+scalar summaries `mean_displacement` and `spread` are in the units of each run's map and
+share this limit.
+
+The field is a regional, retrospective summary of how the projected population is
+redistributed between consecutive generations, under the chosen projection and the squared
+Euclidean transport cost. Transport pairs individuals by proximity in the map, not by
+descent. The field is therefore not a lineage record: it does not say who descends from
+whom, and its arrows are not individual trajectories. A recorded parent, where present, is
+shown as recorded and is not used by the field.
+
+The tiers grade the evidence for a regional mean direction in the map. A stable cell is one
+whose mean displacement keeps its direction when the transitions of the period are
+resampled; it does not indicate that the algorithm moves its population along that
+direction in weight space, and the absence of stable cells in a region does not show that
+the population is static there. The bootstrap seed, the grid and the thresholds are
+choices of the pipeline, and the tiers may change with them.
+
+## 6. A synthetic example run
+
+`examples/make_example_run.py` writes a small synthetic run in a few seconds, with numpy
+only and a fixed seed: 20 generations of 30 individuals of a toy evolution of a
+`[2, 16, 1]` tanh network without biases on a generated two-moons dataset of 200 points.
+Each individual of a generation is a mutated copy of one parent drawn from the better half
+of the previous generation, and the fitness is the negative mean binary cross-entropy. The
+run is not one of the dissertation's recorded runs and has no scientific standing; it
+exists so that the tool and the viewer, including the network diagram and the decision
+map, can be tried end to end. From the root of the repository:
+
+```bash
+pixi run python examples/make_example_run.py               # writes examples/toy-run/{run.json,run.npz,data.npz}
+pixi run neuroevo-field validate examples/toy-run          # valid, 0 warnings
+pixi run neuroevo-field build examples/toy-run --out examples/toy-run/out
+pixi run web-dev                                           # then Open run and select the files of examples/toy-run/out
+```
+
+The build writes `toy_moons_ga_0.json`, `toy_moons_ga_0.w.bin` and
+`toy_moons_ga_0.data.json`. In the viewer, the Open run control, or a drop onto the page,
+reads the three files together, or the folder that holds them (README, What it shows).
+`examples/toy-run/` is ignored by git.
+
+## 7. Differences from the dissertation
+
+The differences are those listed in the README and concern presentation only. The
+hexagonal decluttering omits the flood-fill of internal cavities and the component-wise
+minimum-cost reassignment of the dissertation: individuals are placed one at a time,
+densest neighbourhoods first, each on the nearest free lattice site. The streamline kernel
+is evaluated on a `32 × 32` lattice spanning the display extent rather than at the centres
+of the `22 × 22` cells, and its support is divided by its maximum rather than by its 75th
+percentile clipped to 1. The dissertation applies the bootstrap to the whole run only; the
+tool applies the same test, with the same seed, to the early, middle and late periods as
+well.

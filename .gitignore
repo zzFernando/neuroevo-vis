@@ -218,3 +218,6 @@ weights/
 site-data.tar.gz
 staging/public/
 web/test-results/
+
+# synthetic example run written by examples/make_example_run.py
+examples/toy-run/
