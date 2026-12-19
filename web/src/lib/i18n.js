@@ -1,6 +1,7 @@
 export const T = {
   pt: {
     title: "Campos de redistribuição da população",
+    shortTitle: "Campos da população",
     subtitle: "Uma execução de neuroevolução vista de fora: todas as gerações num único mapa e, ao lado, para onde a população se desloca em cada região.",
     language: "Idioma", theme: "Tema",
     run: "Execução", controls: "Execução e visualização", close: "Fechar", task: "Tarefa", algo: "Algoritmo", seed: "Semente",
@@ -13,6 +14,7 @@ export const T = {
     windowHelp: { all: (n) => `todas as ${n} transições`, span: (first, last) => `transições ${first} a ${last}` },
     markersOpt: { hex: "Hexágonos", orig: "Originais" },
     shades: { occ: "Ocupação", disp: "Desencontro" },
+    panel: "Painel exibido", mapInfo: "Sobre o mapa conjunto", fieldInfo: "Sobre o campo de deslocamento",
     map: "Mapa conjunto", mapSub: "Um único UMAP com todas as gerações. A geração escolhida aparece destacada.",
     field: "Campo de deslocamento", fieldSub: "Para onde cada região da população se moveu, em média, por célula.",
     timeline: "Linha do tempo", fitness: "Fitness ao longo das gerações", best: "melhor", mean: "média",
@@ -86,6 +88,7 @@ export const T = {
   },
   en: {
     title: "Population redistribution fields",
+    shortTitle: "Population fields",
     subtitle: "A neuroevolution run seen from outside: every generation in one map and, beside it, where the population moves in each region.",
     language: "Language", theme: "Theme",
     run: "Run", controls: "Run and display", close: "Close", task: "Task", algo: "Algorithm", seed: "Seed",
@@ -98,6 +101,7 @@ export const T = {
     windowHelp: { all: (n) => `all ${n} transitions`, span: (first, last) => `transitions ${first} to ${last}` },
     markersOpt: { hex: "Hexagons", orig: "Original" },
     shades: { occ: "Occupancy", disp: "Disagreement" },
+    panel: "Panel shown", mapInfo: "About the joint map", fieldInfo: "About the displacement field",
     map: "Joint map", mapSub: "One UMAP fitted to all generations. The selected generation is highlighted.",
     field: "Displacement field", fieldSub: "Where each region of the population moved, on average, per cell.",
     timeline: "Timeline", fitness: "Fitness across generations", best: "best", mean: "mean",
