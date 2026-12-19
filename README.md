@@ -220,6 +220,20 @@ schema and the invariants of the specification, and writes nothing if either che
 output records every parameter used. Each run has its own joint UMAP, so the maps of two runs
 are not comparable.
 
+[docs/method.md](docs/method.md) describes, for users of their own runs, what the pipeline
+computes, its parameters and defaults, the meaning of the outputs and the reading limits.
+`examples/make_example_run.py` writes a small synthetic run (a toy evolution of a 2 -> 16 -> 1
+network on a generated two-moons dataset, not a run of the dissertation) on which these
+commands and the viewer can be tried:
+
+```bash
+pixi run python examples/make_example_run.py               # writes examples/toy-run/
+pixi run neuroevo-field validate examples/toy-run
+pixi run neuroevo-field build examples/toy-run --out examples/toy-run/out
+```
+
+The three files written to `examples/toy-run/out` open in the viewer with the Open run control.
+
 ## Release and deploy
 
 Each pull request that touches the viewer gets a preview URL. A merge into `main` that

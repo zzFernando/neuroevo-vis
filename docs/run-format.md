@@ -303,6 +303,8 @@ neuroevo-field build RUN --out DIR [--data-dir DATA]
 With `--data-dir`, the paths of the manifest are read from the folder `DATA` instead of the
 folder of the manifest. For example, `neuroevo-field build manifests/moons_ga_42.json
 --data-dir beyond-fitness-curves/runs --out DIR` builds a published 2D run from the bundle.
+`examples/make_example_run.py` writes a small synthetic run on which both commands can be
+tried (method.md, Section 6).
 
 `validate` prints each violation as `error V12: {message}` or `warning W3: {message}`, in
 the order of the table, and exits with status 1 when there is at least one error.
@@ -670,6 +672,9 @@ rather than showing an empty panel, as it does today for a run without a recorde
 when the cause is a missing side file, the message names the file.
 
 ## 7. Reading limits
+
+[method.md](method.md) explains what the pipeline computes and develops these limits for
+users of their own runs.
 
 Each run has its own joint UMAP, fitted to that run only. Positions, distances, directions
 and cell coordinates of two runs are therefore not comparable, even for the same task, and
