@@ -6,7 +6,9 @@
   // usable and Escape closes it. Either way focus returns on close to `opener`
   // (Safari does not focus a tapped button, so the active element cannot stand in for it) or
   // else to the element that had focus. `modal` may change while the sheet is open.
-  let { open = $bindable(false), modal = true, offset = 0, opener = null, title, closeLabel, height = "auto", class: cls = "", actions, children } = $props();
+  // With side = true (from lg up, non-modal only) the panel is docked to the right edge of the
+  // viewport instead of the bottom, from near the top down to `offset` px above the bottom.
+  let { open = $bindable(false), modal = true, side = false, offset = 0, opener = null, title, closeLabel, height = "auto", class: cls = "", actions, children } = $props();
   let el, returnTo = null, scrollLock = null;
   const titleId = $props.id();
 
@@ -82,11 +84,11 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-<dialog bind:this={el} class="sheet {cls}" aria-labelledby={titleId} {onclose} {onkeydown} {onclick} style="--sheet-h:{height}"
+<dialog bind:this={el} class="sheet {cls}" class:side aria-labelledby={titleId} {onclose} {onkeydown} {onclick} style="--sheet-h:{height}"
   style:bottom={!modal && offset ? `${offset}px` : null} style:z-index={modal ? null : 35}>
   <div class="sheet-panel card" style:padding-bottom={!modal && offset ? "0" : null}>
     <div class="sheet-head">
-      <span class="sheet-grip" aria-hidden="true"></span>
+      {#if !side}<span class="sheet-grip" aria-hidden="true"></span>{/if}
       <h2 id={titleId} class="font-semibold min-w-0 flex-1">{title}</h2>
       {@render actions?.()}
       <button type="button" class="sheet-close card" onclick={() => (open = false)} aria-label={closeLabel}>✕</button>

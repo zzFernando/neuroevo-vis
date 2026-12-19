@@ -2,7 +2,7 @@
   import { wideLayout } from "./device.js";
   import { confCell, divColor } from "./mnist.js";
 
-  let { D, w, data, ev, t, dark } = $props();
+  let { D, w, data, ev, t, dark, side = false } = $props();
   const s = $derived(t.sel), m = $derived(t.mnist), hid = $derived(D.hid);
   let filtersEl, outEl, confEl, onlyWrong = $state(false), ex = $state(0);
 
@@ -73,7 +73,7 @@
   }
 </script>
 
-<div class="grid gap-6 lg:grid-cols-2">
+<div class="grid gap-6 {side ? '' : 'lg:grid-cols-2'}">
   <div class="space-y-5 min-w-0">
     <div>
       <h3 class="font-semibold">{m.filters}</h3>

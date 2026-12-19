@@ -1,11 +1,12 @@
 <script>
-  // The run and display control groups; the enclosing container belongs to App.svelte.
+  // The run and display control groups; the enclosing container belongs to App.svelte. With
+  // `grouped` (the sidebar from lg up) each group has a heading; below lg a rule separates them.
   import Field from "./Field.svelte";
   import { periodCounts } from "./periodcounts.js";
   import Seg from "./Seg.svelte";
 
   let {
-    t, D,
+    t, D, grouped = false,
     task = $bindable(), algo = $bindable(), seed = $bindable(),
     color = $bindable(), win = $bindable(), markers = $bindable(), shade = $bindable(), flow = $bindable(), commonArrowScale = $bindable(),
   } = $props();
@@ -27,12 +28,13 @@
   const algoOpts = $derived(Object.keys(t.algos).map((k) => ({ v: k, label: t.algos[k], disabled: (k.startsWith("ga-") && !moons) || (task === "mnist" && k === "cma") })));
 </script>
 
+{#if grouped}<h2 class="group-head">{t.run}</h2>{/if}
 <Field label={t.task}><Seg small wrap bind:value={task} options={Object.keys(t.tasks).map((k) => ({ v: k, label: t.tasks[k] }))} /></Field>
 <Field label={t.algo} hint={!moons || task === "mnist" ? t.algoNote : ""}>
   <Seg vertical bind:value={algo} options={algoOpts} />
 </Field>
 <Field label={t.seed}><Seg small bind:value={seed} options={["42", "7", "123"].map((s) => ({ v: s, label: s }))} /></Field>
-<hr style="border-color:var(--line)" />
+{#if grouped}<h2 class="group-head pt-1">{t.view}</h2>{:else}<hr style="border-color:var(--line)" />{/if}
 <Field label={t.color}><Seg small bind:value={color} options={Object.keys(t.colors).map((k) => ({ v: k, label: t.colors[k] }))} /></Field>
 <Field label={t.window} hint={windowHint}>
   <Seg small wrap bind:value={win} options={Object.keys(t.windows).map((k) => ({ v: k, label: t.windows[k] }))} />
