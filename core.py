@@ -16,6 +16,11 @@ import numpy as np
 from scipy.optimize import linear_sum_assignment
 from scipy.spatial.distance import cdist
 
+# Base of the stability bootstrap seed in the dissertation pipeline
+# (beyond-fitness-curves src/visualizations/field_postmatching_audit.py): a run with seed s
+# uses numpy.random.default_rng(BOOTSTRAP_RANDOM_STATE + s).
+BOOTSTRAP_RANDOM_STATE = 20260714
+
 
 def joint_umap(weights: np.ndarray, seed: int = 42) -> np.ndarray:
     """One UMAP fitted to every individual of every generation (raw weights)."""
@@ -161,7 +166,16 @@ def stable_cells(per_t, eligible, n_boot: int = 500, block: int = 5, seed: int =
     transitions (blocks of 5, 500 resamples; all segments of a transition stay together).
     Stable: 2.5th percentile of the projection on the observed direction is positive,
     >= 95% of bootstrap vectors lie in the same half-plane, and the 95th percentile of
-    the angular deviation is <= 45 degrees."""
+    the angular deviation is <= 45 degrees.
+
+    A resample in which the cell receives no segment has no mean vector; it is left out of
+    all three statistics, so the 95% fraction is taken over the non-empty resamples. A
+    non-empty resample whose mean vector is exactly zero has projection 0: it counts as a
+    failure in the half-plane fraction and enters the 2.5th percentile, but its angle is
+    undefined and it is left out of the angular percentile. Both rules follow
+    bootstrap_cell_uncertainty in the dissertation pipeline, which tests the mean length
+    against 1e-15 instead of exact zero. The generator is numpy.random.default_rng(seed);
+    build_data passes BOOTSTRAP_RANDOM_STATE + run seed."""
     if not eligible.any():
         return np.zeros_like(eligible, dtype=bool)
     A = per_t.shape[0]
@@ -202,8 +216,8 @@ def window_field(
     """Cell field of the transitions ts. count, n_trans and the mean (u, v) use every
     displacement; disp = 1 - R uses only the displacements of non-zero length, since a
     zero displacement has no direction. Eligible: count >= min_cnt and n_trans >= min_nt.
-    Stable: see stable_cells, whose bootstrap generator is default_rng(0) unless a seed is
-    given."""
+    Stable: see stable_cells, whose bootstrap generator is default_rng(seed), with seed 0
+    unless one is given (build_data passes BOOTSTRAP_RANDOM_STATE + run seed)."""
     su, sv, cnt, nt, ru, rv, mc, per_t = _cell_arrays(tr, ts, grid)
     with np.errstate(invalid="ignore", divide="ignore"):
         u = np.where(cnt > 0, su / cnt, np.nan)

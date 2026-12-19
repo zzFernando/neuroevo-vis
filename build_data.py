@@ -161,7 +161,7 @@ def build_one(task, algo, seed, rec=None):
     wins, flows = {}, {}
     for name, span in windows_for(z.shape[0] - 1).items():
         ts = list(range(z.shape[0] - 1)) if span is None else list(range(*span))
-        f = core.window_field(tr, ts, GRID)
+        f = core.window_field(tr, ts, GRID, seed=core.BOOTSTRAP_RANDOM_STATE + seed)
         wins[name] = field_json(f)
         gx, gy, U, V, S, bw = core.smoothed_flow(tr, ts, hexpos, 32, GRID)
         flows[name] = {"u": nn(U, 4), "v": nn(V, 4), "s": nn(S, 3)}
