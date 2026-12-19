@@ -406,6 +406,55 @@ if (!updateDesktop) {
     }
 
     if (phone) {
+      test(`${profile.name}: a selection opens its detail in a sheet that leaves the map and the bar usable`, () =>
+        withProfile(profile, async (page) => {
+          const run = await openViewer(page);
+          await selectMarker(page, run, "tap");
+          const sheet = page.getByRole("dialog", { name: labels.sel.individual(0, run.T - 1), exact: true });
+          await sheet.waitFor({ timeout });
+          const panel = page.locator("dialog.detail-sheet .sheet-panel");
+          const bar = page.getByRole("group", { name: labels.timeline, exact: true });
+          // the map is scrolled into the space above the sheet in the next frame
+          await page.waitForFunction((el) => {
+            const map = el.getBoundingClientRect(), top = document.querySelector("dialog.detail-sheet .sheet-panel").getBoundingClientRect().top;
+            return map.top >= 0 && map.bottom <= top;
+          }, await canvasAfterHeading(page, labels.map).elementHandle(), { timeout: 2_000 })
+            .catch(() => assert.fail("Keep the whole map in view above the sheet at peek height"));
+          const peek = await panel.boundingBox();
+          const barBox = await bar.boundingBox();
+          assert.ok(Math.abs(peek.y + peek.height - barBox.y) <= 1, "Dock the sheet on top of the generation bar");
+          assert.equal(await sheet.evaluate((el) => el.matches(":modal")), false, "Leave the page usable at peek height");
+
+          // the bar changes the generation while the detail stays open, and the sheet's actions work
+          const slider = bar.getByRole("slider", { name: labels.generationLabel, exact: true });
+          await slider.tap({ position: { x: 1, y: (await slider.boundingBox()).height / 2 } });
+          assert.equal(await slider.inputValue(), "0");
+          await sheet.getByRole("button", { name: labels.sel.goto, exact: true }).tap();
+          assert.equal(await slider.inputValue(), String(run.T - 1));
+          await sheet.getByRole("button", { name: labels.sel.selectParent, exact: true }).tap();
+          const parent = run.parent[(run.T - 1) * run.N];
+          const parentSheet = page.getByRole("dialog", { name: labels.sel.individual(parent, run.T - 2), exact: true });
+          await parentSheet.waitFor({ timeout });
+
+          // expanded, the sheet is modal and its canvas is drawn at the device resolution
+          await parentSheet.getByRole("button", { name: labels.sel.expand, exact: true }).tap();
+          await page.waitForFunction(() => document.querySelector("dialog.detail-sheet")?.matches(":modal"), null, { timeout });
+          assert.ok((await panel.boundingBox()).height > peek.height, "Expand the sheet");
+          const task = canvasAfterHeading(page, labels.sel.task);
+          await waitForPaint(task);
+          // draw.js fit() renders at the device pixel ratio, capped at 2
+          await page.waitForFunction((el) => Math.abs(el.width - Math.round(el.clientWidth * Math.min(2, devicePixelRatio))) <= 1,
+            await task.elementHandle(), { timeout });
+          await parentSheet.getByRole("button", { name: labels.sel.collapse, exact: true }).tap();
+          await page.waitForFunction(() => !document.querySelector("dialog.detail-sheet")?.matches(":modal"), null, { timeout });
+
+          await parentSheet.getByRole("button", { name: labels.sel.expand, exact: true }).focus();
+          await page.keyboard.press("Escape");
+          await parentSheet.waitFor({ state: "hidden", timeout });
+          await page.getByText(labels.sel.emptyTouch, { exact: true }).waitFor({ timeout });
+        }),
+      );
+
       test(`${profile.name}: the generation bar plays and scrubs by touch without hiding content`, () =>
         withProfile(profile, async (page) => {
           const run = await openViewer(page);

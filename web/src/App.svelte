@@ -57,6 +57,11 @@
 
   // below lg the run controls live in a bottom sheet and the long texts start collapsed
   let wide = $state(wideLayout.matches), controlsOpen = $state(false), controlsButton = $state();
+  // below lg the selected individual is shown in a sheet: a non-modal peek above the generation
+  // bar, which keeps the map and the bar usable, or expanded to a modal sheet
+  let detailExpanded = $state(false), barHeight = $state(0);
+  const detailOpen = $derived(!wide && !!sel && !!D);
+  $effect(() => { if (!detailOpen) detailExpanded = false; });
   $effect(() => {
     const update = () => { wide = wideLayout.matches; if (wide) controlsOpen = false; };
     wideLayout.addEventListener("change", update);
@@ -214,6 +219,21 @@
   }
   function pick(g, i) { sel = { g, i }; gen = g; }
 
+  // when the detail sheet opens at peek height, scroll the joint map into the space above it
+  let detailWasOpen = false;
+  $effect(() => {
+    const opened = detailOpen && !detailWasOpen;
+    detailWasOpen = detailOpen;
+    if (!opened) return;
+    requestAnimationFrame(() => {
+      const sheet = document.querySelector("dialog.detail-sheet .sheet-panel");
+      if (!sheet || !mapEl) return;
+      const map = mapEl.getBoundingClientRect(), top = sheet.getBoundingClientRect().top;
+      const by = Math.min(map.top - 8, map.bottom - (top - 8));
+      if (by > 0) scrollBy({ top: by, behavior: "instant" });
+    });
+  });
+
   // keyboard path to a selection: an index in the current generation, or its best or worst member
   let pickNo = $state(1);
   function pickExtreme(best) {
@@ -286,7 +306,9 @@
 
 <Backdrop {dark} />
 
-<div class="mx-auto max-w-[1480px] px-4 sm:px-6 pt-3 pb-4 lg:py-6" class:genbar-pad={!wide}>
+<!-- below lg the page keeps clear of the generation bar and, at peek height, of the detail sheet -->
+<div class="mx-auto max-w-[1480px] px-4 sm:px-6 pt-3 pb-4 lg:py-6" class:genbar-pad={!wide}
+  style:padding-bottom={detailOpen && !detailExpanded ? `calc(${barHeight}px + 36svh + 1rem)` : null}>
   <Header {t} bind:lang bind:dark />
 
   <div class="grid gap-4 lg:gap-5 lg:grid-cols-[300px_1fr]">
@@ -323,9 +345,18 @@
       </div>
 
       <!-- selected individual -->
-      {#if sel && D}
+      {#if !wide && D}
+        <Sheet bind:open={() => detailOpen, (v) => { if (!v) sel = null; }} modal={detailExpanded} offset={barHeight}
+          title={sel ? t.sel.individual(sel.i, sel.g) : ""} closeLabel={t.sel.clear} height={detailExpanded ? "85dvh" : "36svh"} class="detail-sheet">
+          {#snippet actions()}
+            <button type="button" class="sheet-close card" aria-expanded={detailExpanded} aria-label={detailExpanded ? t.sel.collapse : t.sel.expand}
+              onclick={() => (detailExpanded = !detailExpanded)}>{detailExpanded ? "⌄" : "⌃"}</button>
+          {/snippet}
+          {#if sel}<Detail {D} {sel} w={wsel} data={dataset} {wfail} {t} {dark} embedded onpick={pick} ongoto={(g) => (gen = g)} onclear={() => (sel = null)} />{/if}
+        </Sheet>
+      {/if}{#if sel && D && wide}
         <Detail {D} {sel} w={wsel} data={dataset} {wfail} {t} {dark} onpick={pick} ongoto={(g) => (gen = g)} onclear={() => (sel = null)} />
-      {:else if D}
+      {:else if D && !sel}
         <div class="card px-5 py-4 text-sm muted flex items-center gap-3"><span class="text-lg">☝</span><span class="[@media(pointer:coarse)]:hidden">{t.sel.empty}</span><span class="hidden [@media(pointer:coarse)]:inline">{t.sel.emptyTouch}</span></div>
       {/if}
 
@@ -346,4 +377,4 @@
   </div>
 </div>
 
-{#if !wide}<GenerationBar {t} {playing} {lastGen} bind:gen ontoggle={togglePlay} />{/if}
+{#if !wide}<GenerationBar {t} {playing} {lastGen} bind:gen bind:height={barHeight} ontoggle={togglePlay} />{/if}

@@ -1,19 +1,24 @@
 <script>
-  // Bottom sheet built on a modal <dialog>: the browser makes the rest of the page inert and
-  // closes it on Escape. This component adds a close button, keeps Tab inside the sheet, locks
-  // the page scroll while open and returns focus to `opener` (Safari does not focus a tapped
-  // button, so the active element cannot stand in for it) or else to the element that had focus.
-  let { open = $bindable(false), opener = null, title, closeLabel, height = "auto", children } = $props();
+  // Bottom sheet built on a <dialog>. Modal (the default): the browser makes the rest of the
+  // page inert and closes it on Escape; this component adds a close button, keeps Tab inside the
+  // sheet and locks the page scroll. With modal = false the sheet is a non-modal panel `offset`
+  // px above the bottom of the viewport (for example above the generation bar), the page stays
+  // usable and Escape inside the sheet closes it. Either way focus returns on close to `opener`
+  // (Safari does not focus a tapped button, so the active element cannot stand in for it) or
+  // else to the element that had focus. `modal` may change while the sheet is open.
+  let { open = $bindable(false), modal = true, offset = 0, opener = null, title, closeLabel, height = "auto", class: cls = "", actions, children } = $props();
   let el, returnTo = null, scrollLock = null;
   const titleId = $props.id();
 
   $effect(() => {
     if (!el) return;
-    if (open && !el.open) {
-      returnTo = opener ?? document.activeElement;
-      lockScroll();
-      el.showModal();
-    } else if (!open && el.open) el.close();
+    const want = open ? (modal ? "modal" : "panel") : "closed";
+    const have = !el.open ? "closed" : el.matches(":modal") ? "modal" : "panel";
+    if (want === have) return;
+    if (have === "closed") returnTo = opener ?? document.activeElement;
+    if (have !== "closed") el.close();  // closing, or reopening in the other mode
+    if (want === "modal") { lockScroll(); el.showModal(); }
+    else { unlockScroll(); if (want === "panel") el.show(); }
   });
 
   // The body is fixed at its scroll offset, which stops touch and wheel scrolling of the page
@@ -41,8 +46,9 @@
     returnTo = null;
   }
 
-  function trap(e) {
-    if (e.key !== "Tab") return;
+  function onkeydown(e) {
+    if (e.key === "Escape" && !el.matches(":modal")) { e.preventDefault(); open = false; return; }
+    if (e.key !== "Tab" || !el.matches(":modal")) return;
     const items = [...el.querySelectorAll("button, [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex='-1'])")]
       .filter((n) => n.getClientRects().length);
     if (!items.length) return;
@@ -64,11 +70,13 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-<dialog bind:this={el} class="sheet" aria-labelledby={titleId} {onclose} onkeydown={trap} {onclick} style="--sheet-h:{height}">
-  <div class="sheet-panel card">
+<dialog bind:this={el} class="sheet {cls}" aria-labelledby={titleId} {onclose} {onkeydown} {onclick} style="--sheet-h:{height}"
+  style:bottom={!modal && offset ? `${offset}px` : null} style:z-index={modal ? null : 35}>
+  <div class="sheet-panel card" style:padding-bottom={!modal && offset ? "0" : null}>
     <div class="sheet-head">
       <span class="sheet-grip" aria-hidden="true"></span>
-      <h2 id={titleId} class="font-semibold">{title}</h2>
+      <h2 id={titleId} class="font-semibold min-w-0 flex-1">{title}</h2>
+      {@render actions?.()}
       <button type="button" class="sheet-close card" onclick={() => (open = false)} aria-label={closeLabel}>✕</button>
     </div>
     <div class="sheet-body">{@render children()}</div>
