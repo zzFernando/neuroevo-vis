@@ -171,6 +171,16 @@ function arrow(ctx, x0, y0, x1, y1, color, w) {
   ctx.lineTo(x1 - hh * Math.cos(a + 0.45), y1 - hh * Math.sin(a + 0.45)); ctx.closePath(); ctx.fill();
 }
 
+export function arrowScaleMaximum(windows, win, common) {
+  let maximum = 0;
+  for (const period of common ? Object.values(windows) : [windows[win]]) {
+    for (let k = 0; k < period.u.length; k++) {
+      if (period.tier[k] >= 2) maximum = Math.max(maximum, Math.hypot(period.u[k], period.v[k]));
+    }
+  }
+  return maximum;
+}
+
 // returns the mapper so the caller can translate pointer positions into cells
 export function drawField(canvas, D, o) {
   const { ctx, w, h } = fit(canvas), G = D.grid, W = D.windows[o.win], N = D.N, g = o.gen;
@@ -185,8 +195,8 @@ export function drawField(canvas, D, o) {
       : `rgba(42,157,143,${0.07 + 0.6 * Math.sqrt(c / maxc)})`;
     ctx.fillRect(x, y, cw * m.s + 0.6, ch * m.s + 0.6);
   }
-  let sp = 0; for (let k = 0; k < W.u.length; k++) if (W.tier[k] >= 2) sp = Math.max(sp, Math.hypot(W.u[k], W.v[k]));
-  const scale = sp ? (0.95 * cw * m.s) / sp : 1;
+  const referenceLength = 0.95 * cw * m.s;
+  const scale = o.arrowMaximum ? referenceLength / o.arrowMaximum : 1;
   for (let iy = 0; iy < G; iy++) for (let ix = 0; ix < G; ix++) {
     const k = iy * G + ix, t = W.tier[k]; if (t < 2) continue;
     const cx = m.X(D.xc[ix]), cy = m.Y(D.yc[iy]), dx = W.u[k] * scale, dy = -W.v[k] * scale;
@@ -205,7 +215,7 @@ export function drawField(canvas, D, o) {
     ctx.strokeStyle = "#2a9d8f"; ctx.lineWidth = 2;
     ctx.strokeRect(m.X(b.x0 + ix * cw), m.Y(b.y0 + (iy + 1) * ch), cw * m.s, ch * m.s);
   }
-  return { m, cw, ch, b };
+  return { m, cw, ch, b, referenceLength };
 }
 
 export function drawCurve(canvas, D, o) {

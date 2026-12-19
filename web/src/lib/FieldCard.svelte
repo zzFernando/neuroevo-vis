@@ -2,7 +2,8 @@
   // Displacement field card: canvas, tooltip, live region for keyboard inspection, legend and hint.
   // App.svelte draws the canvas and handles the pointer and keys.
   let lastPointerUp = "";
-  let { t, dark, hover = $bindable(), tip, cellInfo, fieldEl = $bindable(), onfieldmove, onfieldtap, onfieldkey } = $props();
+  let { t, dark, commonArrowScale, arrowMaximum, referenceLength, hover = $bindable(), tip, cellInfo, fieldEl = $bindable(), onfieldmove, onfieldtap, onfieldkey } = $props();
+  const headLength = $derived(Math.min(5, referenceLength));
   function onTap(event) {
     // Older Safari sends a plain MouseEvent after dispatching pointerup.
     const pointerType = event.pointerType || (event.detail > 0 ? lastPointerUp : "");
@@ -12,7 +13,19 @@
 </script>
 
 <section class="card p-4">
-  <h2 class="font-semibold">{t.field}</h2>
+  <div class="flex flex-wrap items-baseline justify-between gap-x-2">
+    <h2 class="font-semibold">{t.field}</h2>
+    <span class="inline-flex flex-wrap items-center gap-x-1.5 text-xs muted">
+      {commonArrowScale ? t.arrowScaleRun : t.arrowScalePeriod}
+      {#if arrowMaximum > 0 && referenceLength > 0}
+        <svg aria-hidden="true" width={referenceLength + 2} height="10">
+          <path d={`M1 5 H${referenceLength + 1} M${referenceLength + 1 - headLength} 2 L${referenceLength + 1} 5 L${referenceLength + 1 - headLength} 8`}
+            fill="none" stroke="currentColor" stroke-linecap="round" />
+        </svg>
+        <span>{t.arrowReference(arrowMaximum)}</span>
+      {/if}
+    </span>
+  </div>
   <p class="text-sm muted mb-3">{t.fieldSub}</p>
   <!-- The wrapper takes focus and the keys, since a canvas cannot have an interactive role.
        ARIA "application" hands the keys to this element; Svelte counts it as non-interactive. -->
