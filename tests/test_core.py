@@ -43,6 +43,24 @@ def test_hex_declutter_gives_every_point_its_own_site():
     assert len(np.unique(np.round(h.reshape(-1, 2), 9), axis=0)) == T * N
 
 
+def test_hex_declutter_places_each_anchor_on_the_nearest_free_site():
+    # A dense cluster fills many lattice rings around its centre; the former box search
+    # placed about 100 of these anchors on a free site that was not the nearest (#13).
+    rng = np.random.default_rng(0)
+    z = np.concatenate([rng.normal(0, 0.01, (6, 100, 2)), rng.uniform(-1, 1, (6, 4, 2))], axis=1)
+    h = core.hex_declutter(z).reshape(-1, 2)
+    pts = z.reshape(-1, 2)
+    fx, fy, order = core._hex_lattice(pts, 0.0105)
+    free = np.ones(fx.size, dtype=bool)
+    for i in order:
+        site = np.flatnonzero((fx == h[i, 0]) & (fy == h[i, 1]))
+        assert site.size == 1 and free[site[0]]
+        d = (fx - pts[i, 0]) ** 2 + (fy - pts[i, 1]) ** 2
+        assert d[site[0]] == d[free].min()
+        free[site[0]] = False
+    assert np.array_equal(core.hex_declutter(z).reshape(-1, 2), h)
+
+
 def test_coherent_drift_gives_stable_cells_pointing_along_the_drift():
     z = drifting_population()
     tr = core.collect_transitions(z, z, grid=22)
@@ -178,13 +196,32 @@ def test_smoothed_flow_uses_display_anchors_and_original_displacements():
 
     np.testing.assert_array_equal(gx, [10.0, 10.5, 11.0])
     np.testing.assert_array_equal(gy, [20.0, 21.0, 22.0])
-    assert bw == pytest.approx(1.35)
+    # Cell sides 0.5 and 1.0 of a 2 x 2 grid over the display extent; their mean is 0.75.
+    assert bw == pytest.approx(1.35 * 0.75)
     assert u.shape == v.shape == sup.shape == (3, 3)
     np.testing.assert_array_equal(v, 0)
     assert sup.max() == pytest.approx(1.0)
     # At x=10.5, y=20 the moving pair is centered on the sample and
     # the stationary pair is sqrt(4.25) display units away.
     assert u[0, 1] == pytest.approx(1 / (1 + np.exp(-4.25 / (2 * bw**2))))
+
+
+def test_smoothed_flow_bandwidth_follows_dissertation_rule():
+    # display_anchored_transport_field (beyond-fitness-curves) uses 1.35 times the mean
+    # of the two cell sides of a grid x grid grid over the display extent.
+    rng = np.random.default_rng(3)
+    z = rng.normal(size=(3, 6, 2))
+    hexpos = z * [8.0, 0.5] + [3.0, -2.0]  # elongated display extent
+    tr = core.collect_transitions(z, hexpos)
+    *_, bw = core.smoothed_flow(tr, [0, 1], hexpos, n=5, grid=22)
+    shown = hexpos.reshape(-1, 2)
+    low, high = shown.min(axis=0), shown.max(axis=0)
+    edges_x = np.linspace(low[0], high[0], 23)
+    edges_y = np.linspace(low[1], high[1], 23)
+    cell_size = 0.5 * (float(np.mean(np.diff(edges_x))) + float(np.mean(np.diff(edges_y))))
+    assert bw == 1.35 * cell_size
+    span = high - low
+    assert bw < 1.35 * span.max() / 22
 
 
 def test_summary_stats_exact():

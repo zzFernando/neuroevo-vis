@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+from scipy.stats import rankdata
 
 import core
 
@@ -147,6 +148,16 @@ def export_extras(task, algo, seed, name, d=None, rec=None):
     p.write_text(json.dumps(data, separators=(",", ":")))
 
 
+def fitness_rank(fit):
+    """Rank of each fitness over the whole run, scaled to [0, 1].
+
+    Equal fitness values receive the mean of the ranks they occupy, so the rank of an
+    individual does not depend on the storage order of the population.
+    """
+    fit = np.asarray(fit, dtype=float).ravel()
+    return (rankdata(fit, method="average") - 1) / max(fit.size - 1, 1)
+
+
 def build_one(task, algo, seed, rec=None):
     if rec is None:
         rec = np.load(run_file(task, algo, seed))
@@ -157,11 +168,11 @@ def build_one(task, algo, seed, rec=None):
     tr = core.collect_transitions(z, hexpos, GRID)
     best = fit.max(axis=1)
     # fitness rank over ALL individuals of the run, as in the dissertation
-    flat = fit.ravel().argsort().argsort() / (fit.size - 1)
+    flat = fitness_rank(fit)
     wins, flows = {}, {}
     for name, span in windows_for(z.shape[0] - 1).items():
         ts = list(range(z.shape[0] - 1)) if span is None else list(range(*span))
-        f = core.window_field(tr, ts, GRID)
+        f = core.window_field(tr, ts, GRID, seed=core.BOOTSTRAP_RANDOM_STATE + seed)
         wins[name] = field_json(f)
         gx, gy, U, V, S, bw = core.smoothed_flow(tr, ts, hexpos, 32, GRID)
         flows[name] = {"u": nn(U, 4), "v": nn(V, 4), "s": nn(S, 3)}
