@@ -274,8 +274,10 @@ index `g × N + i`, and a coordinate pair at `2 (g × N + i)` (x) and `2 (g × N
 the flow lattice. A transition `t` joins generations `t` and `t + 1`; windows are
 half-open ranges of transitions. `null` marks a value that is undefined, never a missing
 key. Numbers are rounded at export (Section 4.5, `parameters.decimals`); the field is
-computed from unrounded coordinates, so a marker drawn from the rounded `z` near a cell
-edge can lie in the neighbouring cell.
+computed from unrounded coordinates. With the 3 decimals of `z` in version 1.0.0, a marker
+drawn from the rounded `z` near a cell edge can lie in the neighbouring cell, and a field
+recomputed from it does not reproduce every tier; the 6 decimals of `z` written by
+`build_data.py` from version 1.1.0 reproduce them for the 63 published runs (Section 4.5).
 
 ### 4.2 Keys of version 1.0.0
 
@@ -312,7 +314,7 @@ individual of the run in both directions, `best_fitness` is the best value of ea
 generation, and the viewer's best and worst individual of a generation are the best and
 worst according to the direction. The viewer labels show the raw values together with
 `run.fitness.name`, so that a minimised loss is shown as a loss and not as its negation.
-Today `build_data.py` implements only `maximize`; the viewer follows the direction for the
+`build_data.build_one` implements both directions; the viewer follows the direction for the
 best and worst individual and the rank within a generation, and names the fitness after
 `run.fitness.name`.
 
@@ -365,8 +367,9 @@ Some features read files next to the run JSON. Today their names are derived fro
 Specified: for a run built by the tool, the side files are named after `id`
 (`<id>.w.bin`, `<id>.w8.bin`, `<id>.data.json`, `<id>.mnist.bin`), so that runs from
 different sources cannot collide, and a 1.1.0 file declares them in its `files` block
-(Section 4.5). For a file without `files`, the viewer derives the names of the table
-above, which remain valid for version 1.0.0 files.
+(Section 4.5). `build_data.py` writes the `files` block with the names of the table above,
+which the published runs keep. For a file without `files`, the viewer derives the names of
+the table above, which remain valid for version 1.0.0 files.
 
 **Opening a run from disk.** The user selects, or drops onto the page, the run JSON
 together with its side files, or a folder that contains them. The viewer matches the
@@ -437,7 +440,8 @@ is listed; the tool uses these defaults unless the manifest overrides them.
 `decimals` maps each exported array or value to the number of decimal places to which it is
 rounded. Its keys are dotted paths in the run JSON, where a path through `windows` or
 `flow.fields` stands for all four periods. All of them are required in 1.1.0; the values
-used for `data-v1` are:
+used for `data-v1` are listed below. From version 1.1.0, `build_data.py` writes `z` with 6
+decimals and every other key as listed.
 
 | Key | Decimals | Key | Decimals |
 |---|---|---|---|
@@ -454,8 +458,16 @@ used for `data-v1` are:
 
 `wscale` is not rounded, and `wq` follows its own rule (7 decimals when at least 1e-3,
 7 significant digits otherwise), so neither has a key. The schema requires the keys but
-does not fix their values, so that issue #49 may change the precision of `z` within
-version 1.
+does not fix their values, so that the precision may change within version 1.
+
+Issue #49 raised the precision of `z` from 3 to 6 decimals, so that the field can be
+recomputed from the exported `z`. For the 63 published runs, the field of each of the 252
+periods (63 runs, four periods) was computed with the `core.py` of #49 from the unrounded
+joint UMAP coordinates and from the same coordinates rounded to 3, 4, 5 and 6 decimals. The
+counts, transition counts or tiers differed in 181, 39, 6 and 0 periods, and 56, 3, 0 and
+0 cells changed tier. At 6 decimals, `u`, `v` or `disp` still differ at their exported
+precision in 55 periods, which is consistent with values near a rounding boundary. This is a
+property of these runs, not a guarantee for other inputs.
 
 **`provenance`** records what produced the file:
 

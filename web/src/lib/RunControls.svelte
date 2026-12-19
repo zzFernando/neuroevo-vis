@@ -2,6 +2,7 @@
   // The run and display control groups; the enclosing container belongs to App.svelte. With
   // `grouped` (the sidebar from lg up) each group has a heading; below lg a rule separates them.
   import Field from "./Field.svelte";
+  import { periodCounts } from "./periodcounts.js";
   import Seg from "./Seg.svelte";
   import { hiddenNotes, runVersion } from "./runfile.js";
 
@@ -26,6 +27,7 @@
     if (win === "middle") return t.windowHelp.span(earlyEnd + 1, middleEnd);
     return t.windowHelp.span(middleEnd + 1, lastGen);
   });
+  const counts = $derived(D ? periodCounts(D, win) : null);
   let fileInput = $state(), folderInput = $state();
   function chosen(e) {
     const files = [...e.currentTarget.files];
@@ -79,7 +81,10 @@
 </div>
 {#if grouped}<h2 class="group-head pt-1">{t.view}</h2>{:else}<hr style="border-color:var(--line)" />{/if}
 <Field label={t.color}><Seg small bind:value={color} options={Object.keys(t.colors).map((k) => ({ v: k, label: t.colors[k] }))} /></Field>
-<Field label={t.window} hint={windowHint}><Seg small wrap bind:value={win} options={Object.keys(t.windows).map((k) => ({ v: k, label: t.windows[k] }))} /></Field>
+<Field label={t.window} hint={windowHint}>
+  <Seg small wrap bind:value={win} options={Object.keys(t.windows).map((k) => ({ v: k, label: t.windows[k] }))} />
+  {#if counts}<div class="period-counts text-xs leading-snug">{t.periodCounts(counts)}</div>{/if}
+</Field>
 <Field label={t.markers}><Seg small bind:value={markers} options={Object.keys(t.markersOpt).map((k) => ({ v: k, label: t.markersOpt[k] }))} /></Field>
 <Field label={t.shade}><Seg small bind:value={shade} options={Object.keys(t.shades).map((k) => ({ v: k, label: t.shades[k] }))} /></Field>
 <label class="switch flex items-center justify-between gap-3 text-sm font-medium cursor-pointer select-none">
