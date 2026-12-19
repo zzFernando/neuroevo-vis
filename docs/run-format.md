@@ -262,7 +262,8 @@ the 63 published runs of data release `data-v1`; they carry no `schema_version`.
 values of `data-v1` were computed before pull requests #108, #110 and #111, so its `hex`,
 `fitness_rank` (ordinal ranks, ties ordered by `numpy.argsort`) and `flow` differ from what
 the current code produces; the format is the same. Version
-1.1.0 adds the keys of Section 4.5. The schema accepts both: the keys added in 1.1.0 are
+1.1.0 adds the keys of Section 4.5. Data release `data-v2` holds the same 63 runs in
+version 1.1.0, built with the current code, including the bootstrap seed of #106. The schema accepts both: the keys added in 1.1.0 are
 required only when `schema_version` is present.
 
 ### 4.1 Conventions
@@ -392,8 +393,8 @@ least 1.
 **`summary.by_window`** has the four periods, each an object with `supported_cells`,
 `eligible_cells` and `stable_cells` computed from the tiers of that period, as issue #49
 proposes. The existing counts of `summary` remain those of `all`, so a 1.0.0 reader shows
-the same numbers as before. In `data-v1`, `moons_ga_42` has 17, 15 and 5 stable cells in
-the early, middle and late periods (#49).
+the same numbers as before. In `data-v2`, `moons_ga_42` has 18, 15 and 9 stable cells in
+the early, middle and late periods (17, 15 and 5 with the tiers of `data-v1`).
 
 **`parameters`** records every pipeline parameter used. The dissertation default of each
 is listed; the tool uses these defaults unless the manifest overrides them.
@@ -507,10 +508,10 @@ current environment (`pixi.lock`):
   "schema_version": "1.1.0",
   "summary": {
     "by_window": {
-      "all": {"supported_cells": 208, "eligible_cells": 107, "stable_cells": 40},
-      "early": {"supported_cells": 71, "eligible_cells": 32, "stable_cells": 17},
+      "all": {"supported_cells": 208, "eligible_cells": 107, "stable_cells": 42},
+      "early": {"supported_cells": 71, "eligible_cells": 32, "stable_cells": 18},
       "middle": {"supported_cells": 97, "eligible_cells": 34, "stable_cells": 15},
-      "late": {"supported_cells": 76, "eligible_cells": 36, "stable_cells": 5}
+      "late": {"supported_cells": 76, "eligible_cells": 36, "stable_cells": 9}
     }
   },
   "parameters": {
@@ -522,7 +523,7 @@ current environment (`pixi.lock`):
                   "angle_percentile": 95, "max_angle_deg": 45}
   },
   "provenance": {
-    "generator": {"name": "neuroevo-vis", "version": "1.0.28", "commit": "6116149"},
+    "generator": {"name": "neuroevo-vis", "version": "1.0.29-4-ga1217e3", "commit": "a1217e3"},
     "software": {"python": "3.11.15", "numpy": "1.26.4", "scipy": "1.17.1",
                  "umap-learn": "0.5.7", "numba": "0.64.0"},
     "input": {"file": "moons_simple_ga_tuned_seed42.npz",
@@ -532,7 +533,7 @@ current environment (`pixi.lock`):
 }
 ```
 
-The counts of `by_window` are computed from the tiers of `data-v1`. The example is
+The values are those of `moons_ga_42` in `data-v2`, except that `commit` is abbreviated. The example is
 abridged: `summary` shows only `by_window`, and `parameters` shows two of its eight
 blocks. A complete synthetic file is
 `tests/fixtures/run_v1_1.json`.

@@ -158,7 +158,7 @@ exports to be present.
 `build-data` writes two outputs, neither of which is committed:
 
 - `site/data/`: the runs, the 2D datasets, the int16 weights of the 2D tasks and the MNIST
-  subsets (about 42 MB). Vite copies it into `web/dist/data`.
+  subsets (about 43 MB). Vite copies it into `web/dist/data`.
 - `weights/`: the int8 weights of every MNIST individual (about 600 MB). The viewer reads
   one individual with an HTTP range request to `VITE_WEIGHTS_BASE` (default `weights/`),
   so these files must be served by a host that honours `Range` and sends CORS headers.
