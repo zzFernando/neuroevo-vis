@@ -90,6 +90,7 @@
     <div class="rounded-xl p-3" style="background:var(--bg);border:1px solid var(--line)" title={fitnessHelp}>
       <div class="text-[11px] font-semibold uppercase tracking-wider muted">{s.fitness}</div>
       <div class="text-xl font-bold tabular-nums">{fit === undefined ? "–" : fit.toFixed(3)}</div>
+      {#if D.run?.fitness}<div class="fitness-name text-[11px] muted leading-tight mt-0.5">{fitnessHelp}</div>{/if}
     </div>
     <div class="rounded-xl p-3" style="background:var(--bg);border:1px solid var(--line)">
       <div class="text-[11px] font-semibold uppercase tracking-wider muted">{s.rankGen}</div>

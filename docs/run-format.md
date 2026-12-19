@@ -315,8 +315,8 @@ generation, and the viewer's best and worst individual of a generation are the b
 worst according to the direction. The viewer labels show the raw values together with
 `run.fitness.name`, so that a minimised loss is shown as a loss and not as its negation.
 `build_data.build_one` implements both directions; the viewer follows the direction for the
-best and worst individual and the rank within a generation, and names the fitness after
-`run.fitness.name`.
+best and worst individual and the rank within a generation, and shows `run.fitness.name`
+and the direction under the fitness of the selected individual.
 
 `hid` and `wq` occur together. In `data-v1`, `parent` is present exactly when `algo` starts
 with `ga`, `hid` exactly when `task` starts with `mnist`, and `wscale` exactly otherwise;

@@ -445,7 +445,8 @@ if (!updateDesktop) {
       assert.equal(await alert.count(), 0, "Clear the message of the refused file");
       await selectMarker(page, fixture, "click");
       await waitForPaint(canvasAfterHeading(page, labels.sel.task));
-      await page.getByTitle(labels.sel.fitnessDir(fixture.run.fitness.name, true), { exact: true }).waitFor();
+      await page.getByTitle(labels.sel.fitnessDir(fixture.run.fitness.name, true), { exact: true })
+        .getByText(labels.sel.fitnessDir(fixture.run.fitness.name, true), { exact: true }).waitFor();
       await local.getByRole("button", { name: labels.local.close, exact: true }).click();
       await local.waitFor({ state: "detached" });
 
