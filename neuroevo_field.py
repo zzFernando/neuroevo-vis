@@ -14,6 +14,7 @@ import argparse
 import json
 import re
 import sys
+import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -469,6 +470,7 @@ def validate(path, data_dir=None) -> Checked:
                 out.arrays, T = _check_arrays(npz, data, manifest, valid, name, issues)
             _periods(manifest, T, valid, data, issues)
     pops = out.arrays.get("populations")
+    mismatch = False  # V19: the network block is wrong, so W5 would only repeat it
     if "parameters" in valid:
         _check_derived(manifest["parameters"], manifest.get("seed"), T, name, issues)
     network = manifest.get("network") if {"network.layers", "network.activation", "network.output",
@@ -480,11 +482,12 @@ def validate(path, data_dir=None) -> Checked:
             issues.append(Issue("V19", f"{name}: network.layers {_value(layers)} imply {count} weights without biases, "
                                        f"but d = {pops.shape[2]}"))
             network = None
+            mismatch = True
     if network is not None and renderable(network) is None:
         issues.append(Issue("W4", f"{name}: the viewer renders the networks [2, 16, 1] and [784, h, 10] only; the "
                                   "network block is kept, but no network feature is shown"))
     out.dataset = _check_dataset(manifest, base, valid, name, issues)
-    if "dataset.kind" in valid and renderable(network) != manifest["dataset"]["kind"]:
+    if not mismatch and "dataset.kind" in valid and renderable(network) != manifest["dataset"]["kind"]:
         issues.append(Issue("W5", f"{name}: the dataset block needs a network block of a matching architecture to "
                                   "enable a feature"))
     out.manifest = manifest
@@ -598,10 +601,14 @@ def build(checked: Checked, algo=None, names=None):
     pops, fit = arrays["populations"].astype(float), arrays["fitnesses"].astype(float)
     run, record = build_data.run_block(manifest)
     params = build_data.parameters(pops.shape[0] - 1, manifest["seed"], manifest.get("parameters"))
-    out = build_data.build_run(
-        pops, fit, task=manifest.get("task", manifest["id"]), algo=algo or manifest["algorithm"]["name"],
-        seed=manifest["seed"], source=checked.data_path, params=params,
-        direction=manifest["fitness"]["direction"], record=record, run=run, manifest=checked.manifest_path)
+    with warnings.catch_warnings():
+        # umap-learn warns on every seeded fit that it runs single-threaded; the seed is required.
+        warnings.filterwarnings("ignore", message=r"n_jobs value .* overridden to 1 by setting random_state",
+                                category=UserWarning)
+        out = build_data.build_run(
+            pops, fit, task=manifest.get("task", manifest["id"]), algo=algo or manifest["algorithm"]["name"],
+            seed=manifest["seed"], source=checked.data_path, params=params,
+            direction=manifest["fitness"]["direction"], record=record, run=run, manifest=checked.manifest_path)
     out["fitness"] = build_data.nn(arrays["fitnesses"], params["decimals"]["fitness"])
     rid, files, blobs = manifest["id"], {}, {}
     feature = renderable(manifest.get("network"))

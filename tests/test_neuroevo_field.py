@@ -6,6 +6,7 @@ run bundle nor a UMAP fit.
 import hashlib
 import json
 import tomllib
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -146,6 +147,22 @@ def test_manifest_rules_report_their_message(tmp_path, change, rule, message):
         arrays = None
     issues = _messages(_write(tmp_path / "run", manifest, arrays))
     assert (rule, message) in issues, issues
+
+
+def test_v19_does_not_also_report_w5(tmp_path):
+    manifest = _manifest()
+    manifest["network"]["layers"] = [2, 8, 1]
+    assert [i.rule for i in nf.validate(_write(tmp_path / "run", manifest)).issues] == ["V19"]
+
+
+def test_validate_prints_issues_to_stderr_and_the_verdict_to_stdout(tmp_path, capsys):
+    folder = _write(tmp_path / "run", _manifest(network={"layers": [2, 4, 4, 1], "activation": "tanh",
+                                                         "output": "logit", "bias": False, "input_scaling": "none"},
+                                                genome={"kind": "real", "dimension": 28}), _arrays(d=28))
+    assert nf.main(["validate", str(folder)]) == 0
+    captured = capsys.readouterr()
+    assert captured.out == f"{folder / 'run.json'}: valid, 2 warning(s)\n"
+    assert captured.err.splitlines() == [f"{i}" for i in nf.validate(folder).issues]
 
 
 def test_manifest_that_is_not_an_object(tmp_path):
@@ -402,6 +419,20 @@ def test_build_writes_nothing_when_its_output_is_invalid(tmp_path, monkeypatch, 
     assert nf.main(["build", str(folder), "--out", str(tmp_path / "out")]) == 1
     assert not (tmp_path / "out").exists()
     assert "summary.stable_cells disagrees with the tiers" in capsys.readouterr().err
+
+
+def test_build_silences_the_seeded_umap_warning(tmp_path, monkeypatch):
+    def seeded(w, **kw):
+        warnings.warn("n_jobs value 1 overridden to 1 by setting random_state. Use no seed for parallelism.",
+                      UserWarning, stacklevel=1)
+        return _projection(w)
+
+    monkeypatch.setattr(build_data.core, "joint_umap", seeded)
+    folder = _write(tmp_path / "run")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        assert nf.main(["build", str(folder), "--out", str(tmp_path / "out")]) == 0
+    assert caught == []
 
 
 def test_build_stops_on_validation_errors(tmp_path):
