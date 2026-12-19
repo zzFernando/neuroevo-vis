@@ -23,3 +23,16 @@ export function cellAcrossPeriods(D, ix, iy) {
   const k = iy * D.grid + ix;
   return PERIODS.map((win) => ({ win, ...cellValues(D.windows[win], k) }));
 }
+
+// The cell a click at grid position (ix, iy) acts on, or null. A click acts on a cell with data
+// in the current period, and on the pinned cell even where the current period has no data
+// there, so that its dashed outline can always be clicked to unpin it.
+export function clickTarget(count, G, ix, iy, pin) {
+  if (ix < 0 || iy < 0 || ix >= G || iy >= G) return null;
+  if (count[iy * G + ix] > 0 || (pin && pin.ix === ix && pin.iy === iy)) return { ix, iy };
+  return null;
+}
+
+// Whether a key event toggles the pin of the inspected cell: Enter, once per press. A held key
+// repeats keydown with repeat set; acting on those would unpin and pin again in turn.
+export const togglesPin = (e) => e.key === "Enter" && !e.repeat;

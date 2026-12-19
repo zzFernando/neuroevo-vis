@@ -4,7 +4,7 @@
   import { T } from "./lib/i18n.js";
   import { arrowScaleMaximum, drawMap, drawField, drawCurve } from "./lib/draw.js";
   import { nextCell, NAV_KEYS } from "./lib/cellnav.js";
-  import { cellAcrossPeriods } from "./lib/cellpin.js";
+  import { cellAcrossPeriods, clickTarget, togglesPin } from "./lib/cellpin.js";
   import Backdrop from "./lib/Backdrop.svelte";
   import Header from "./lib/Header.svelte";
   import RunControls from "./lib/RunControls.svelte";
@@ -270,19 +270,22 @@
     if (untrack(() => hover?.touch)) hover = null;
   });
 
-  function fieldCellAt(px, py) {
+  // the cell under a point of the canvas; with orPin, also the pinned cell where it has no data
+  function fieldCellAt(px, py, orPin = false) {
     if (!fieldGeo || !D) return;
     const { m, cw, ch, b } = fieldGeo;
     const [x, y] = m.inv(px, py);
-    const ix = Math.floor((x - b.x0) / cw), iy = Math.floor((y - b.y0) / ch), G = D.grid;
-    if (ix < 0 || iy < 0 || ix >= G || iy >= G || !D.windows[win].count[iy * G + ix]) return;
-    return { ix, iy };
+    const ix = Math.floor((x - b.x0) / cw), iy = Math.floor((y - b.y0) / ch);
+    return clickTarget(D.windows[win].count, D.grid, ix, iy, orPin ? pin : null) ?? undefined;
   }
   function onFieldTap(e, pointerType) {
     if (!pointerType) return;
     const r = fieldEl.getBoundingClientRect();
-    const cell = fieldCellAt(e.clientX - r.left - fieldEl.clientLeft, e.clientY - r.top - fieldEl.clientTop);
-    if (pointerType === "mouse") { if (cell) togglePin(cell); return; }  // a click pins; a tap opens the cell card, which pins
+    const px = e.clientX - r.left - fieldEl.clientLeft, py = e.clientY - r.top - fieldEl.clientTop;
+    // a click pins, or unpins the pinned cell even where this period has no data there;
+    // a tap opens the cell card, which pins
+    if (pointerType === "mouse") { const cell = fieldCellAt(px, py, true); if (cell) togglePin(cell); return; }
+    const cell = fieldCellAt(px, py);
     hover = !cell || (hover?.touch && hover.ix === cell.ix && hover.iy === cell.iy)
       ? null : { ...cell, touch: true };
   }
@@ -302,7 +305,7 @@
   function onFieldKey(e) {
     if (!D || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === "Escape") { if (hover) { hover = null; e.preventDefault(); } return; }
-    if (e.key === "Enter") { if (hover) { togglePin(hover); e.preventDefault(); } return; }
+    if (e.key === "Enter") { if (hover) { if (togglesPin(e)) togglePin(hover); e.preventDefault(); } return; }
     if (!NAV_KEYS.includes(e.key)) return;
     e.preventDefault();  // these keys inspect cells here instead of changing the generation
     const W = D.windows[win], G = D.grid, has = (ix, iy) => W.count[iy * G + ix] > 0;

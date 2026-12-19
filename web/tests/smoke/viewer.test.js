@@ -208,6 +208,24 @@ async function withProfile(profile, run) {
 }
 
 if (!updateDesktop) {
+  test("1024px: the tooltip of the rightmost field cell stays inside the field", () =>
+    withProfile({ options: { viewport: { width: 1024, height: 800 }, deviceScaleFactor: 1 } }, async (page) => {
+      const run = await openViewer(page);
+      const { canvas, position } = await fieldCells(page, run);
+      const field = await canvas.elementHandle();
+      await page.getByRole("button", { name: labels.language, exact: true }).click();  // the longer Portuguese labels
+      const G = run.grid, count = run.windows.all.count;
+      let k = -1;
+      for (let q = 0; q < count.length; q++) if (count[q] && (k < 0 || q % G > k % G)) k = q;
+      await field.hover({ position: position(k) });
+      const tooltip = page.locator(".field-keys > div.absolute");
+      await tooltip.waitFor({ timeout });
+      const box = await page.locator(".field-keys").boundingBox(), tip = await tooltip.boundingBox();
+      assert.ok(tip.x >= box.x && tip.x + tip.width <= box.x + box.width + 0.5, `Keep the tooltip inside the field (${tip.x}..${tip.x + tip.width}, field ${box.x}..${box.x + box.width})`);
+      await checkPhoneWidth(page);
+    }),
+  );
+
   test("iPad landscape: the wide viewer has 44px touch targets", () =>
     withProfile({ options: devices["iPad (gen 7) landscape"] }, async (page) => {
       const run = await openViewer(page);
@@ -645,6 +663,35 @@ if (!updateDesktop) {
           await page.keyboard.press("Enter");
           await region.waitFor({ state: "hidden", timeout });
           await page.getByText(labels.pin.unpinned, { exact: true }).waitFor();
+        }),
+      );
+
+      test(`${profile.name}: a pinned cell without data in the period is unpinned by a click, and a held Enter toggles once`, () =>
+        withProfile(profile, async (page) => {
+          const run = await openViewer(page);
+          const { canvas, position } = await fieldCells(page, run);
+          const W = run.windows, G = run.grid;
+          const k = W.all.count.findIndex((c, q) => c > 0 && W.late.count[q] === 0);
+          assert.ok(k >= 0, "The recorded run has a cell with data in All and none Late");
+          await canvas.click({ position: position(k) });
+          const region = await checkPinned(page, run, k, "all");
+          await page.getByRole("radio", { name: labels.windows.late, exact: true }).click();
+          await checkPinned(page, run, k, "late");
+          await canvas.click({ position: position(k) });
+          await region.waitFor({ state: "hidden", timeout });
+          await page.getByText(labels.pin.unpinned, { exact: true }).waitFor();
+
+          // a held Enter sends repeated keydown events; only the first one pins
+          const field = page.getByRole("application", { name: labels.fieldKeys, exact: true });
+          await field.focus();
+          await page.keyboard.press("Home");
+          await page.keyboard.press("Home");
+          let first = -1;
+          for (let iy = G - 1; iy >= 0 && first < 0; iy--) for (let ix = 0; ix < G; ix++) if (W.late.count[iy * G + ix]) { first = iy * G + ix; break; }
+          for (let i = 0; i < 4; i++) await page.keyboard.down("Enter");  // an even count: toggling on each would end unpinned
+          await page.keyboard.up("Enter");
+          await checkPinned(page, run, first, "late");
+          await page.getByText(labels.pin.pinned(first % G, Math.floor(first / G)), { exact: true }).waitFor();
         }),
       );
     }

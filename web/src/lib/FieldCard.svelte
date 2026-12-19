@@ -6,6 +6,10 @@
   let lastPointerUp = "";
   let { t, dark, commonArrowScale, arrowMaximum, referenceLength, hover = $bindable(), tip, cellInfo, pin, pinRows, pinMsg, win, ontogglepin, fieldEl = $bindable(), onfieldmove, onfieldtap, onfieldkey } = $props();
   const headLength = $derived(Math.min(5, referenceLength));
+  // the tooltip sits right of the pointer, or left of it where it would cross the right edge of
+  // the field, so that it never widens the page
+  let boxWidth = $state(0), tipWidth = $state(0);
+  const tipLeft = $derived(!tip ? 0 : tip.px + 14 + tipWidth <= boxWidth ? tip.px + 14 : Math.max(0, Math.min(tip.px - 14 - tipWidth, boxWidth - tipWidth)));
   const hoverPinned = $derived(!!pin && !!hover && pin.ix === hover.ix && pin.iy === hover.iy);
   function onTap(event) {
     // Older Safari sends a plain MouseEvent after dispatching pointerup.
@@ -33,7 +37,7 @@
   <!-- The wrapper takes focus and the keys, since a canvas cannot have an interactive role.
        ARIA "application" hands the keys to this element; Svelte counts it as non-interactive. -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-  <div class="field-keys relative rounded-xl" tabindex="0" role="application" aria-label={t.fieldKeys} aria-describedby="cell-live"
+  <div class="field-keys relative rounded-xl" bind:clientWidth={boxWidth} tabindex="0" role="application" aria-label={t.fieldKeys} aria-describedby="cell-live"
     onkeydown={onfieldkey} onblur={() => { if (hover?.key) hover = null; }}>
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
     <canvas bind:this={fieldEl} class="w-full aspect-square rounded-xl" style="background:var(--canvas);border:1px solid var(--line)"
@@ -45,7 +49,7 @@
       onpointerleave={(event) => { if (event.pointerType === "mouse" && !hover?.key && !hover?.touch) hover = null; }}></canvas>
     <div id="cell-live" class="sr-only" aria-live="polite">{#if (hover?.key || hover?.touch) && cellInfo}{t.cellAt(hover.ix, hover.iy)}. {cellInfo.count} {t.segments}, {cellInfo.nt} {t.transitions}. {t.dispersion}: {cellInfo.disp == null ? "–" : cellInfo.disp.toFixed(2)}. {t.evidence}: {cellInfo.tier === 3 ? t.tier3 : cellInfo.tier === 2 ? t.tier2 : t.tier1}.{/if}</div>
     {#if hover && !hover.touch && cellInfo}
-      <div class="pointer-events-none absolute z-20 rounded-lg px-3 py-2 text-xs shadow-lg" style="left:{Math.min(tip.px + 14, 9999)}px;top:{tip.py + 14}px;background:var(--fg);color:var(--bg);max-width:220px">
+      <div bind:offsetWidth={tipWidth} class="pointer-events-none absolute z-20 rounded-lg px-3 py-2 text-xs shadow-lg" style="left:{tipLeft}px;top:{tip.py + 14}px;background:var(--fg);color:var(--bg);width:max-content;max-width:220px">
         <div class="font-semibold mb-0.5">{t.cell}</div>
         {@render cellStats()}
         <div class="mt-1 opacity-75">{hover.key ? (hoverPinned ? t.pin.keyUnpin : t.pin.keyHint) : (hoverPinned ? t.pin.clickUnpin : t.pin.clickHint)}</div>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { PERIODS, cellAcrossPeriods, cellValues } from "../src/lib/cellpin.js";
+import { PERIODS, cellAcrossPeriods, cellValues, clickTarget, togglesPin } from "../src/lib/cellpin.js";
 
 // a 2 x 2 grid; cell k = iy * 2 + ix
 const window = (count, n_trans, u, v, disp, tier) => ({ count, n_trans, u, v, disp, tier });
@@ -37,4 +37,22 @@ test("cellAcrossPeriods addresses the cell by column and row", () => {
   assert.deepEqual(rows.map((r) => r.disp), [0.9, 0.9, null, null]);
   assert.deepEqual(rows.map((r) => r.tier), [2, 2, 0, 0]);
   assert.deepEqual(cellAcrossPeriods(D, 1, 0).map((r) => r.count), [0, 0, 0, 0]);
+});
+
+test("clickTarget acts on a cell with data, and on the pinned cell even without data", () => {
+  const late = D.windows.late.count, all = D.windows.all.count;
+  assert.deepEqual(clickTarget(all, 2, 0, 0, null), { ix: 0, iy: 0 });
+  assert.equal(clickTarget(all, 2, 1, 0, null), null);
+  // the cell pinned in All has no data Late: a click there still reaches it, to unpin it
+  assert.equal(clickTarget(late, 2, 0, 0, null), null);
+  assert.deepEqual(clickTarget(late, 2, 0, 0, { ix: 0, iy: 0 }), { ix: 0, iy: 0 });
+  assert.equal(clickTarget(late, 2, 1, 0, { ix: 0, iy: 0 }), null);
+  for (const [ix, iy] of [[-1, 0], [0, -1], [2, 0], [0, 2]]) assert.equal(clickTarget(all, 2, ix, iy, { ix, iy }), null);
+});
+
+test("togglesPin acts on Enter once per press, not on its key repeats", () => {
+  assert.equal(togglesPin({ key: "Enter", repeat: false }), true);
+  assert.equal(togglesPin({ key: "Enter" }), true);
+  assert.equal(togglesPin({ key: "Enter", repeat: true }), false);
+  assert.equal(togglesPin({ key: " ", repeat: false }), false);
 });
