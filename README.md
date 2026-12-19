@@ -59,7 +59,7 @@ Each page view is one recorded run (task, algorithm, seed):
   it counts positions, whereas supported cells count displacement midpoints. For Make
   Moons SimpleGA seed 42, 107 of 484 cells are occupied (0.221) and 208 are supported.
 - **Colour:** generation (viridis) or fitness rank over the whole run (top 30% in greens,
-  the rest in reds).
+  the rest in reds). Equal fitness values share the mean of the ranks they occupy.
 - **Selected individual:** clicking a marker shows its fitness, its rank in the generation
   and in the run, and the recorded parent (SimpleGA only). For the 2D tasks it also draws
   the network and its decision map; for MNIST, the hidden-layer filters, the output

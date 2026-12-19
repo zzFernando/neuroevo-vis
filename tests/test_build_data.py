@@ -117,6 +117,19 @@ def test_build_one_fitness_rank(monkeypatch, tmp_path):
     assert d["fitness_rank"] == [round(rank / 19, 3) for rank in fit.ravel()]
 
 
+def test_fitness_rank_averages_ties_and_handles_one_individual():
+    fit = np.array([[3.0, 1.0, 3.0], [2.0, 3.0, 0.0]])
+    assert build_data.fitness_rank(fit).tolist() == [0.8, 0.2, 0.8, 0.4, 0.8, 0.0]
+    assert build_data.fitness_rank(fit[:, ::-1]).tolist() == [0.8, 0.2, 0.8, 0.0, 0.8, 0.4]
+    assert build_data.fitness_rank(np.array([[0.5]])).tolist() == [0.0]
+
+
+def test_fitness_rank_matches_the_previous_ranks_without_ties():
+    fit = np.random.default_rng(3).normal(size=(6, 7))
+    previous = fit.ravel().argsort().argsort() / (fit.size - 1)
+    np.testing.assert_allclose(build_data.fitness_rank(fit), previous, rtol=0, atol=1e-12)
+
+
 def test_build_one_seeds_the_bootstrap_with_the_dissertation_state(monkeypatch, tmp_path):
     _, _, runs = _patch_paths(monkeypatch, tmp_path)
     pops = np.random.default_rng(2).normal(0.0, 1.0, size=(7, 4, 48)).astype(np.float32)
