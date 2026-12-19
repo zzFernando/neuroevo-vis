@@ -1,0 +1,497 @@
+{
+ "schema_version": "1.1.0",
+ "task": "synthetic",
+ "algo": "ga",
+ "seed": 0,
+ "source": "synthetic_run.npz",
+ "T": 4,
+ "N": 2,
+ "grid": 2,
+ "z": [
+  0.0,
+  0.0,
+  1.0,
+  1.0,
+  0.2,
+  0.1,
+  1.1,
+  0.9,
+  0.4,
+  0.2,
+  1.2,
+  0.8,
+  0.6,
+  0.3,
+  1.3,
+  0.7
+ ],
+ "hex": [
+  0.01,
+  0.01,
+  1.01,
+  1.01,
+  0.21,
+  0.11,
+  1.11,
+  0.91,
+  0.41,
+  0.21,
+  1.21,
+  0.81,
+  0.61,
+  0.31,
+  1.31,
+  0.71
+ ],
+ "fitness_rank": [
+  0.0,
+  0.143,
+  0.429,
+  0.286,
+  0.714,
+  0.571,
+  1.0,
+  0.857
+ ],
+ "best_fitness": [
+  -0.8,
+  -0.7,
+  -0.6,
+  -0.5
+ ],
+ "mean_fitness": [
+  -0.85,
+  -0.725,
+  -0.625,
+  -0.525
+ ],
+ "xc": [
+  0.325,
+  0.975
+ ],
+ "yc": [
+  0.25,
+  0.75
+ ],
+ "edges_x": [
+  0.0,
+  0.65,
+  1.3
+ ],
+ "edges_y": [
+  0.0,
+  0.5,
+  1.0
+ ],
+ "windows": {
+  "all": {
+   "count": [
+    3,
+    0,
+    0,
+    3
+   ],
+   "n_trans": [
+    3,
+    0,
+    0,
+    3
+   ],
+   "u": [
+    0.2,
+    null,
+    null,
+    0.2
+   ],
+   "v": [
+    0.1,
+    null,
+    null,
+    0.1
+   ],
+   "disp": [
+    0.0,
+    null,
+    null,
+    0.0
+   ],
+   "tier": [
+    1,
+    0,
+    0,
+    1
+   ]
+  },
+  "early": {
+   "count": [
+    1,
+    0,
+    0,
+    1
+   ],
+   "n_trans": [
+    1,
+    0,
+    0,
+    1
+   ],
+   "u": [
+    0.2,
+    null,
+    null,
+    0.2
+   ],
+   "v": [
+    0.1,
+    null,
+    null,
+    0.1
+   ],
+   "disp": [
+    0.0,
+    null,
+    null,
+    0.0
+   ],
+   "tier": [
+    1,
+    0,
+    0,
+    1
+   ]
+  },
+  "middle": {
+   "count": [
+    1,
+    0,
+    0,
+    1
+   ],
+   "n_trans": [
+    1,
+    0,
+    0,
+    1
+   ],
+   "u": [
+    0.2,
+    null,
+    null,
+    0.2
+   ],
+   "v": [
+    0.1,
+    null,
+    null,
+    0.1
+   ],
+   "disp": [
+    0.0,
+    null,
+    null,
+    0.0
+   ],
+   "tier": [
+    1,
+    0,
+    0,
+    1
+   ]
+  },
+  "late": {
+   "count": [
+    1,
+    0,
+    0,
+    1
+   ],
+   "n_trans": [
+    1,
+    0,
+    0,
+    1
+   ],
+   "u": [
+    0.2,
+    null,
+    null,
+    0.2
+   ],
+   "v": [
+    0.1,
+    null,
+    null,
+    0.1
+   ],
+   "disp": [
+    0.0,
+    null,
+    null,
+    0.0
+   ],
+   "tier": [
+    1,
+    0,
+    0,
+    1
+   ]
+  }
+ },
+ "flow": {
+  "n": 2,
+  "gx": [
+   0.01,
+   1.31
+  ],
+  "gy": [
+   0.01,
+   1.01
+  ],
+  "bandwidth": 0.088,
+  "fields": {
+   "all": {
+    "u": [
+     0.2,
+     0.2,
+     0.1,
+     0.1
+    ],
+    "v": [
+     0.1,
+     0.1,
+     -0.1,
+     -0.1
+    ],
+    "s": [
+     1.0,
+     0.5,
+     0.5,
+     1.0
+    ]
+   },
+   "early": {
+    "u": [
+     0.2,
+     0.2,
+     0.1,
+     0.1
+    ],
+    "v": [
+     0.1,
+     0.1,
+     -0.1,
+     -0.1
+    ],
+    "s": [
+     1.0,
+     0.5,
+     0.5,
+     1.0
+    ]
+   },
+   "middle": {
+    "u": [
+     0.2,
+     0.2,
+     0.1,
+     0.1
+    ],
+    "v": [
+     0.1,
+     0.1,
+     -0.1,
+     -0.1
+    ],
+    "s": [
+     1.0,
+     0.5,
+     0.5,
+     1.0
+    ]
+   },
+   "late": {
+    "u": [
+     0.2,
+     0.2,
+     0.1,
+     0.1
+    ],
+    "v": [
+     0.1,
+     0.1,
+     -0.1,
+     -0.1
+    ],
+    "s": [
+     1.0,
+     0.5,
+     0.5,
+     1.0
+    ]
+   }
+  }
+ },
+ "summary": {
+  "mean_displacement": 0.224,
+  "spread": 0.6,
+  "occupied": 0.5,
+  "supported_cells": 2,
+  "eligible_cells": 0,
+  "stable_cells": 0,
+  "by_window": {
+   "all": {
+    "supported_cells": 2,
+    "eligible_cells": 0,
+    "stable_cells": 0
+   },
+   "early": {
+    "supported_cells": 2,
+    "eligible_cells": 0,
+    "stable_cells": 0
+   },
+   "middle": {
+    "supported_cells": 2,
+    "eligible_cells": 0,
+    "stable_cells": 0
+   },
+   "late": {
+    "supported_cells": 2,
+    "eligible_cells": 0,
+    "stable_cells": 0
+   }
+  }
+ },
+ "fitness": [
+  -0.9,
+  -0.8,
+  -0.7,
+  -0.75,
+  -0.6,
+  -0.65,
+  -0.5,
+  -0.55
+ ],
+ "parent": [
+  -1,
+  -1,
+  0,
+  1,
+  0,
+  1,
+  0,
+  1
+ ],
+ "wscale": 0.0001,
+ "parameters": {
+  "umap": {
+   "n_neighbors": 15,
+   "min_dist": 0.1,
+   "metric": "euclidean",
+   "random_state": 42,
+   "input": "raw_weights"
+  },
+  "transport": {
+   "coupling": "uniform_assignment",
+   "cost": "sqeuclidean",
+   "space": "umap",
+   "order": "lexicographic_xy"
+  },
+  "field": {
+   "grid": 2,
+   "anchor": "midpoint",
+   "extent": "umap_bounding_box",
+   "min_count": 10,
+   "min_transitions": 5,
+   "windows": {
+    "rule": "thirds_earliest_first",
+    "all": [
+     0,
+     3
+    ],
+    "early": [
+     0,
+     1
+    ],
+    "middle": [
+     1,
+     2
+    ],
+    "late": [
+     2,
+     3
+    ]
+   }
+  },
+  "stability": {
+   "method": "circular_block_bootstrap",
+   "n_boot": 500,
+   "block": 5,
+   "seed_base": 20260714,
+   "seed": 20260714,
+   "min_window_transitions": 5,
+   "lower_percentile": 2.5,
+   "same_sign_fraction": 0.95,
+   "angle_percentile": 95,
+   "max_angle_deg": 45
+  },
+  "declutter": {
+   "method": "hex_lattice_densest_first",
+   "marker_frac": 0.0105,
+   "density_neighbours": 12
+  },
+  "flow": {
+   "n": 2,
+   "bandwidth_cells": 1.35,
+   "space": "hex"
+  },
+  "fitness_rank": {
+   "scope": "run"
+  },
+  "decimals": {
+   "z": 3,
+   "hex": 3,
+   "fitness_rank": 3,
+   "best_fitness": 4,
+   "mean_fitness": 4,
+   "fitness": 4,
+   "u": 4,
+   "v": 4,
+   "disp": 3,
+   "flow": 3
+  }
+ },
+ "provenance": {
+  "generator": {
+   "name": "neuroevo-vis",
+   "version": "0.0.0",
+   "commit": "1945027"
+  },
+  "software": {
+   "python": "3.11",
+   "numpy": "1.26.4",
+   "scipy": "1.17.1",
+   "umap-learn": "0.5.7",
+   "numba": "0.64.0"
+  },
+  "input": {
+   "file": "synthetic_run.npz",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+ },
+ "run": {
+  "id": "synthetic_ga_0",
+  "title": "Synthetic fixture",
+  "algorithm": {
+   "name": "ga"
+  },
+  "seed": 0,
+  "fitness": {
+   "name": "negative loss",
+   "direction": "maximize"
+  },
+  "genome": {
+   "kind": "real",
+   "dimension": 48
+  }
+ }
+}

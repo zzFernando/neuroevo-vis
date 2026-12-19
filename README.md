@@ -122,7 +122,10 @@ pixi run web-install && pixi run web-build                      # writes web/dis
 pixi run lint && pixi run test                                  # what CI runs for Python
 ```
 
-`core.py` holds the pipeline and `build_data.py` the list of runs. The MNIST runs also
+`core.py` holds the pipeline and `build_data.py` the list of runs. The format of the run JSON that the
+viewer reads, and of the recorded run from which it is computed, is specified in
+[docs/run-format.md](docs/run-format.md), with the JSON Schema
+[schema/run.schema.json](schema/run.schema.json). The MNIST runs also
 need `beyond-fitness-curves/src/mnist_raw.py`, found next to the `runs/` directory, to
 export the training subset. The browser only draws precomputed data; nothing is computed
 live except the MNIST evaluation of one selected individual. The front end is Svelte 5

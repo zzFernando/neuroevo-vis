@@ -1,0 +1,921 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/zzFernando/neuroevo-vis/blob/main/schema/run.schema.json",
+  "title": "neuroevo-vis run JSON",
+  "description": "One run as read by the viewer (site/data/<id>.json). Specified in docs/run-format.md. A file without schema_version is version 1.0.0; from 1.1.0, schema_version, parameters, provenance and summary.by_window are required. Lengths that depend on T, N, grid and flow.n are checked by tests/test_run_schema.py, since JSON Schema cannot relate them.",
+  "type": "object",
+  "required": [
+    "task",
+    "algo",
+    "seed",
+    "source",
+    "T",
+    "N",
+    "grid",
+    "z",
+    "hex",
+    "fitness_rank",
+    "best_fitness",
+    "mean_fitness",
+    "xc",
+    "yc",
+    "edges_x",
+    "edges_y",
+    "windows",
+    "flow",
+    "summary"
+  ],
+  "properties": {
+    "schema_version": {
+      "description": "MAJOR.MINOR.PATCH. Absent in version 1.0.0 files; written from 1.1.0. This schema accepts major version 1 only.",
+      "type": "string",
+      "pattern": "^1\\.[0-9]+\\.[0-9]+$"
+    },
+    "task": {
+      "description": "Task label, for example moons or mnist-h4.",
+      "type": "string",
+      "minLength": 1
+    },
+    "algo": {
+      "description": "Algorithm key, for example ga or sepcma.",
+      "type": "string",
+      "minLength": 1
+    },
+    "seed": {
+      "description": "Seed of the recorded run.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "source": {
+      "description": "File name of the recorded run the JSON was computed from.",
+      "type": "string",
+      "minLength": 1
+    },
+    "T": {
+      "description": "Number of generations.",
+      "type": "integer",
+      "minimum": 4
+    },
+    "N": {
+      "description": "Individuals per generation.",
+      "type": "integer",
+      "minimum": 2
+    },
+    "grid": {
+      "description": "Cells per side of the field grid.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "z": {
+      "description": "UMAP coordinates, generation-major: x and y of individual i of generation g at 2(gN + i). Length 2TN.",
+      "$ref": "#/$defs/numbers"
+    },
+    "hex": {
+      "description": "Decluttered display coordinates, same layout as z. Length 2TN.",
+      "$ref": "#/$defs/numbers"
+    },
+    "fitness_rank": {
+      "description": "Ordinal rank of each individual over the whole run, scaled to [0, 1]; 1 is the highest fitness. Length TN.",
+      "type": "array",
+      "items": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1
+      }
+    },
+    "best_fitness": {
+      "description": "Highest fitness of each generation. Length T.",
+      "$ref": "#/$defs/numbers"
+    },
+    "mean_fitness": {
+      "description": "Mean fitness of each generation. Length T.",
+      "$ref": "#/$defs/numbers"
+    },
+    "xc": {
+      "description": "Cell centres along x. Length grid.",
+      "$ref": "#/$defs/numbers"
+    },
+    "yc": {
+      "description": "Cell centres along y. Length grid.",
+      "$ref": "#/$defs/numbers"
+    },
+    "edges_x": {
+      "description": "Cell edges along x over the extent of z. Length grid + 1.",
+      "$ref": "#/$defs/numbers"
+    },
+    "edges_y": {
+      "description": "Cell edges along y over the extent of z. Length grid + 1.",
+      "$ref": "#/$defs/numbers"
+    },
+    "windows": {
+      "description": "Cell field of each period.",
+      "type": "object",
+      "required": [
+        "all",
+        "early",
+        "middle",
+        "late"
+      ],
+      "properties": {
+        "all": {
+          "$ref": "#/$defs/field"
+        },
+        "early": {
+          "$ref": "#/$defs/field"
+        },
+        "middle": {
+          "$ref": "#/$defs/field"
+        },
+        "late": {
+          "$ref": "#/$defs/field"
+        }
+      }
+    },
+    "flow": {
+      "description": "Smoothed flow over the display coordinates, for the streamlines.",
+      "type": "object",
+      "required": [
+        "n",
+        "gx",
+        "gy",
+        "bandwidth",
+        "fields"
+      ],
+      "properties": {
+        "n": {
+          "description": "Nodes per side of the flow lattice.",
+          "type": "integer",
+          "minimum": 2
+        },
+        "gx": {
+          "description": "Lattice x coordinates. Length n.",
+          "$ref": "#/$defs/numbers"
+        },
+        "gy": {
+          "description": "Lattice y coordinates. Length n.",
+          "$ref": "#/$defs/numbers"
+        },
+        "bandwidth": {
+          "description": "Gaussian kernel bandwidth in display units.",
+          "type": "number",
+          "minimum": 0
+        },
+        "fields": {
+          "type": "object",
+          "required": [
+            "all",
+            "early",
+            "middle",
+            "late"
+          ],
+          "properties": {
+            "all": {
+              "$ref": "#/$defs/flowField"
+            },
+            "early": {
+              "$ref": "#/$defs/flowField"
+            },
+            "middle": {
+              "$ref": "#/$defs/flowField"
+            },
+            "late": {
+              "$ref": "#/$defs/flowField"
+            }
+          }
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": [
+        "mean_displacement",
+        "spread",
+        "occupied",
+        "supported_cells",
+        "eligible_cells",
+        "stable_cells"
+      ],
+      "properties": {
+        "mean_displacement": {
+          "description": "Mean OT displacement length over the run, in UMAP units.",
+          "type": "number",
+          "minimum": 0
+        },
+        "spread": {
+          "description": "Mean RMS radius of a generation, in UMAP units.",
+          "type": "number",
+          "minimum": 0
+        },
+        "occupied": {
+          "description": "Fraction of field cells containing at least one projected individual.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "supported_cells": {
+          "description": "Cells of tier >= 1 in the window all.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "eligible_cells": {
+          "description": "Cells of tier >= 2 in the window all.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "stable_cells": {
+          "description": "Cells of tier 3 in the window all.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "by_window": {
+          "description": "Version 1.1.0: the three counts for each period (issue #49).",
+          "type": "object",
+          "required": [
+            "all",
+            "early",
+            "middle",
+            "late"
+          ],
+          "properties": {
+            "all": {
+              "$ref": "#/$defs/cellCounts"
+            },
+            "early": {
+              "$ref": "#/$defs/cellCounts"
+            },
+            "middle": {
+              "$ref": "#/$defs/cellCounts"
+            },
+            "late": {
+              "$ref": "#/$defs/cellCounts"
+            }
+          }
+        }
+      }
+    },
+    "fitness": {
+      "description": "Recorded fitness of every individual, generation-major. Length TN.",
+      "$ref": "#/$defs/numbers"
+    },
+    "parent": {
+      "description": "Row index of the recorded parent in the previous generation; -1 in generation 0. Length TN.",
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": -1
+      }
+    },
+    "wscale": {
+      "description": "2 -> 16 -> 1 networks: scale of the int16 weights in <id>.w.bin.",
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "hid": {
+      "description": "784 -> hid -> 10 networks: hidden units.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "wq": {
+      "description": "784 -> hid -> 10 networks: per-layer int8 scales, two per individual. Length 2TN.",
+      "type": "array",
+      "items": {
+        "type": "number",
+        "exclusiveMinimum": 0
+      }
+    },
+    "parameters": {
+      "$ref": "#/$defs/parameters"
+    },
+    "provenance": {
+      "$ref": "#/$defs/provenance"
+    },
+    "run": {
+      "$ref": "#/$defs/run"
+    }
+  },
+  "dependentRequired": {
+    "hid": [
+      "wq"
+    ],
+    "wq": [
+      "hid"
+    ]
+  },
+  "if": {
+    "required": [
+      "schema_version"
+    ]
+  },
+  "then": {
+    "required": [
+      "parameters",
+      "provenance"
+    ],
+    "properties": {
+      "summary": {
+        "required": [
+          "by_window"
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "numbers": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "nullableNumbers": {
+      "type": "array",
+      "items": {
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "counts": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "field": {
+      "description": "Arrays of grid * grid cells, row-major from the lowest y: cell (iy, ix) at iy * grid + ix.",
+      "type": "object",
+      "required": [
+        "count",
+        "n_trans",
+        "u",
+        "v",
+        "disp",
+        "tier"
+      ],
+      "properties": {
+        "count": {
+          "description": "Displacements anchored in the cell.",
+          "$ref": "#/$defs/counts"
+        },
+        "n_trans": {
+          "description": "Distinct transitions contributing to the cell.",
+          "$ref": "#/$defs/counts"
+        },
+        "u": {
+          "description": "Mean displacement along x; null where count is 0.",
+          "$ref": "#/$defs/nullableNumbers"
+        },
+        "v": {
+          "description": "Mean displacement along y; null where count is 0.",
+          "$ref": "#/$defs/nullableNumbers"
+        },
+        "disp": {
+          "description": "Directional dispersion 1 - R over non-zero displacements; null where none.",
+          "$ref": "#/$defs/nullableNumbers"
+        },
+        "tier": {
+          "description": "0 empty, 1 supported, 2 eligible, 3 stable.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "enum": [
+              0,
+              1,
+              2,
+              3
+            ]
+          }
+        }
+      }
+    },
+    "flowField": {
+      "description": "Arrays of n * n lattice nodes, row-major from the lowest y.",
+      "type": "object",
+      "required": [
+        "u",
+        "v",
+        "s"
+      ],
+      "properties": {
+        "u": {
+          "$ref": "#/$defs/numbers"
+        },
+        "v": {
+          "$ref": "#/$defs/numbers"
+        },
+        "s": {
+          "description": "Kernel support relative to its maximum.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      }
+    },
+    "cellCounts": {
+      "type": "object",
+      "required": [
+        "supported_cells",
+        "eligible_cells",
+        "stable_cells"
+      ],
+      "properties": {
+        "supported_cells": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "eligible_cells": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stable_cells": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "span": {
+      "description": "Half-open range [first, last) of transition indices.",
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "parameters": {
+      "description": "Version 1.1.0: every pipeline parameter used to compute the file. Defaults are those of the dissertation (docs/run-format.md).",
+      "type": "object",
+      "required": [
+        "umap",
+        "transport",
+        "field",
+        "stability",
+        "declutter",
+        "flow",
+        "fitness_rank",
+        "decimals"
+      ],
+      "properties": {
+        "umap": {
+          "type": "object",
+          "required": [
+            "n_neighbors",
+            "min_dist",
+            "metric",
+            "random_state",
+            "input"
+          ],
+          "properties": {
+            "n_neighbors": {
+              "type": "integer",
+              "minimum": 2
+            },
+            "min_dist": {
+              "type": "number",
+              "minimum": 0
+            },
+            "metric": {
+              "type": "string"
+            },
+            "random_state": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "input": {
+              "type": "string",
+              "enum": [
+                "raw_weights"
+              ]
+            }
+          }
+        },
+        "transport": {
+          "type": "object",
+          "required": [
+            "coupling",
+            "cost",
+            "space",
+            "order"
+          ],
+          "properties": {
+            "coupling": {
+              "type": "string",
+              "enum": [
+                "uniform_assignment"
+              ]
+            },
+            "cost": {
+              "type": "string",
+              "enum": [
+                "sqeuclidean"
+              ]
+            },
+            "space": {
+              "type": "string",
+              "enum": [
+                "umap"
+              ]
+            },
+            "order": {
+              "type": "string",
+              "enum": [
+                "lexicographic_xy"
+              ]
+            }
+          }
+        },
+        "field": {
+          "type": "object",
+          "required": [
+            "grid",
+            "anchor",
+            "extent",
+            "min_count",
+            "min_transitions",
+            "windows"
+          ],
+          "properties": {
+            "grid": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "anchor": {
+              "type": "string",
+              "enum": [
+                "midpoint"
+              ]
+            },
+            "extent": {
+              "type": "string",
+              "enum": [
+                "umap_bounding_box"
+              ]
+            },
+            "min_count": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "min_transitions": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "windows": {
+              "type": "object",
+              "required": [
+                "rule",
+                "all",
+                "early",
+                "middle",
+                "late"
+              ],
+              "properties": {
+                "rule": {
+                  "type": "string",
+                  "enum": [
+                    "thirds_earliest_first"
+                  ]
+                },
+                "all": {
+                  "$ref": "#/$defs/span"
+                },
+                "early": {
+                  "$ref": "#/$defs/span"
+                },
+                "middle": {
+                  "$ref": "#/$defs/span"
+                },
+                "late": {
+                  "$ref": "#/$defs/span"
+                }
+              }
+            }
+          }
+        },
+        "stability": {
+          "type": "object",
+          "required": [
+            "method",
+            "n_boot",
+            "block",
+            "seed_base",
+            "seed",
+            "min_window_transitions",
+            "lower_percentile",
+            "same_sign_fraction",
+            "angle_percentile",
+            "max_angle_deg"
+          ],
+          "properties": {
+            "method": {
+              "type": "string",
+              "enum": [
+                "circular_block_bootstrap"
+              ]
+            },
+            "n_boot": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "block": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "seed_base": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "seed": {
+              "description": "Seed actually passed to numpy.random.default_rng: seed_base + run seed.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "min_window_transitions": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "lower_percentile": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "same_sign_fraction": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "angle_percentile": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "max_angle_deg": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 180
+            }
+          }
+        },
+        "declutter": {
+          "type": "object",
+          "required": [
+            "method",
+            "marker_frac",
+            "density_neighbours"
+          ],
+          "properties": {
+            "method": {
+              "type": "string",
+              "enum": [
+                "hex_lattice_densest_first"
+              ]
+            },
+            "marker_frac": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "density_neighbours": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "flow": {
+          "type": "object",
+          "required": [
+            "n",
+            "bandwidth_cells",
+            "space"
+          ],
+          "properties": {
+            "n": {
+              "type": "integer",
+              "minimum": 2
+            },
+            "bandwidth_cells": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "space": {
+              "type": "string",
+              "enum": [
+                "hex"
+              ]
+            }
+          }
+        },
+        "fitness_rank": {
+          "type": "object",
+          "required": [
+            "scope"
+          ],
+          "properties": {
+            "scope": {
+              "type": "string",
+              "enum": [
+                "run"
+              ]
+            }
+          }
+        },
+        "decimals": {
+          "description": "Decimal places to which each exported array or value is rounded.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "provenance": {
+      "description": "Version 1.1.0: what produced the file (issue #49).",
+      "type": "object",
+      "required": [
+        "generator",
+        "software",
+        "input"
+      ],
+      "properties": {
+        "generator": {
+          "type": "object",
+          "required": [
+            "name",
+            "version"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "version": {
+              "type": "string",
+              "minLength": 1
+            },
+            "commit": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{7,40}$"
+            }
+          }
+        },
+        "software": {
+          "type": "object",
+          "required": [
+            "python",
+            "numpy",
+            "scipy",
+            "umap-learn",
+            "numba"
+          ],
+          "additionalProperties": {
+            "type": "string"
+          },
+          "properties": {
+            "python": {
+              "type": "string"
+            },
+            "numpy": {
+              "type": "string"
+            },
+            "scipy": {
+              "type": "string"
+            },
+            "umap-learn": {
+              "type": "string"
+            },
+            "numba": {
+              "type": "string"
+            }
+          }
+        },
+        "input": {
+          "type": "object",
+          "required": [
+            "file",
+            "sha256"
+          ],
+          "properties": {
+            "file": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "manifest_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "record": {
+              "description": "Persistent identifier of the recorded data, for example a DOI.",
+              "type": "string"
+            }
+          }
+        },
+        "created": {
+          "description": "Optional UTC time of the build, RFC 3339. Leave it out for byte-identical rebuilds.",
+          "type": "string"
+        }
+      }
+    },
+    "run": {
+      "description": "Version 1.1.0, optional: the manifest of the recorded run (docs/run-format.md), copied so that the viewer can detect optional features without the manifest.",
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "algorithm",
+        "seed",
+        "fitness",
+        "genome"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string"
+        },
+        "task": {
+          "type": "string"
+        },
+        "algorithm": {
+          "type": "object",
+          "required": [
+            "name"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "config": {
+              "type": "object"
+            }
+          }
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "fitness": {
+          "type": "object",
+          "required": [
+            "name",
+            "direction"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "direction": {
+              "type": "string",
+              "enum": [
+                "maximize",
+                "minimize"
+              ]
+            }
+          }
+        },
+        "genome": {
+          "type": "object",
+          "required": [
+            "kind",
+            "dimension"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "real"
+              ]
+            },
+            "dimension": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "network": {
+          "type": "object",
+          "description": "The network block of the manifest; enables the network diagram and the weights export."
+        },
+        "dataset": {
+          "type": "object",
+          "description": "The dataset block of the manifest; enables the decision map or the MNIST evaluation."
+        }
+      }
+    }
+  }
+}
