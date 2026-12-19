@@ -99,6 +99,31 @@ async function openViewer(page) {
   return run;
 }
 
+// After the detail sheet has settled at peek height: the whole joint map is in view above it when
+// it fits there (wholeMap), and otherwise the selected marker, with 48 px around it.
+async function checkPeek(page, run, wholeMap) {
+  const panel = page.locator("dialog.detail-sheet .sheet-panel");
+  await panel.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const canvas = canvasAfterHeading(page, labels.map);
+  const { width, height } = await canvas.evaluate((el) => ({ width: el.clientWidth, height: el.clientHeight }));
+  const index = 2 * (run.T - 1) * run.N;
+  const markerY = mapper(width, height, bounds(run.hex)).Y(run.hex[index + 1]);
+  const map = await canvas.boundingBox(), sheet = await panel.boundingBox();
+  const bar = await page.getByRole("group", { name: labels.timeline, exact: true }).boundingBox();
+  assert.ok(Math.abs(sheet.y + sheet.height - bar.y) <= 1, "Dock the sheet on top of the generation bar");
+  const expand = await page.locator("dialog.detail-sheet").getByRole("button", { name: labels.sel.expand, exact: true }).boundingBox();
+  assert.ok(expand.y + expand.height <= bar.y, "Show the sheet header and its actions at peek height");
+  if (wholeMap) {
+    assert.ok(map.y >= 0 && map.y + map.height <= sheet.y, `Keep the whole map above the sheet (map ${map.y}..${map.y + map.height}, sheet ${sheet.y})`);
+  } else {
+    const y = map.y + markerY;
+    assert.ok(map.height > sheet.y, "This viewport cannot show the whole map above the sheet");
+    assert.ok(y >= 48 && y <= sheet.y - 48, `Keep the selected marker above the sheet (marker ${y}, sheet ${sheet.y})`);
+  }
+  return sheet;
+}
+
 async function checkPhoneWidth(page) {
   const { scrollWidth, clientWidth } = await page.locator("html").evaluate((el) => ({
     scrollWidth: el.scrollWidth, clientWidth: el.clientWidth,
@@ -129,7 +154,7 @@ async function checkTouchTargets(page) {
 }
 
 async function withProfile(profile, run) {
-  const page = await browser.newPage({ ...profile.options, locale: "en-US", reducedMotion: "reduce" });
+  const page = await browser.newPage({ ...profile.options, locale: "en-US", reducedMotion: profile.motion ?? "reduce" });
   page.setDefaultTimeout(timeout);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error));
@@ -156,6 +181,22 @@ if (!updateDesktop) {
       await waitForPaint(canvasAfterHeading(page, labels.sel.task));
     }),
   );
+
+  for (const [name, options, wholeMap] of [
+    ["iPhone SE (3rd gen)", devices["iPhone SE (3rd gen)"], true],
+    ["iPad Mini", devices["iPad Mini"], false],
+    ["844 × 390 landscape phone", { ...devices["iPhone 13"], viewport: { width: 844, height: 390 }, screen: { width: 844, height: 390 } }, false],
+  ]) {
+    const { defaultBrowserType, ...rest } = options;
+    test(`${name}: the detail sheet at peek height keeps ${wholeMap ? "the whole map" : "the selected marker"} in view`, () =>
+      withProfile({ options: rest, motion: "no-preference" }, async (page) => {
+        const run = await openViewer(page);
+        await selectMarker(page, run, "tap");
+        await page.getByRole("dialog", { name: labels.sel.individual(0, run.T - 1), exact: true }).waitFor({ timeout });
+        await checkPeek(page, run, wholeMap);
+      }),
+    );
+  }
 
   test("iPhone 13: map controls repaint without a generation change", () =>
     withProfile(profiles.find(({ name }) => name === "iPhone 13"), async (page) => {
@@ -406,6 +447,56 @@ if (!updateDesktop) {
     }
 
     if (phone) {
+      test(`${profile.name}: a selection opens its detail in a sheet that leaves the map and the bar usable`, () =>
+        withProfile({ ...profile, motion: "no-preference" }, async (page) => {
+          const run = await openViewer(page);
+          await selectMarker(page, run, "tap");
+          const sheet = page.getByRole("dialog", { name: labels.sel.individual(0, run.T - 1), exact: true });
+          await sheet.waitFor({ timeout });
+          const panel = page.locator("dialog.detail-sheet .sheet-panel");
+          const bar = page.getByRole("group", { name: labels.timeline, exact: true });
+          // with the slide-in animation (default motion), measured once the sheet has settled
+          const peek = await checkPeek(page, run, true);
+          assert.equal(await sheet.evaluate((el) => el.matches(":modal")), false, "Leave the page usable at peek height");
+
+          // the bar changes the generation while the detail stays open, and the sheet's actions work
+          const slider = bar.getByRole("slider", { name: labels.generationLabel, exact: true });
+          await slider.tap({ position: { x: 1, y: (await slider.boundingBox()).height / 2 } });
+          assert.equal(await slider.inputValue(), "0");
+          await sheet.getByRole("button", { name: labels.sel.goto, exact: true }).tap();
+          assert.equal(await slider.inputValue(), String(run.T - 1));
+          await sheet.getByRole("button", { name: labels.sel.selectParent, exact: true }).tap();
+          const parent = run.parent[(run.T - 1) * run.N];
+          const parentSheet = page.getByRole("dialog", { name: labels.sel.individual(parent, run.T - 2), exact: true });
+          await parentSheet.waitFor({ timeout });
+
+          // expanded, the sheet is modal and its canvas is drawn at the device resolution
+          await parentSheet.getByRole("button", { name: labels.sel.expand, exact: true }).tap();
+          await page.waitForFunction(() => document.querySelector("dialog.detail-sheet")?.matches(":modal"), null, { timeout });
+          assert.ok((await panel.boundingBox()).height > peek.height, "Expand the sheet");
+          const task = canvasAfterHeading(page, labels.sel.task);
+          await waitForPaint(task);
+          // draw.js fit() renders at the device pixel ratio, capped at 2
+          await page.waitForFunction((el) => Math.abs(el.width - Math.round(el.clientWidth * Math.min(2, devicePixelRatio))) <= 1,
+            await task.elementHandle(), { timeout });
+          await parentSheet.getByRole("button", { name: labels.sel.collapse, exact: true }).tap();
+          await page.waitForFunction(() => !document.querySelector("dialog.detail-sheet")?.matches(":modal"), null, { timeout });
+
+          // Escape belongs to the run-controls sheet while that modal sheet is open over the peek
+          await page.getByRole("button", { name: new RegExp(`^${labels.controls}`) }).tap();
+          await controlsSheet(page).waitFor({ timeout });
+          await page.keyboard.press("Escape");
+          await controlsSheet(page).waitFor({ state: "hidden", timeout });
+          assert.ok(await parentSheet.isVisible(), "Escape in the run-controls sheet leaves the detail open");
+
+          // the peek is not modal: Escape closes it with focus on the generation bar too
+          await slider.focus();
+          await page.keyboard.press("Escape");
+          await parentSheet.waitFor({ state: "hidden", timeout });
+          await page.getByText(labels.sel.emptyTouch, { exact: true }).waitFor({ timeout });
+        }),
+      );
+
       test(`${profile.name}: the generation bar plays and scrubs by touch without hiding content`, () =>
         withProfile(profile, async (page) => {
           const run = await openViewer(page);

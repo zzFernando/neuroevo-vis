@@ -3,7 +3,8 @@
   import { evaluateAsync } from "./evalClient.js";
   import MnistBody from "./MnistBody.svelte";
 
-  let { D, sel, w, data, wfail = false, t, dark, onpick, ongoto, onclear } = $props();
+  // embedded: inside the detail sheet (below lg), which shows the title and supplies the card
+  let { D, sel, w, data, wfail = false, t, dark, embedded = false, onpick, ongoto, onclear } = $props();
   const s = $derived(t.sel);
   let taskEl = $state();
 
@@ -67,10 +68,10 @@
   const Hy = (h) => 22 + h * 16.4, IN = [{ x: 34, y: 100 }, { x: 34, y: 208 }], OUT = { x: 396, y: 154 }, HX = 215;
 </script>
 
-<section class="card p-5">
+<section class={embedded ? "" : "card p-5"}>
   <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
     <div>
-      <h2 class="font-semibold text-lg">{s.individual(sel.i, sel.g)}</h2>
+      {#if !embedded}<h2 class="font-semibold text-lg">{s.individual(sel.i, sel.g)}</h2>{/if}
       <div class="text-sm muted">{t.tasks[D.task]} · {t.algos[D.algo]} · {t.seed} {D.seed}</div>
     </div>
     <div class="flex flex-wrap gap-2 text-sm">
