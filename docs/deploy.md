@@ -112,7 +112,7 @@ warning. The preview is not a required check.
 ## Publishing new data
 
 ```bash
-RUNS=/path/to/beyond-fitness-curves/runs pixi run build-data   # rm -rf site/data first to rebuild everything
+RUNS=/path/to/beyond-fitness-curves/runs pixi run build-data --force
 RUNS=/path/to/beyond-fitness-curves/runs pixi run pack-data        # verifies the data and prints the SHA-256
 gh release create data-v2 site-data.tar.gz --latest=false --title "data-v2: ..." --notes "..."
 ```

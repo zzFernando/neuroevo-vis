@@ -119,6 +119,12 @@ export the training subset. The browser only draws precomputed data; nothing is 
 live except the MNIST evaluation of one selected individual. The front end is Svelte 5
 with Vite and Tailwind CSS, rendering to canvas.
 
+By default, `build-data` skips runs whose JSON already exists. Use
+`pixi run build-data --force` to rebuild them. Use `--tasks moons` to select a task
+or `--only moons_ga_42` to select one run. The index lists all configured runs,
+including runs outside the selection. Verifying or packing a release requires all run
+exports to be present.
+
 `build-data` writes two outputs, neither of which is committed:
 
 - `site/data/`: the runs, the 2D datasets, the int16 weights of the 2D tasks and the MNIST

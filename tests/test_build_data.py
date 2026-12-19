@@ -1,7 +1,11 @@
+import json
+import sys
+
 import numpy as np
 import pytest
 
 import build_data
+import verify_data
 
 pytestmark = pytest.mark.filterwarnings("error")
 
@@ -111,3 +115,46 @@ def test_build_one_fitness_rank(monkeypatch, tmp_path):
 
     d = build_data.build_one("moons", "cma", 0)
     assert d["fitness_rank"] == [round(rank / 19, 3) for rank in fit.ravel()]
+
+
+@pytest.mark.parametrize(
+    ("args", "rebuilt"),
+    [
+        (["--tasks", "moons"], set()),
+        (["--tasks", "moons", "--force"], {"moons_ga_42", "moons_cma_42"}),
+        (["--only", "moons_ga_42", "--force"], {"moons_ga_42"}),
+    ],
+)
+def test_main_rebuilds_selected_runs_and_writes_full_index(monkeypatch, tmp_path, args, rebuilt):
+    out, _, runs = _patch_paths(monkeypatch, tmp_path)
+    monkeypatch.setattr(build_data, "TASKS", ["moons", "blobs"])
+    monkeypatch.setattr(build_data, "SEEDS", [42])
+    monkeypatch.setattr(build_data, "task_algos", lambda task: ["ga", "cma"] if task == "moons" else ["ga"])
+    expected = [
+        {"id": "moons_ga_42", "task": "moons", "algo": "ga", "seed": 42},
+        {"id": "moons_cma_42", "task": "moons", "algo": "cma", "seed": 42},
+        {"id": "blobs_ga_42", "task": "blobs", "algo": "ga", "seed": 42},
+    ]
+    source = runs / "record.npz"
+    np.savez(source, marker=1)
+    for entry in expected:
+        (out / f"{entry['id']}.json").write_text('{"stale":true}')
+    (out / "index.json").write_text(json.dumps(expected[:1]))
+    monkeypatch.setattr(sys, "argv", ["build_data.py", *args])
+    monkeypatch.setattr(build_data, "run_file", lambda task, algo, seed: source)
+    monkeypatch.setattr(build_data, "build_one", lambda task, algo, seed, rec: {"marker": int(rec["marker"])})
+
+    def export_extras(task, algo, seed, name, d, rec):
+        d["extras"] = int(rec["marker"])
+
+    monkeypatch.setattr(build_data, "export_extras", export_extras)
+
+    build_data.main()
+
+    assert json.loads((out / "index.json").read_text()) == expected
+    assert verify_data.verify_index(out) == expected
+    for entry in expected:
+        name = entry["id"]
+        assert json.loads((out / f"{name}.json").read_text()) == (
+            {"marker": 1, "extras": 1} if name in rebuilt else {"stale": True}
+        )
