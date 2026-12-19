@@ -2,8 +2,9 @@
 
 jsonschema is not a dependency of this repository, so the test carries a validator for the
 subset of JSON Schema draft 2020-12 that the schema uses, and fails if the schema uses any
-other keyword. The published runs in site/data are checked when that folder exists; the
-synthetic fixture is checked always.
+other keyword. The pull request of the command line tool (#107) adds jsonschema as a
+development dependency and replaces this validator with it. The published runs in
+site/data are checked when that folder exists; the synthetic fixture is checked always.
 """
 
 import copy
@@ -135,12 +136,35 @@ def _consistency(run):
     if "parent" in run:
         if any(p != -1 for p in run["parent"][:N]) or any(not 0 <= p < N for p in run["parent"][N:]):
             out.append("parent: generation 0 must be -1 and later generations in [0, N)")
+    run_block = run.get("run", {})
+    if "data" in run_block or "file" in run_block.get("dataset", {}):
+        out.append("run must not carry the paths of the manifest")
+    if "fitness" in run:
+        out += _fitness_order(run, run_block.get("fitness", {}).get("direction", "maximize"))
     if params:
         if params["field"]["grid"] != G or params["flow"]["n"] != n:
             out.append("parameters disagree with grid or flow.n")
         st = params["stability"]
         if st["seed"] != st["seed_base"] + run["seed"]:
             out.append("parameters.stability.seed is not seed_base + seed")
+    return out
+
+
+def _fitness_order(run, direction):
+    """best_fitness and fitness_rank follow the direction; fitness keeps the recorded values."""
+    T, N, fit, rank = run["T"], run["N"], run["fitness"], run["fitness_rank"]
+    best = max if direction == "maximize" else min
+    out = [f"best_fitness[{g}] is not the best fitness of generation {g}"
+           for g in range(T) if run["best_fitness"][g] != best(fit[g * N:(g + 1) * N])]
+    sign = 1 if direction == "maximize" else -1
+    groups = {}
+    for k in range(T * N):
+        groups.setdefault(sign * fit[k], []).append(rank[k])
+    highest = None
+    for value in sorted(groups):  # from the worst fitness to the best
+        if highest is not None and min(groups[value]) < highest:
+            return out + ["fitness_rank is lower for a strictly better fitness"]
+        highest = max(groups[value]) if highest is None else max(highest, max(groups[value]))
     return out
 
 
@@ -169,7 +193,7 @@ def test_schema_uses_only_supported_keywords():
 
 def _legacy(run):
     old = copy.deepcopy(run)
-    for key in ("schema_version", "parameters", "provenance", "run"):
+    for key in ("schema_version", "parameters", "provenance", "run", "files"):
         del old[key]
     del old["summary"]["by_window"]
     return old
@@ -178,6 +202,29 @@ def _legacy(run):
 def test_fixture_is_valid_in_both_versions():
     assert _validate(FIXTURE) == []
     assert _validate(_legacy(FIXTURE)) == []
+
+
+def _minimized(run):
+    """The fixture as a run whose recorded fitness is a loss to be minimised."""
+    run = copy.deepcopy(run)
+    run["run"]["fitness"]["direction"] = "minimize"
+    run["fitness"] = [-f for f in run["fitness"]]
+    run["mean_fitness"] = [-f for f in run["mean_fitness"]]
+    N = run["N"]
+    run["best_fitness"] = [min(run["fitness"][g * N:(g + 1) * N]) for g in range(run["T"])]
+    return run
+
+
+def test_minimized_fitness_keeps_values_and_orders_by_direction():
+    run = _minimized(FIXTURE)
+    assert _validate(run) == []
+    wrong = copy.deepcopy(run)
+    N = run["N"]
+    wrong["best_fitness"] = [max(run["fitness"][g * N:(g + 1) * N]) for g in range(run["T"])]  # highest loss
+    assert any("best_fitness[0]" in e for e in _validate(wrong))
+    wrong = copy.deepcopy(run)
+    wrong["fitness_rank"] = [1 - r for r in run["fitness_rank"]]  # 1 for the highest loss
+    assert any("fitness_rank is lower" in e for e in _validate(wrong))
 
 
 def _without(key):
@@ -214,6 +261,9 @@ def _set(path, value):
     (_set(["parameters", "stability", "seed"], 1), "seed_base + seed"),
     (_set(["provenance", "input", "sha256"], "abc"), "does not match"),
     (_set(["run", "fitness", "direction"], "up"), "not in ['maximize', 'minimize']"),
+    (_set(["run", "data"], "run.npz"), "paths of the manifest"),
+    (_set(["files", "weights"], "data/x.w.bin"), "does not match"),
+    (_set(["best_fitness", 1], -0.75), "best_fitness[1]"),
 ])
 def test_fixture_corruptions_are_rejected(change, message):
     run = copy.deepcopy(FIXTURE)

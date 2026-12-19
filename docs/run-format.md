@@ -42,6 +42,10 @@ The following extensions are left out of version 1, for the reasons given:
   displacement count means. The input cannot express variable `N` (Section 2.1).
 - *Multiple objectives.* The fitness rank, the best-fitness curve and the fitness colour
   require a total order of the individuals by one scalar.
+- *MNIST subsets of other sizes.* The MNIST evaluation uses a training subset of exactly
+  3,000 examples, because `readMnist` in `web/src/lib/mnist.js` assumes that size and the
+  side file does not record it. A run evaluated on another subset can be built and opened,
+  but its `mnist` dataset block is rejected (V22), so the MNIST evaluation is not shown.
 - *Very large networks.* The joint UMAP holds `T × N × d` values in memory; the MNIST runs
   with 16 hidden units already hold 80 × 50 × 12,704, about 50.8 million weights. For
   larger runs, a researcher may subsample generations or reduce the weights with PCA before
@@ -285,8 +289,8 @@ edge can lie in the neighbouring cell.
 | `grid` | integer | | cells per side of the field grid (22) |
 | `z` | numbers | 2TN | joint UMAP coordinates |
 | `hex` | numbers | 2TN | hexagonally decluttered display coordinates |
-| `fitness_rank` | numbers | TN, in [0, 1] | rank over the whole run, from 0 for the lowest to 1 for the highest fitness, divided by `TN - 1`; equal values share the mean of the ranks they occupy (`build_data.fitness_rank`, `scipy.stats.rankdata` with `method="average"`) |
-| `best_fitness` | numbers | T | highest fitness of each generation |
+| `fitness_rank` | numbers | TN, in [0, 1] | rank over the whole run, from 0 for the worst to 1 for the best fitness according to the fitness direction, divided by `TN - 1`; equal values share the mean of the ranks they occupy (`build_data.fitness_rank`, `scipy.stats.rankdata` with `method="average"`) |
+| `best_fitness` | numbers | T | best fitness of each generation according to the fitness direction: the maximum, or the minimum when the direction is `minimize` |
 | `mean_fitness` | numbers | T | mean fitness of each generation |
 | `xc`, `yc` | numbers | grid | cell centres |
 | `edges_x`, `edges_y` | numbers | grid + 1 | cell edges, evenly spaced over the extent of `z` |
@@ -298,6 +302,16 @@ edge can lie in the neighbouring cell.
 | `wscale` | number | > 0 | 2 → 16 → 1 networks only: scale of `<id>.w.bin` |
 | `hid` | integer | | 784 → h → 10 networks only: hidden units `h` |
 | `wq` | numbers | 2TN | 784 → h → 10 networks only: int8 scales of layer 1 and layer 2 of each individual, at `2k` and `2k + 1` for `k = g × N + i` |
+
+**Fitness direction.** The direction is `run.fitness.direction` (Section 4.5); it is
+`maximize` when `run` is absent, which holds for every 1.0.0 file. The output keeps the
+recorded values unchanged in `fitness` and `mean_fitness`, and never negates them.
+Everything ordered by quality follows the direction: `fitness_rank` is 1 for the best
+individual of the run in both directions, `best_fitness` is the best value of each
+generation, and the viewer's best and worst individual of a generation are the best and
+worst according to the direction. The viewer labels show the raw values together with
+`run.fitness.name`, so that a minimised loss is shown as a loss and not as its negation.
+Today the viewer and `build_data.py` implement only `maximize`.
 
 `hid` and `wq` occur together. In `data-v1`, `parent` is present exactly when `algo` starts
 with `ga`, `hid` exactly when `task` starts with `mnist`, and `wscale` exactly otherwise;
@@ -347,9 +361,18 @@ Some features read files next to the run JSON. Today their names are derived fro
 
 Specified: for a run built by the tool, the side files are named after `id`
 (`<id>.w.bin`, `<id>.w8.bin`, `<id>.data.json`, `<id>.mnist.bin`), so that runs from
-different sources cannot collide. The present names remain valid for version 1.0.0 files.
-How the viewer obtains side files for a run opened from disk is an open question
-(Section 8).
+different sources cannot collide, and a 1.1.0 file declares them in its `files` block
+(Section 4.5). For a file without `files`, the viewer derives the names of the table
+above, which remain valid for version 1.0.0 files.
+
+**Opening a run from disk.** The user selects, or drops onto the page, the run JSON
+together with its side files, or a folder that contains them. The viewer matches the
+selected files by the names the JSON declares (by base name, ignoring the folder), reads
+the JSON and the dataset files with the File API, and reads one record of the weights with
+`File.slice` in place of the HTTP range request. A missing side file disables only the
+features that need it (Section 6), and the viewer states which file is missing; the map,
+the field and the fitness curve need no side file. Version 1 reads no archive formats such
+as zip.
 
 ### 4.5 Additions of version 1.1.0
 
@@ -448,10 +471,18 @@ version 1.
 The software versions are recorded because the UMAP coordinates may differ between
 library versions and platforms; a field is reproduced exactly only under the same versions.
 
-**`run`** copies the validated manifest (`id`, `title`, `description`, `task`,
-`algorithm`, `seed`, `fitness`, `genome`, `network`, `dataset`), so that the viewer can
-detect optional features from the output alone (Section 6). The tool writes it; the build
-of the dissertation data writes it once the bundle has manifests (#107, step 2).
+**`run`** is optional in 1.1.0. It copies the metadata of the validated manifest (`id`,
+`title`, `description`, `task`, `algorithm`, `seed`, `fitness`, `genome`, `network`,
+`dataset`), so that the viewer can detect optional features and the fitness direction
+from the output alone (Sections 4.2 and 6). It carries metadata only: the paths of the
+manifest are removed, so `run` has no `data` and `run.dataset` has no `file`, and
+`record` is moved to `provenance.input.record`. The tool writes it; the build of the
+dissertation data writes it once the bundle has manifests (#107, step 2).
+
+**`files`** is optional in 1.1.0 and declares the side files of Section 4.4 by base name,
+without a folder: `weights` (`int16`, with `wscale`), `weights_int8` (`int8`, with `hid`
+and `wq`), `dataset` (the 2D dataset JSON) and `mnist` (the MNIST subset). A key is present
+only when its file was written.
 
 **Example** of the 1.1.0 additions for `moons_ga_42`, with the software versions of the
 current environment (`pixi.lock`):
@@ -504,6 +535,11 @@ following rules, which `tests/test_run_schema.py` checks:
 - the counts of `summary`, and of each period in `summary.by_window`, equal the numbers of
   cells of tier at least 1, 2 and 3;
 - `parent` is `-1` in generation 0 and in `[0, N)` afterwards;
+- with `fitness` present, each `best_fitness[g]` is the best value of `fitness` in
+  generation `g` according to the direction (maximum for `maximize`, minimum for
+  `minimize`), and an individual whose fitness is strictly better than another's never has
+  a lower `fitness_rank`;
+- `run` has no `data` key and `run.dataset` has no `file` key;
 - in 1.1.0, `parameters.field.grid` equals `grid`, `parameters.flow.n` equals `flow.n`, the
   spans of `parameters.field.windows` are those of the rule, and `parameters.stability.seed`
   equals `seed_base + seed`.
@@ -539,14 +575,16 @@ inference from the keys of the output.
 
 | Feature | Specified condition | Inference today |
 |---|---|---|
-| network diagram | `run.network` is `[2, 16, 1]`, `tanh`, `logit`, no bias, no input scaling; `wscale` and `<id>.w.bin` are available | `hid` is absent and `wscale` is present; the URLs of the side files are built from `task`, `algo` and `seed` |
-| decision map | the network diagram's condition and `run.dataset.kind` is `points2d` | as above, and `data_<task>_<seed>.json` loads |
-| MNIST evaluation (accuracy, confusion matrix, filters, examples) | `run.network` is `[784, h, 10]` with `h` 4 or 16, `tanh`, `softmax`, `fan_in`; `run.dataset.kind` is `mnist`; `hid` and `wq` present and the weights reachable by range request | `hid` is present (panel) and `wq` is present (weights request, sent when `task` starts with `mnist`) |
+| network diagram | `run.network` is `[2, 16, 1]`, `tanh`, `logit`, no bias, no input scaling; `wscale` present and the `weights` file available | `hid` is absent and `wscale` is present; the URLs of the side files are built from `task`, `algo` and `seed` |
+| decision map | the network diagram's condition, `run.dataset.kind` is `points2d` and the `dataset` file is available | as above, and `data_<task>_<seed>.json` loads |
+| MNIST evaluation (accuracy, confusion matrix, filters, examples) | `run.network` is `[784, h, 10]` with `h` 4 or 16, `tanh`, `softmax`, `fan_in`; `run.dataset.kind` is `mnist`; `hid` and `wq` present; the `weights_int8` and `mnist` files available (by range request when served, by `File.slice` when opened from disk) | `hid` is present (panel) and `wq` is present (weights request, sent when `task` starts with `mnist`) |
 | recorded parent | `parent` is present | `parent` is present |
-| fitness curve, map, field, summary | always | always |
+| best and worst of a generation, fitness colour and curve | always, ordered by `run.fitness.direction` | always, by maximisation |
+| map, field, summary | always | always |
 
 When a feature is hidden, the viewer says so in the panel of the selected individual
-rather than showing an empty panel, as it does today for a run without a recorded parent.
+rather than showing an empty panel, as it does today for a run without a recorded parent;
+when the cause is a missing side file, the message names the file.
 
 ## 7. Reading limits
 
@@ -564,22 +602,27 @@ Supported, eligible and stable cells grade the evidence for a regional mean dire
 they do not indicate that the algorithm moves its population along that direction in
 weight space.
 
-## 8. Open questions
+## 8. Decisions and open points
 
-The following points are not fixed by issue #107 and are proposed here for a decision:
+The following decisions were taken on this specification:
 
-1. *`run` in the output.* Proposed: optional in 1.1.0 and written by the tool. Requiring it
-   in a later minor version would let the viewer drop the inference from `task` and keys.
-2. *Fitness direction.* Today `best_fitness` is the maximum, `fitness_rank` gives 1 to the
-   highest value, and the viewer's choice of the best individual assumes maximisation.
-   Proposed: for `minimize`, the tool computes `best_fitness` as the minimum and
-   `fitness_rank` with 1 for the lowest value, stores `fitness` as recorded, and the viewer
-   reads `run.fitness.direction` (default `maximize`).
-3. *Side files of a run opened from disk.* The viewer builds their URLs from `task` and
-   `seed`. Proposed: the user selects the run JSON together with its side files (several
-   files or a folder); the viewer reads them with the File API, and `File.slice` replaces
-   the range request for `<id>.w8.bin`.
-4. *Location of the per-window counts.* Proposed: `summary.by_window`, coordinated with
-   issue #104, so that `summary` keeps its 1.0.0 meaning.
-5. *MNIST size.* The viewer assumes 3,000 examples; another size needs the size in the
-   side file or in `run.dataset`.
+1. The output carries the manifest as the optional `run` block of 1.1.0, with metadata
+   only and the paths removed (Section 4.5).
+2. The output keeps the recorded fitness values unchanged; `fitness_rank`, `best_fitness`
+   and the best and worst individual of a generation follow `run.fitness.direction`, and
+   the viewer labels show the raw values with the fitness name (Sections 4.2 and 4.6).
+3. A run opened from disk is selected or dropped together with its side files or a folder;
+   the viewer matches the files by the names in `files`, reads weights with `File.slice`,
+   and disables only the features whose side file is missing, with a message. Version 1
+   reads no zip archives (Sections 4.4 and 6).
+4. The per-window counts are `summary.by_window`; issue #104 implements them.
+5. The MNIST subset is fixed at 3,000 examples in version 1 (Section 1).
+6. `jsonschema` becomes a development dependency in the pull request of the command line
+   tool. Until then `tests/test_run_schema.py` validates with its own validator for the
+   keywords the schema uses, which that pull request replaces with `jsonschema`.
+
+The following points remain open:
+
+- whether a later minor version requires `run` and `files`, so that the viewer can drop
+  the inference from `task`, `hid` and `wscale`;
+- HDF5 input for recorded runs (Section 2).

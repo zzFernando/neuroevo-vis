@@ -504,6 +504,12 @@
   "genome": {
    "kind": "real",
    "dimension": 48
+  },
+  "dataset": {
+   "kind": "points2d"
   }
+ },
+ "files": {
+  "weights": "synthetic_ga_0.w.bin"
  }
 }

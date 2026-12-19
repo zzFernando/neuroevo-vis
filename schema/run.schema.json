@@ -75,7 +75,7 @@
       "$ref": "#/$defs/numbers"
     },
     "fitness_rank": {
-      "description": "Ordinal rank of each individual over the whole run, scaled to [0, 1]; 1 is the highest fitness. Length TN.",
+      "description": "Rank of each individual over the whole run, scaled to [0, 1]; 1 is the best fitness according to the fitness direction. Length TN.",
       "type": "array",
       "items": {
         "type": "number",
@@ -84,7 +84,7 @@
       }
     },
     "best_fitness": {
-      "description": "Highest fitness of each generation. Length T.",
+      "description": "Best fitness of each generation according to the fitness direction. Length T.",
       "$ref": "#/$defs/numbers"
     },
     "mean_fitness": {
@@ -291,6 +291,9 @@
     },
     "run": {
       "$ref": "#/$defs/run"
+    },
+    "files": {
+      "$ref": "#/$defs/files"
     }
   },
   "dependentRequired": {
@@ -859,7 +862,7 @@
       }
     },
     "run": {
-      "description": "Version 1.1.0, optional: the manifest of the recorded run (docs/run-format.md), copied so that the viewer can detect optional features without the manifest.",
+      "description": "Version 1.1.0, optional: the metadata of the manifest of the recorded run (docs/run-format.md), without its paths, so that the viewer can detect optional features and the fitness direction without the manifest.",
       "type": "object",
       "required": [
         "id",
@@ -948,9 +951,47 @@
         },
         "dataset": {
           "type": "object",
-          "description": "The dataset block of the manifest; enables the decision map or the MNIST evaluation."
+          "description": "The dataset block of the manifest without its file path; enables the decision map or the MNIST evaluation.",
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "points2d",
+                "mnist"
+              ]
+            }
+          }
         }
       }
+    },
+    "files": {
+      "description": "Version 1.1.0, optional: base names of the side files written for the run (docs/run-format.md, section 4.4).",
+      "type": "object",
+      "properties": {
+        "weights": {
+          "description": "int16 weights of a 2 -> 16 -> 1 network, with wscale.",
+          "$ref": "#/$defs/fileName"
+        },
+        "weights_int8": {
+          "description": "int8 weights of a 784 -> h -> 10 network, with hid and wq.",
+          "$ref": "#/$defs/fileName"
+        },
+        "dataset": {
+          "description": "2D dataset JSON for the decision map.",
+          "$ref": "#/$defs/fileName"
+        },
+        "mnist": {
+          "description": "MNIST subset of 3,000 examples.",
+          "$ref": "#/$defs/fileName"
+        }
+      }
+    },
+    "fileName": {
+      "type": "string",
+      "pattern": "^[^/\\\\]+$"
     }
   }
 }
