@@ -263,14 +263,63 @@ if (!updateDesktop) {
         await selectMarker(page, run, "click");
         const detail = page.getByRole("dialog", { name: labels.sel.individual(0, run.T - 1), exact: true });
         await detail.waitFor({ timeout });
-        assert.deepEqual(await canvasAfterHeading(page, labels.map).boundingBox(), map, "The detail does not move the map");
+        // the panels make room for the detail: map, field and detail are seen together, with the selected marker
         const panel = await detail.locator(".sheet-panel").boundingBox();
+        await page.waitForFunction((x) => document.querySelector(".field-keys").getBoundingClientRect().right <= x, panel.x, { timeout });
+        const mapCanvas = canvasAfterHeading(page, labels.map);
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const shrunk = await mapCanvas.boundingBox(), shrunkField = await canvasAfterHeading(page, labels.field).boundingBox();
+        for (const [name, box] of [["map", shrunk], ["field", shrunkField]]) {
+          assert.ok(box.x + box.width <= panel.x && box.y >= 0 && box.y + box.height <= bar.y, `Keep the whole ${name} beside the detail (${box.x},${box.y} ${box.width} × ${box.height}, detail at ${panel.x})`);
+        }
+        const projection = await mapProjection(page, shrunk.width, shrunk.height, bounds(run.hex));
+        const index = 2 * (run.T - 1) * run.N, markerX = shrunk.x + projection.X(run.hex[index]);
+        assert.ok(markerX > shrunk.x && markerX < panel.x, "Keep the selected marker in view");
         assert.ok(panel.y + panel.height <= bar.y, "Keep the detail above the generation bar");
+        // the side panel is not modal: the generation keys work with focus inside it
+        const generation = page.getByRole("slider", { name: labels.generationLabel });
+        await detail.getByRole("button", { name: labels.sel.goto, exact: true }).focus();
+        await page.keyboard.press("ArrowLeft");
+        assert.equal(await generation.inputValue(), String(run.T - 2), "ArrowLeft in the side panel changes the generation");
         await page.keyboard.press("Escape");
         await detail.waitFor({ state: "hidden", timeout });
       }),
     );
   }
+
+  test("1280 × 720: the sidebar stays in view and no control focused by Tab is under the generation bar", () =>
+    withProfile({ options: { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 } }, async (page) => {
+      await openViewer(page);
+      const bar = await page.getByRole("group", { name: labels.timeline, exact: true }).boundingBox();
+      const sidebar = page.getByRole("complementary", { name: labels.controls, exact: true });
+      await sidebar.getByRole("radio").first().focus();
+      let inside = 0;
+      for (let i = 0; i < 40; i++) {
+        const focused = await page.evaluate(() => {
+          const el = document.activeElement, box = (el.closest(".seg-opt, .switch") ?? el).getBoundingClientRect();
+          return { inSidebar: !!el.closest(".sidebar"), name: el.labels?.[0]?.textContent.trim() || el.textContent.trim(), top: box.top, bottom: box.bottom };
+        });
+        if (!focused.inSidebar) break;
+        inside++;
+        assert.ok(focused.bottom <= bar.y && focused.top >= 0, `Keep ${focused.name} clear of the bar (${focused.top}..${focused.bottom}, bar at ${bar.y})`);
+        await page.keyboard.press("Tab");
+      }
+      assert.ok(inside >= 8, `Tab through the sidebar (${inside} stops)`);
+      await page.evaluate(() => window.scrollTo(0, 700));
+      const box = await sidebar.boundingBox();
+      assert.ok(box.y >= 0 && box.y + box.height <= bar.y + 1, `Keep the sidebar in view after a scroll (${box.y}..${box.y + box.height})`);
+    }),
+  );
+
+  test("1280 × 900 in Portuguese: the map and the field start at the same height", () =>
+    withProfile({ options: { viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 } }, async (page) => {
+      await openViewer(page);
+      await page.getByRole("button", { name: labels.language, exact: true }).click();
+      await page.getByRole("heading", { name: T.pt.map, exact: true }).waitFor({ timeout });
+      const map = await canvasAfterHeading(page, T.pt.map).boundingBox(), field = await canvasAfterHeading(page, T.pt.field).boundingBox();
+      assert.ok(Math.abs(map.y - field.y) <= 1, `Align the panel tops (map ${map.y}, field ${field.y})`);
+    }),
+  );
 
   test("iPad landscape: the wide viewer has 44px touch targets", () =>
     withProfile({ options: devices["iPad (gen 7) landscape"] }, async (page) => {
@@ -319,6 +368,17 @@ if (!updateDesktop) {
         await waitForPaint(map, previousImage);
         assert.equal(await generation.inputValue(), String(run.T - 1));
       }
+    }),
+  );
+
+  test("iPhone 13: the arrow scale line starts at the left edge of the field panel", () =>
+    withProfile(profiles.find(({ name }) => name === "iPhone 13"), async (page) => {
+      await openViewer(page);
+      await showPanel(page, labels.field);
+      await waitForPaint(canvasAfterHeading(page, labels.field));
+      const scale = await page.getByText(labels.arrowScalePeriod, { exact: false }).boundingBox();
+      const legend = await page.getByText(labels.tier3, { exact: true }).boundingBox();
+      assert.ok(Math.abs(scale.x - legend.x) <= 1, `Align the scale line with the legend (${scale.x}, legend ${legend.x})`);
     }),
   );
 

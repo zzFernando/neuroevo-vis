@@ -4,7 +4,7 @@
   // across periods below the canvas (CellPin.svelte).
   import CellPin from "./CellPin.svelte";
   let lastPointerUp = "";
-  let { t, dark, commonArrowScale, arrowMaximum, referenceLength, hover = $bindable(), tip, cellInfo, pin, pinRows, pinMsg, win, ontogglepin, fieldEl = $bindable(), onfieldmove, onfieldtap, onfieldkey } = $props();
+  let { t, dark, wide = false, commonArrowScale, arrowMaximum, referenceLength, hover = $bindable(), tip, cellInfo, pin, pinRows, pinMsg, win, ontogglepin, fieldEl = $bindable(), onfieldmove, onfieldtap, onfieldkey } = $props();
   const headLength = $derived(Math.min(5, referenceLength));
   // the tooltip sits right of the pointer, or left of it where it would cross the right edge of
   // the field, so that it never widens the page
@@ -26,21 +26,12 @@
 
 <section class="card p-4 max-lg:flex max-lg:flex-col lg:px-3 lg:pt-2 lg:pb-3">
   <div class="flex flex-wrap items-center justify-between gap-x-2 lg:mb-1">
-    <span class="flex items-center gap-1">
+    <span class="flex items-center gap-1 max-lg:contents">
       <h2 class="font-semibold max-lg:sr-only">{t.field}</h2>
       <button type="button" class="max-lg:hidden h-7 w-7 shrink-0 grid place-items-center rounded-full text-sm" style="color:{info ? 'var(--accent)' : 'var(--muted)'}"
         aria-expanded={info} aria-controls="{subId} {helpId}" aria-label={t.fieldInfo} onclick={() => (info = !info)}>ⓘ</button>
     </span>
-    <span class="inline-flex flex-wrap items-center gap-x-1.5 text-xs muted">
-      {commonArrowScale ? t.arrowScaleRun : t.arrowScalePeriod}
-      {#if arrowMaximum > 0 && referenceLength > 0}
-        <svg aria-hidden="true" width={referenceLength + 2} height="10">
-          <path d={`M1 5 H${referenceLength + 1} M${referenceLength + 1 - headLength} 2 L${referenceLength + 1} 5 L${referenceLength + 1 - headLength} 8`}
-            fill="none" stroke="currentColor" stroke-linecap="round" />
-        </svg>
-        <span>{t.arrowReference(arrowMaximum)}</span>
-      {/if}
-    </span>
+    {#if !wide}{@render scale()}{/if}
   </div>
   <p id={subId} class="text-sm muted mb-2 max-lg:order-1 max-lg:mb-0 max-lg:mt-2 {info ? '' : 'hidden'}">{t.fieldSub}</p>
   <!-- The wrapper takes focus and the keys, since a canvas cannot have an interactive role.
@@ -87,10 +78,25 @@
   {#if pin && pinRows}
     <CellPin {t} {pin} rows={pinRows} {win} onunpin={() => ontogglepin(pin)} />
   {/if}
+  <!-- the arrow scale reference: beside the title below lg, on the legend row from lg up, so that
+       the field starts at the same height as the map in both languages -->
+  {#snippet scale()}
+    <span class="inline-flex flex-wrap items-center gap-x-1.5 text-xs muted {wide ? 'ml-auto' : ''}">
+      {commonArrowScale ? t.arrowScaleRun : t.arrowScalePeriod}
+      {#if arrowMaximum > 0 && referenceLength > 0}
+        <svg aria-hidden="true" width={referenceLength + 2} height="10">
+          <path d={`M1 5 H${referenceLength + 1} M${referenceLength + 1 - headLength} 2 L${referenceLength + 1} 5 L${referenceLength + 1 - headLength} 8`}
+            fill="none" stroke="currentColor" stroke-linecap="round" />
+        </svg>
+        <span>{t.arrowReference(arrowMaximum)}</span>
+      {/if}
+    </span>
+  {/snippet}
   <div class="mt-3 lg:mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs muted">
     <span class="inline-flex items-center gap-1.5"><svg width="26" height="10"><line x1="2" y1="5" x2="20" y2="5" stroke={dark ? "#f4f6f8" : "#14130f"} stroke-width="2.2" stroke-linecap="round" /><path d="M24 5 L17 1.5 L17 8.5 Z" fill={dark ? "#f4f6f8" : "#14130f"} /></svg>{t.tier3}</span>
     <span class="inline-flex items-center gap-1.5"><svg width="26" height="10"><line x1="2" y1="5" x2="20" y2="5" stroke="#8fa0ab" stroke-width="1.4" stroke-linecap="round" /><path d="M24 5 L17 2 L17 8 Z" fill="#8fa0ab" /></svg>{t.tier2}</span>
     <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-5 rounded-sm" style="background:rgba(42,157,143,.25)"></span>{t.tier1}</span>
+    {#if wide}{@render scale()}{/if}
     <button type="button" class="lg:hidden h-11 w-11 -mr-2 ml-auto shrink-0 grid place-items-center rounded-full text-base" style="color:{info ? 'var(--accent)' : 'var(--muted)'}"
       aria-expanded={info} aria-controls={subId} aria-label={t.fieldInfo} onclick={() => (info = !info)}>ⓘ</button>
   </div>

@@ -204,7 +204,9 @@
     // the one of the detail sheet (Sheet.svelte), which then sees the key as handled
     if (e.key === "Escape" && hover?.touch && shows("field") && !e.defaultPrevented && !e.target.closest?.("dialog")) { hover = null; e.preventDefault(); return; }
     if (!D || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
-    if (e.target.closest?.("dialog")) return;  // the page behind an open sheet is inert
+    // the page behind an open sheet is inert; the side panel from lg up is not, so the generation
+    // keys still work there (except in its inputs, below)
+    if (e.target.closest?.("dialog:not(.side)")) return;
     if (e.code === "Space") {
       if (e.target.closest?.("button, summary, input:not([type=range]), select, textarea")) return;
       e.preventDefault();
@@ -379,10 +381,10 @@
   style:--genbar={barHeight ? `${barHeight}px` : null} style:--peek={wide ? null : PEEK}>
   <Header {t} bind:lang bind:dark />
 
-  <div class="grid gap-2 lg:gap-3 lg:grid-cols-[232px_1fr] xl:grid-cols-[256px_1fr]">
+  <div class="grid gap-2 lg:gap-3 lg:grid-cols-[232px_1fr] xl:grid-cols-[256px_1fr]" class:with-side={wide && !!sel && !!D}>
     {#if wide}
       <!-- sidebar: kept in view above the generation bar; it scrolls on its own when taller -->
-      <aside class="sidebar card p-4 space-y-4 h-fit sticky top-3 overflow-y-auto" aria-label={t.controls}>
+      <aside class="sidebar card p-4 space-y-4 h-fit overflow-y-auto" aria-label={t.controls}>
         <RunControls {t} {D} grouped bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:shade bind:flow bind:commonArrowScale />
       </aside>
     {:else}
@@ -418,7 +420,7 @@
           <MapCard {t} {D} {gen} {color} {lastGen} bind:mapEl bind:pickNo onmapclick={onMapClick} onpickindex={pickIndex} onpickextreme={pickExtreme} />
         </div>
         <div class="view {shows('field') ? 'contents' : 'hidden'}">
-          <FieldCard {t} {dark} {commonArrowScale} {arrowMaximum} {referenceLength} bind:hover {tip} {cellInfo} {pin} {pinRows} {pinMsg} {win} ontogglepin={togglePin} bind:fieldEl onfieldmove={onFieldMove} onfieldtap={onFieldTap} onfieldkey={onFieldKey} />
+          <FieldCard {t} {dark} {wide} {commonArrowScale} {arrowMaximum} {referenceLength} bind:hover {tip} {cellInfo} {pin} {pinRows} {pinMsg} {win} ontogglepin={togglePin} bind:fieldEl onfieldmove={onFieldMove} onfieldtap={onFieldTap} onfieldkey={onFieldKey} />
         </div>
       </div>
 
@@ -433,7 +435,7 @@
           {#if sel}<Detail {D} {sel} w={wsel} data={dataset} {wfail} {t} {dark} embedded onpick={pick} ongoto={(g) => (gen = g)} onclear={() => (sel = null)} />{/if}
         </Sheet>
       {/if}
-      <!-- from lg up: a non-modal panel on the right, above the generation bar; the panels do not move -->
+      <!-- from lg up: a non-modal panel on the right, above the generation bar; the panels make room for it (.with-side) -->
       {#if wide && D}
         <Sheet bind:open={() => !!sel, (v) => { if (!v) sel = null; }} modal={false} side offset={barHeight + 12}
           title={sel ? t.sel.individual(sel.i, sel.g) : ""} closeLabel={t.sel.clear} class="detail-sheet">

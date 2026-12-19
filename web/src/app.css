@@ -134,11 +134,17 @@ input[type="range"].touch-range::-moz-range-thumb { width: 18px; height: 18px; b
     width: min(100%, 100dvh - var(--genbar, 3.5rem) - var(--panel-chrome, 268px)); margin-inline: auto;
   }
   /* the run controls stay in view beside the panels and scroll on their own when taller */
-  .sidebar { max-height: calc(100dvh - var(--genbar, 3.5rem) - 1.5rem); }
+  /* .card sets position: relative outside the Tailwind layers, so sticky is set here */
+  .sidebar { position: sticky; top: .75rem; max-height: calc(100dvh - var(--genbar, 3.5rem) - 1.5rem); }
+  /* a control that takes focus, or a block scrolled into view, is kept clear of the generation bar */
+  html { scroll-padding-bottom: 5rem; }
   .group-head { font-size: .8125rem; font-weight: 600; }
   .summary-strip > div + div { border-left: 1px solid var(--line); }
   /* the detail of a selected individual: a side panel on the right, above the generation bar (Sheet.svelte, side) */
-  dialog.sheet.side { inset: 4rem .75rem auto auto; width: clamp(360px, 34vw, 640px); height: auto; }
+  :root { --side-w: clamp(300px, 25vw, 520px); }
+  dialog.sheet.side { inset: 4rem .75rem auto auto; width: var(--side-w); height: auto; }
+  /* while the side panel is open the panels make room for it, so the map, the field and the detail are seen together */
+  .with-side { padding-right: calc(var(--side-w) + .75rem); }
   dialog.sheet.side .sheet-panel { height: 100%; max-height: none; border-radius: 20px; border-bottom: 1px solid var(--line); animation-name: side-in; }
   dialog.sheet.side .sheet-head { padding-top: .75rem; }
 }
