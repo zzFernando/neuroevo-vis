@@ -140,7 +140,10 @@ pixi run web-install && pixi run web-build                      # writes web/dis
 pixi run lint && pixi run test                                  # what CI runs for Python
 ```
 
-`core.py` holds the pipeline and `build_data.py` the list of runs. The format of the run JSON that the
+`core.py` holds the pipeline and `build_data.py` the list of runs. Each run is described by
+its manifest in `manifests/<id>.json`, and `build-data` builds it through the code of
+`neuroevo-field` (below). `pixi run build-data --write-manifests` regenerates the manifests
+from the tables of `build_data.py` and the metadata of the archives. The format of the run JSON that the
 viewer reads, and of the recorded run from which it is computed, is specified in
 [docs/run-format.md](docs/run-format.md), with the JSON Schema
 [schema/run.schema.json](schema/run.schema.json). The MNIST runs also
@@ -177,6 +180,11 @@ manifest and an NPZ archive of the populations and fitnesses (docs/run-format.md
 pixi run neuroevo-field validate path/to/run            # rules V1 to V23 and W1 to W5
 pixi run neuroevo-field build path/to/run --out out/    # writes out/<id>.json and its side files
 ```
+
+`--data-dir DIR` reads the files that the manifest names from `DIR` instead of the manifest's
+folder. With the manifests of this repository and the bundle's `runs/`, it builds a published
+2D run; an MNIST run also needs its subset archive, which `build_data.write_mnist_subset`
+writes (docs/run-format.md, Section 2.2).
 
 Outside pixi, `pip install -e .` in this checkout installs the same command from
 `pyproject.toml`. The installation must be editable, because the tool reads

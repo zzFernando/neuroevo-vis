@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0.0",
+  "id": "mnist_sepcma_42",
+  "title": "MNIST h16, sep-CMA-ES",
+  "data": "mnist_sep_cma_es_seed42.npz",
+  "task": "mnist",
+  "algorithm": {
+    "name": "sep_cma_es",
+    "config": {
+      "engine": "evosax",
+      "evosax_version": "0.2.0",
+      "implementation": "evosax.algorithms.distribution_based.sep_cma_es.Sep_CMA_ES",
+      "parameters": "library_defaults"
+    }
+  },
+  "seed": 42,
+  "generations": 80,
+  "population_size": 50,
+  "fitness": {
+    "name": "negative mean cross-entropy",
+    "direction": "maximize"
+  },
+  "genome": {
+    "kind": "real",
+    "dimension": 12704
+  },
+  "network": {
+    "layers": [
+      784,
+      16,
+      10
+    ],
+    "activation": "tanh",
+    "output": "softmax",
+    "bias": false,
+    "input_scaling": "fan_in"
+  },
+  "dataset": {
+    "kind": "mnist",
+    "file": "mnist_subset_seed42.npz"
+  },
+  "record": "10.5281/zenodo.24443810"
+}

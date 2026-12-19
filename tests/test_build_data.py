@@ -158,7 +158,7 @@ def test_build_one_seeds_the_bootstrap_with_the_dissertation_state(monkeypatch, 
     ],
 )
 def test_main_rebuilds_selected_runs_and_writes_full_index(monkeypatch, tmp_path, args, rebuilt):
-    out, _, runs = _patch_paths(monkeypatch, tmp_path)
+    out, _, _ = _patch_paths(monkeypatch, tmp_path)
     monkeypatch.setattr(build_data, "TASKS", ["moons", "blobs"])
     monkeypatch.setattr(build_data, "SEEDS", [42])
     monkeypatch.setattr(build_data, "task_algos", lambda task: ["ga", "cma"] if task == "moons" else ["ga"])
@@ -167,19 +167,11 @@ def test_main_rebuilds_selected_runs_and_writes_full_index(monkeypatch, tmp_path
         {"id": "moons_cma_42", "task": "moons", "algo": "cma", "seed": 42},
         {"id": "blobs_ga_42", "task": "blobs", "algo": "ga", "seed": 42},
     ]
-    source = runs / "record.npz"
-    np.savez(source, marker=1)
     for entry in expected:
         (out / f"{entry['id']}.json").write_text('{"stale":true}')
     (out / "index.json").write_text(json.dumps(expected[:1]))
     monkeypatch.setattr(sys, "argv", ["build_data.py", *args])
-    monkeypatch.setattr(build_data, "run_file", lambda task, algo, seed: source)
-    monkeypatch.setattr(build_data, "build_one", lambda task, algo, seed, rec: {"marker": int(rec["marker"])})
-
-    def export_extras(task, algo, seed, name, d, rec):
-        d["extras"] = int(rec["marker"])
-
-    monkeypatch.setattr(build_data, "export_extras", export_extras)
+    monkeypatch.setattr(build_data, "build_published", lambda entry: {"marker": 1, "extras": 1})
 
     build_data.main()
 
