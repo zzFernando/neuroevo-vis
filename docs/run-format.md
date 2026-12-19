@@ -225,9 +225,12 @@ fitness names follow Eqs. (3.13) and (3.14) of the dissertation. No manifest has
 ## 3. Validation rules
 
 The tool's `validate` command applies the rules below in order and reports every violation
-it finds, not only the first. A rule marked *error* stops `build`; a *warning* is printed
-and the build continues. Text in braces is replaced by the value found. `{file}` is the
-path as written in the manifest. The minimums follow from the code: `build_data.windows_for`
+it finds, not only the first. The exceptions are V1 and V2, which stop the validation: a
+manifest that is not a JSON object, or whose major version is not 1, gets no further checks.
+A rule marked *error* stops `build`; a *warning* is printed and the build continues. Text in
+braces is replaced by the value found. The prefix `run.json:` stands for the file name of
+the manifest, which the tool prints as it is, for example `moons_ga_42.json:`. `{file}` is
+the path as written in the manifest. The minimums follow from the code: `build_data.windows_for`
 needs at least 3 transitions; `core.window_field` runs the stability test only in windows
 of at least 5 transitions, and a cell is eligible only with displacements from at least
 5 transitions; umap-learn reduces `n_neighbors` with a warning when the number of points
@@ -262,7 +265,7 @@ does not exceed it, which would make the recorded parameter false.
 | W2 | warning | `6 ≤ T < 16` | `{file}: T = {T}; the periods {names} have fewer than 5 transitions and cannot have eligible or stable cells` |
 | W3 | warning | the archive holds arrays that version 1 does not read | `{file}: arrays {names} are not used by version 1 and are ignored` |
 | W4 | warning | the `network` block describes an architecture that the viewer does not render | `run.json: the viewer renders the networks [2, 16, 1] and [784, h, 10] only; the network block is kept, but no network feature is shown` |
-| W5 | warning | a `dataset` block is present without a matching `network` block | `run.json: the dataset block needs a network block of a matching architecture to enable a feature` |
+| W5 | warning | a `dataset` block is present without a matching `network` block, and V19 does not apply | `run.json: the dataset block needs a network block of a matching architecture to enable a feature` |
 
 The thresholds 4, 5, 6 and 16 assume the default parameters (`min_transitions` 5 and
 `min_window_transitions` 5); with overrides, the tool computes them from the values used.
@@ -306,11 +309,14 @@ folder of the manifest. For example, `neuroevo-field build manifests/moons_ga_42
 `examples/make_example_run.py` writes a small synthetic run on which both commands can be
 tried (method.md, Section 6).
 
-`validate` prints each violation as `error V12: {message}` or `warning W3: {message}`, in
-the order of the table, and exits with status 1 when there is at least one error.
-`build` runs the same validation and stops on an error. Otherwise it computes the run JSON
-with `build_data.build_run`, the function that builds the published runs, using the
-parameters of Section 4.5 with the overrides of the manifest, and validates the result with
+`validate` prints each violation to the standard error as `error V12: {message}` or
+`warning W3: {message}`, in the order of the table, and exits with status 1 when there is at
+least one error. Its last line is `{manifest}: {e} error(s), {w} warning(s)` on the standard
+error when there are errors, and `{manifest}: valid, {w} warning(s)` on the standard output
+otherwise, where `{manifest}` is the path of the manifest.
+`build` runs the same validation, with the same lines on the standard error, and stops on
+an error. Otherwise it computes the run JSON with `build_data.build_run`, the function that
+builds the published runs, using the parameters of Section 4.5 with the overrides of the manifest, and validates the result with
 JSON Schema and the invariants of Section 4.6. Only when both checks pass does it write
 `DIR/<id>.json` and the side files of Section 4.4, named after `id`. It writes the `run` and
 `files` blocks and `provenance.input.manifest_sha256`, and leaves out `provenance.created`.
