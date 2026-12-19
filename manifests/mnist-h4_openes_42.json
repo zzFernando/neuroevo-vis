@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0.0",
+  "id": "mnist-h4_openes_42",
+  "title": "MNIST h4, OpenES",
+  "data": "mnist_h4_open_es_seed42.npz",
+  "task": "mnist-h4",
+  "algorithm": {
+    "name": "open_es",
+    "config": {
+      "engine": "evosax",
+      "evosax_version": "0.2.0",
+      "implementation": "evosax.algorithms.distribution_based.open_es.Open_ES",
+      "learning_rate": 0.05,
+      "optimizer": "optax.adam",
+      "sampling_std": 0.1
+    }
+  },
+  "seed": 42,
+  "generations": 80,
+  "population_size": 50,
+  "fitness": {
+    "name": "negative mean cross-entropy",
+    "direction": "maximize"
+  },
+  "genome": {
+    "kind": "real",
+    "dimension": 3176
+  },
+  "network": {
+    "layers": [
+      784,
+      4,
+      10
+    ],
+    "activation": "tanh",
+    "output": "softmax",
+    "bias": false,
+    "input_scaling": "fan_in"
+  },
+  "dataset": {
+    "kind": "mnist",
+    "file": "mnist_subset_seed42.npz"
+  },
+  "record": "10.5281/zenodo.24443810"
+}

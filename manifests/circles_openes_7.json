@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0.0",
+  "id": "circles_openes_7",
+  "title": "Circles, OpenES",
+  "data": "circles_open_es_seed7.npz",
+  "task": "circles",
+  "algorithm": {
+    "name": "open_es",
+    "config": {
+      "engine": "evosax",
+      "evosax_version": "0.2.0",
+      "implementation": "evosax.algorithms.distribution_based.open_es.Open_ES",
+      "learning_rate": 0.05,
+      "optimizer": "optax.adam",
+      "sampling_std": 0.1
+    }
+  },
+  "seed": 7,
+  "generations": 80,
+  "population_size": 50,
+  "fitness": {
+    "name": "negative mean binary cross-entropy",
+    "direction": "maximize"
+  },
+  "genome": {
+    "kind": "real",
+    "dimension": 48
+  },
+  "network": {
+    "layers": [
+      2,
+      16,
+      1
+    ],
+    "activation": "tanh",
+    "output": "logit",
+    "bias": false,
+    "input_scaling": "none"
+  },
+  "dataset": {
+    "kind": "points2d",
+    "file": "circles_data_seed7.npz"
+  },
+  "record": "10.5281/zenodo.24443810"
+}

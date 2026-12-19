@@ -6,6 +6,12 @@ Point RUNS at the extracted `runs/` directory, or pass --runs DIR.
 
 Each run: recorded populations -> joint UMAP -> uniform OT between consecutive generations ->
 midpoint-anchored field on a 22 x 22 grid (see core.py). Run with `pixi run build-data`.
+
+Each run is described by its manifest manifests/<id>.json (docs/run-format.md, section 2.2),
+whose paths name files of the bundle's runs/ directory. The manifests are generated from the
+tables below and the metadata of each archive with --write-manifests, and every run is built
+from its manifest by neuroevo_field.validate and neuroevo_field.build, the code path of the
+command line tool.
 """
 from __future__ import annotations
 
@@ -17,6 +23,7 @@ import os
 import platform
 import subprocess
 import sys
+import tempfile
 from importlib import metadata
 from pathlib import Path
 
@@ -31,6 +38,7 @@ SEEDS = [42, 7, 123]
 ALGOS = {"ga": "simple_ga_tuned", "openes": "open_es", "cma": "cma_es", "sepcma": "sep_cma_es"}
 GRID = 22
 OUT = Path(__file__).parent / "site" / "data"
+MANIFESTS = Path(__file__).parent / "manifests"  # run.json manifest of each run, named <id>.json
 WEIGHTS = Path(__file__).parent / "weights"  # large per-individual MNIST weights, not in git or in dist
 SCHEMA_VERSION = "1.1.0"  # docs/run-format.md, section 4.5
 RECORD = "10.5281/zenodo.24443810"  # Zenodo record of the run bundle
@@ -51,6 +59,24 @@ DECIMALS = {
     "flow.gx": 3, "flow.gy": 3, "flow.bandwidth": 3, "flow.fields.u": 4, "flow.fields.v": 4, "flow.fields.s": 3,
     "summary": 3,
 }
+
+
+# Manifest metadata of each task and algorithm key. The titles are the English labels of the
+# viewer (web/src/lib/i18n.js); the fitness and the networks are those of the run generators of
+# the bundle (scripts/runs/evolve_moons.py and evolve_mnist.py) and of the dissertation, Eqs.
+# (3.13) and (3.14).
+TASK_TITLES = {"moons": "Make Moons", "blobs": "Blobs", "circles": "Circles", "mnist": "MNIST h16",
+               "mnist-h4": "MNIST h4"}
+ALGO_TITLES = {"ga": "SimpleGA", "ga-low": "SimpleGA, low mutation", "ga-high": "SimpleGA, high mutation",
+               "openes": "OpenES", "cma": "CMA-ES", "sepcma": "sep-CMA-ES"}
+FITNESS_2D = {"name": "negative mean binary cross-entropy", "direction": "maximize"}
+FITNESS_MNIST = {"name": "negative mean cross-entropy", "direction": "maximize"}
+NETWORK_2D = {"layers": [2, 16, 1], "activation": "tanh", "output": "logit", "bias": False, "input_scaling": "none"}
+
+
+def mnist_network(hid):
+    return {"layers": [784, hid, 10], "activation": "tanh", "output": "softmax", "bias": False,
+            "input_scaling": "fan_in"}
 
 
 def run_file(task, algo, seed):
@@ -77,6 +103,77 @@ def run_index():
         {"id": f"{task}_{algo}_{seed}", "task": task, "algo": algo, "seed": seed}
         for task in TASKS for algo in task_algos(task) for seed in SEEDS
     ]
+
+
+def manifest(task, algo, seed, meta):
+    """The run.json manifest (docs/run-format.md, section 2.2) of a published run, from the
+    tables above and meta, the metadata_json of its archive. Its paths are base names in the
+    bundle's runs/ directory, except the MNIST subset (mnist_subset_file), which the bundle does
+    not hold and write_mnist_subset writes."""
+    dim = meta["dimensions"]
+    _check_weight_dim(dim)
+    out = {
+        "schema_version": "1.0.0",
+        "id": f"{task}_{algo}_{seed}",
+        "title": f"{TASK_TITLES[task]}, {ALGO_TITLES[algo]}",
+        "data": run_file(task, algo, seed).name,
+        "task": task,
+        "algorithm": {"name": meta["algorithm"], "config": meta["algorithm_config"]},
+        "seed": seed,
+        "generations": meta["generations"],
+        "population_size": meta["population_size"],
+        "fitness": dict(FITNESS_2D if dim == 48 else FITNESS_MNIST),
+        "genome": {"kind": "real", "dimension": dim},
+        "network": dict(NETWORK_2D) if dim == 48 else mnist_network(16 if dim == 12704 else 4),
+    }
+    out["dataset"] = ({"kind": "points2d", "file": f"{task}_data_seed{seed}.npz"} if dim == 48
+                      else {"kind": "mnist", "file": mnist_subset_file(seed)})
+    out["record"] = RECORD
+    return out
+
+
+def write_manifests(entries):
+    """Write manifests/<id>.json for each entry of the run index from its archive's metadata."""
+    MANIFESTS.mkdir(exist_ok=True)
+    for entry in entries:
+        task, algo, seed = entry["task"], entry["algo"], entry["seed"]
+        with np.load(run_file(task, algo, seed), allow_pickle=False) as rec:
+            meta = json.loads(str(rec["metadata_json"]))
+        text = json.dumps(manifest(task, algo, seed, meta), indent=2, ensure_ascii=False) + "\n"
+        (MANIFESTS / f"{entry['id']}.json").write_text(text, encoding="utf-8")
+        print("manifest", entry["id"], flush=True)
+
+
+def build_published(entry):
+    """Run JSON of a published run built from its manifest with neuroevo_field, as the command
+    line tool builds it, and its side files written under the names of the published runs: the
+    2D dataset as data_<task>_<seed>.json, the MNIST weights in WEIGHTS, and the MNIST subset
+    as mnist_data_<seed>.bin (docs/run-format.md, section 4.4). The tool reads the files of the
+    manifest from a temporary folder that links those of RUNS and holds the MNIST subset."""
+    import neuroevo_field
+
+    task, algo, seed = entry["task"], entry["algo"], entry["seed"]
+    path = MANIFESTS / f"{entry['id']}.json"
+    m = json.loads(path.read_text(encoding="utf-8"))
+    with tempfile.TemporaryDirectory() as tmp:
+        stage = Path(tmp)
+        for name in (m["data"], m.get("dataset", {}).get("file")):
+            if name and (RUNS / name).exists():
+                (stage / name).symlink_to((RUNS / name).resolve())
+        if m.get("dataset", {}).get("kind") == "mnist":
+            write_mnist_subset(seed, stage)
+        checked = neuroevo_field.validate(path, data_dir=stage)
+        if checked.errors:
+            raise ValueError(f"{path}: " + "; ".join(map(str, checked.errors)))
+        d, blobs = neuroevo_field.build(checked, algo=algo, names={"dataset": f"data_{task}_{seed}.json",
+                                                                    "mnist": f"mnist_data_{seed}.bin"})
+    for key, name in d["files"].items():
+        if key == "weights_int8":
+            WEIGHTS.mkdir(exist_ok=True)
+            (WEIGHTS / name).write_bytes(blobs[name])
+        elif key not in ("dataset", "mnist") or not (OUT / name).exists():  # shared by several runs
+            (OUT / name).write_bytes(blobs[name])
+    return d
 
 
 def nn(a, nd=3):
@@ -247,19 +344,34 @@ def mnist_bytes(X, y):
             + np.asarray(y).astype(np.uint8).tobytes() + sub.astype(np.uint8).tobytes())
 
 
-def export_mnist_data(seed):
-    """The 3,000-example training subset the MNIST fitness is computed on, as raw bytes:
-    per-pixel mean and std (float32), labels (uint8), pixels (uint8). Same sampling as the
-    run generator (numpy default_rng(seed) choice without replacement)."""
-    path = OUT / f"mnist_data_{seed}.bin"
-    if path.exists():
-        return
+def mnist_subset(seed):
+    """The 3,000-example training subset the MNIST fitness is computed on, pixels and labels as
+    uint8. Same sampling as the run generator (numpy default_rng(seed) choice without replacement)."""
     sys.path.insert(0, str(RUNS.parent / "src"))
     from mnist_raw import load_mnist_raw
 
     X, y = load_mnist_raw()
     idx = np.random.default_rng(seed).choice(len(X), size=3000, replace=False)
-    path.write_bytes(mnist_bytes(X[idx], y[idx]))
+    return X[idx].astype(np.uint8), y[idx].astype(np.uint8)
+
+
+def mnist_subset_file(seed):
+    return f"mnist_subset_seed{seed}.npz"
+
+
+def write_mnist_subset(seed, folder):
+    """The MNIST subset as the dataset archive of a manifest (docs/run-format.md, section 2.2)."""
+    X, y = mnist_subset(seed)
+    np.savez(Path(folder) / mnist_subset_file(seed), X=X, y=y)
+
+
+def export_mnist_data(seed):
+    """The MNIST subset as raw bytes (mnist_bytes): per-pixel mean and std (float32), labels
+    (uint8), pixels (uint8)."""
+    path = OUT / f"mnist_data_{seed}.bin"
+    if path.exists():
+        return
+    path.write_bytes(mnist_bytes(*mnist_subset(seed)))
 
 
 def _check_weight_dim(dim):
@@ -406,32 +518,36 @@ def build_run(pops, fit, *, task, algo, seed, source, params, direction="maximiz
 
 
 def main():
-    global RUNS, OUT, WEIGHTS
+    global RUNS, OUT, WEIGHTS, MANIFESTS
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", type=Path, default=RUNS)
     ap.add_argument("--out", type=Path, default=OUT, help="output folder of the run JSON files (site/data)")
     ap.add_argument("--weights", type=Path, default=WEIGHTS, help="output folder of the MNIST int8 weights")
+    ap.add_argument("--manifests", type=Path, default=MANIFESTS, help="folder of the <id>.json manifests")
     ap.add_argument("--only", help="build a single id, e.g. moons_ga_42")
     ap.add_argument("--tasks", nargs="*", help="restrict to these tasks")
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--extras-only", action="store_true", help="add weights/fitness/dataset to already built runs")
     mode.add_argument("--force", action="store_true", help="rebuild selected runs even if their JSON already exists")
+    mode.add_argument("--write-manifests", action="store_true",
+                      help="write the manifests of the selected runs from the tables and the archives' metadata")
     args = ap.parse_args()
-    RUNS, OUT, WEIGHTS = args.runs, args.out, args.weights
-    OUT.mkdir(parents=True, exist_ok=True)
+    RUNS, OUT, WEIGHTS, MANIFESTS = args.runs, args.out, args.weights, args.manifests
     index = run_index()
-    for entry in index:
+    selected = [entry for entry in index if not (args.tasks and entry["task"] not in args.tasks)
+                and not (args.only and entry["id"] != args.only)]
+    if args.write_manifests:
+        write_manifests(selected)
+        return
+    OUT.mkdir(parents=True, exist_ok=True)
+    for entry in selected:
         name, task, algo, seed = entry["id"], entry["task"], entry["algo"], entry["seed"]
-        if (args.tasks and task not in args.tasks) or (args.only and name != args.only):
-            continue
         path = OUT / f"{name}.json"
         if args.extras_only:
             export_extras(task, algo, seed, name)
             print("extras", name, flush=True)
         elif args.force or not path.exists():
-            with np.load(run_file(task, algo, seed)) as rec:
-                d = build_one(task, algo, seed, rec=rec)
-                export_extras(task, algo, seed, name, d, rec=rec)
+            d = build_published(entry)
             path.write_text(json.dumps(d, separators=(",", ":")))
             print("built", name, flush=True)
     (OUT / "index.json").write_text(json.dumps(index, indent=1))

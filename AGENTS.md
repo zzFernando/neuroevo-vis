@@ -8,7 +8,9 @@ shows and docs/deploy.md for releases.
 - `core.py`: the field pipeline (joint UMAP, optimal transport, cell field, bootstrap
   stability, streamlines, decluttering). It must stay faithful to the dissertation; any
   deliberate difference is listed in the README.
-- `build_data.py`: the list of runs and the export to `site/data/` and `weights/`.
+- `build_data.py`: the list of runs and the export to `site/data/` and `weights/`. Each run
+  is built from its manifest in `manifests/<id>.json` through `neuroevo_field.py`;
+  `build_data.py --write-manifests` regenerates the manifests from the bundle.
 - `web/`: Svelte 5, Vite and Tailwind front end. `src/App.svelte` holds the state,
   `src/lib/draw.js` the canvas rendering, `src/lib/mnist.js` the in-browser MNIST
   evaluation, `src/lib/i18n.js` every user-facing string in Portuguese and English.
