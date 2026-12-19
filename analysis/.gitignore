@@ -1,0 +1,5 @@
+# Only the scripts and their README are tracked; caches (zcache/) and outputs stay local.
+*
+!.gitignore
+!README.md
+!*.py
