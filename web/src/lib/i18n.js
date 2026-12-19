@@ -119,8 +119,8 @@ export const T = {
     },
     link: {
       copy: "Copiar link",
-      copied: "Link copiado. Ele reabre esta execução, a geração, o período, as opções de visualização, o indivíduo selecionado e a célula fixada.",
-      copiedLocal: "Link copiado, sem a execução: ela foi aberta do disco. O link guarda a geração, o período, as opções de visualização, o indivíduo e a célula, que voltam quando a mesma execução for aberta do disco.",
+      copied: "Link copiado.",
+      copiedLocal: "Link copiado, sem a execução aberta do disco.",
       failed: "Não foi possível copiar o link. Ele está na barra de endereço.",
       localNote: "Uma execução aberta do disco não entra no link; o link guarda o restante da visualização.",
       linkedLocal: "Este link foi feito com uma execução aberta do disco, que ele não contém. Abra a mesma execução para ver a geração, o indivíduo e a célula do link.",
@@ -261,8 +261,8 @@ export const T = {
     },
     link: {
       copy: "Copy link",
-      copied: "Link copied. It reopens this run, the generation, the period, the display options, the selected individual and the pinned cell.",
-      copiedLocal: "Link copied, without the run: it was opened from disk. The link keeps the generation, the period, the display options, the individual and the cell, which return when the same run is opened from disk.",
+      copied: "Link copied.",
+      copiedLocal: "Link copied, without the run opened from disk.",
       failed: "The link could not be copied. It is in the address bar.",
       localNote: "A run opened from disk is not part of the link; the link keeps the rest of the view.",
       linkedLocal: "This link was made with a run opened from disk, which it does not contain. Open the same run to see the generation, the individual and the cell of the link.",

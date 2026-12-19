@@ -268,18 +268,26 @@
     gen = fit.gen ?? fit.sel?.g ?? gen;
     if (fit.pin) pin = fit.pin;
   }
+  // A link made with a run opened from disk waits for such a run; choosing another published run
+  // gives it up, with its note.
+  let linkRunKey = untrack(() => runKey);
+  $effect(() => {
+    if (runKey !== linkRunKey && !local && linked?.local) { linked = null; linkedLocal = false; }
+    linkRunKey = runKey;
+  });
   // The URL follows the view with history.replaceState, which adds no history entry. It is written
   // once the view has settled (not while playing, and after a pause while scrubbing), so that a
-  // browser that limits the rate of these calls is never reached; and only once the run of the
-  // link is loaded, so that a link being opened is not overwritten.
+  // browser that limits the rate of these calls is never reached; and not while part of the link
+  // waits for its run, so that the link being opened stays in the address bar.
   const viewHash = $derived(encodeView({
     run: local ? null : { task, algo, seed }, gen: D ? gen : undefined,
     color, win, markers, shade, flow, commonArrowScale, panel, sel, pin,
   }));
-  const linkUrl = () => { const u = new URL(location.href); u.hash = viewHash; return u.href; };
+  // while part of the link waits for its run, the link is the one in the address bar
+  const linkUrl = () => { if (linked) return location.href; const u = new URL(location.href); u.hash = viewHash; return u.href; };
   $effect(() => {
-    viewHash;
-    if (playing || !D || status !== "ok" || (linked && !linked.local)) return;
+    viewHash; linkedLocal;
+    if (playing || !D || status !== "ok" || linked) return;
     const id = setTimeout(() => { try { history.replaceState(history.state, "", linkUrl()); } catch {} }, 300);
     return () => clearTimeout(id);
   });
@@ -294,7 +302,7 @@
     // the same text twice is announced again
     copyMsg = "";
     const url = linkUrl();
-    try { history.replaceState(history.state, "", url); } catch {}
+    if (!linked) try { history.replaceState(history.state, "", url); } catch {}
     let copied = false;
     try { await navigator.clipboard.writeText(url); copied = true; } catch {}
     copyMsg = copied ? (local ? t.link.copiedLocal : t.link.copied) : t.link.failed;
@@ -522,13 +530,13 @@
 <div class="mx-auto max-w-[1480px] lg:max-w-[2400px] px-4 sm:px-6 pt-2 pb-4 lg:pt-3 genbar-pad"
   style:padding-bottom={detailOpen && !detailExpanded ? `calc(${barHeight}px + ${PEEK} + 1rem)` : null}
   style:--genbar={barHeight ? `${barHeight}px` : null} style:--peek={wide ? null : PEEK}>
-  <Header {t} bind:lang bind:dark />
+  <Header {t} bind:lang bind:dark copy={wide} oncopylink={copyLink} {copyMsg} />
 
   <div class="grid gap-2 lg:gap-3 lg:grid-cols-[232px_1fr] xl:grid-cols-[256px_1fr]" class:with-side={wide && !!sel && !!D}>
     {#if wide}
       <!-- sidebar: kept in view above the generation bar; it scrolls on its own when taller -->
       <aside class="sidebar card p-4 space-y-4 h-fit overflow-y-auto" aria-label={t.controls}>
-        <RunControls {t} {D} grouped {local} {opening} {openError} onopenfiles={openFiles} oncloselocal={closeLocal} oncopylink={copyLink} {copyMsg} {linkedLocal} bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:shade bind:flow bind:commonArrowScale />
+        <RunControls {t} {D} grouped {local} {opening} {openError} onopenfiles={openFiles} oncloselocal={closeLocal} copy={false} {linkedLocal} bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:shade bind:flow bind:commonArrowScale />
       </aside>
     {:else}
       <!-- below lg: a button that summarises the run and opens the controls in a sheet -->

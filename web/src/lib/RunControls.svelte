@@ -9,10 +9,11 @@
   // local: the run opened from disk (App.svelte), which replaces the task, algorithm and seed until
   // it is closed; openError: why the last files could not be opened; copyMsg: the result of the
   // last copy of the link, announced politely; linkedLocal: the page was opened from a link made
-  // with a run opened from disk
+  // with a run opened from disk; copy: the Copy link control is here (below lg; from lg up it is in
+  // the header)
   let {
     t, D, grouped = false, local = null, opening = false, openError = null, onopenfiles, oncloselocal,
-    oncopylink, copyMsg = "", linkedLocal = false,
+    copy = true, oncopylink, copyMsg = "", linkedLocal = false,
     task = $bindable(), algo = $bindable(), seed = $bindable(),
     color = $bindable(), win = $bindable(), markers = $bindable(), shade = $bindable(), flow = $bindable(), commonArrowScale = $bindable(),
   } = $props();
@@ -104,8 +105,8 @@
 </label>
 
 <div class="copy-link space-y-1.5">
-  <button type="button" class="card min-h-11 lg:min-h-9 px-3 py-1.5 text-sm" onclick={oncopylink}>{t.link.copy}</button>
+  {#if copy}<button type="button" class="card min-h-11 lg:min-h-9 px-3 py-1.5 text-sm" onclick={oncopylink}>{t.link.copy}</button>{/if}
   {#if local}<p class="text-xs muted leading-snug">{t.link.localNote}</p>{/if}
   {#if linkedLocal && !local}<p class="text-xs muted leading-snug">{t.link.linkedLocal}</p>{/if}
-  <p class="text-xs leading-snug" role="status" aria-live="polite">{copyMsg}</p>
+  {#if copy}<p class="text-xs leading-snug" role="status" aria-live="polite">{copyMsg}</p>{/if}
 </div>

@@ -497,9 +497,24 @@ if (!updateDesktop) {
   test("desktop: a link made with a run opened from disk says so and applies its view to the run opened next", () =>
     withProfile(profiles[0], async (page) => {
       await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin });
-      const published = await openLink(page, "moons_ga_42", "run=local&gen=2&period=middle&ind=2.2&cell=1.1");
+      const fragment = "run=local&gen=2&period=middle&ind=2.2&cell=1.1";
+      let published = await openLink(page, "moons_ga_42", fragment);
       const controls = await runControls(page, false, "click");
       await controls.getByText(labels.link.linkedLocal, { exact: true }).waitFor({ timeout });
+      // the link stays in the address bar while it waits for a run opened from disk, also after a
+      // reload, and Copy link copies it
+      await waitForPaint(canvasAfterHeading(page, labels.map));
+      await page.waitForTimeout(800);
+      assert.equal(new URL(page.url()).hash, `#${fragment}`, "Keep the link after the view settles");
+      [published] = await Promise.all([readRun(page, "moons_ga_42"), page.reload()]);
+      await controls.getByText(labels.link.linkedLocal, { exact: true }).waitFor({ timeout });
+      await waitForPaint(canvasAfterHeading(page, labels.map));
+      await page.waitForTimeout(800);
+      assert.equal(new URL(page.url()).hash, `#${fragment}`, "Keep the link after a reload");
+      const header = page.locator("header");
+      await header.getByRole("button", { name: labels.link.copy, exact: true }).click();
+      await header.getByRole("status").getByText(labels.link.copied, { exact: true }).waitFor({ timeout });
+      assert.equal(await page.evaluate(() => navigator.clipboard.readText()), page.url(), "Copy the link that waits");
       // the generation and the individual of the link are not applied to the published run
       await page.waitForFunction((g) => document.querySelector('input[type="range"]')?.value === g, String(published.T - 1), { timeout });
       assert.equal(await page.locator("dialog.detail-sheet[open]").count(), 0, "No individual selected in the published run");
@@ -510,11 +525,26 @@ if (!updateDesktop) {
       assert.equal(await controls.getByText(labels.link.linkedLocal, { exact: true }).count(), 0, "The note leaves once the run is opened");
       await controls.getByText(labels.link.localNote, { exact: true }).waitFor();
       await page.waitForURL((url) => new URLSearchParams(url.hash.slice(1)).get("run") === "local", { timeout });
-      await controls.getByRole("button", { name: labels.link.copy, exact: true }).click();
-      await controls.getByRole("status").getByText(labels.link.copiedLocal, { exact: true }).waitFor({ timeout });
+      await header.getByRole("button", { name: labels.link.copy, exact: true }).click();
+      await header.getByRole("status").getByText(labels.link.copiedLocal, { exact: true }).waitFor({ timeout });
       const copied = await page.evaluate(() => navigator.clipboard.readText());
       assert.equal(copied, page.url(), "Copy the URL of the view");
       assert.match(copied, /#run=local&gen=2&.*period=middle&.*ind=2\.2/);
+    }),
+  );
+
+  test("desktop: choosing a published run gives up a link made with a run opened from disk", () =>
+    withProfile(profiles[0], async (page) => {
+      await openLink(page, "moons_ga_42", "run=local&gen=2&color=fit&ind=2.2");
+      const controls = await runControls(page, false, "click");
+      await controls.getByText(labels.link.linkedLocal, { exact: true }).waitFor({ timeout });
+      const [run] = await Promise.all([readRun(page, "moons_ga_7"), controls.getByRole("radio", { name: "7", exact: true }).click()]);
+      await controls.getByText(labels.link.linkedLocal, { exact: true }).waitFor({ state: "detached", timeout });
+      await page.waitForURL((url) => url.hash === `#${encodeView({
+        run: { task: "moons", algo: "ga", seed: "7" }, gen: run.T - 1, color: "fit", win: "all", markers: "hex", shade: "occ",
+        flow: true, commonArrowScale: false, panel: "map", sel: null, pin: null,
+      })}`, { timeout });
+      assert.equal(await page.locator("dialog.detail-sheet[open]").count(), 0, "The individual of the link is not applied");
     }),
   );
 
@@ -625,8 +655,16 @@ if (!updateDesktop) {
         await controls.getByRole("radio", { name: labels.windows.late, exact: true })[action]();
         await page.waitForURL((url) => url.hash === `#${encodeView({ ...view, win: "late" })}`, { timeout });
         // copying the link announces it politely
-        await controls.getByRole("button", { name: labels.link.copy, exact: true })[action]();
-        await controls.getByRole("status").getByText(/^(Link copied\.|The link could not be copied\.)/).waitFor({ timeout });
+        // Copy link: in the header from lg up, at the top of the page; below lg in the run controls sheet
+        const copyArea = phone ? controls : page.locator("header");
+        const copyButton = copyArea.getByRole("button", { name: labels.link.copy, exact: true });
+        if (!phone) {
+          // its place on the page, which is in view when the page is opened at the top
+          const bottom = await copyButton.evaluate((el) => el.getBoundingClientRect().bottom + scrollY);
+          assert.ok(bottom <= 120, `Copy link is at the top of the page (bottom at ${bottom}px)`);
+        }
+        await copyButton[action]();
+        await copyArea.getByRole("status").getByText(new RegExp(`^(${labels.link.copied}|${labels.link.failed})$`)).waitFor({ timeout });
         if (phone) {
           await controlsSheet(page).getByRole("button", { name: labels.close, exact: true })[action]();
           await controlsSheet(page).waitFor({ state: "hidden", timeout });
