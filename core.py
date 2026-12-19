@@ -232,14 +232,30 @@ def window_field(
 
 def smoothed_flow(tr: Transitions, ts, hexpos: np.ndarray, n: int = 32, grid: int = 22):
     """Support-weighted Gaussian kernel average of the original-coordinate OT
-    displacements around the midpoints of the matched hexagon positions
-    (bandwidth 1.35 cells of a 22 x 22 grid over the display coordinates).
-    Returns zero velocity and support arrays when the bandwidth is zero."""
+    displacements around the midpoints of the matched hexagon positions.
+
+    As in display_anchored_transport_field of the dissertation pipeline
+    (beyond-fitness-curves src/visualizations/decluttering.py), the OT pairs and the
+    displacements come from the UMAP coordinates, while the kernel is anchored at the
+    midpoints of the paired display (decluttered) positions, which differ from the
+    midpoints in the UMAP coordinates. The kernel is isotropic: its bandwidth is 1.35
+    times the mean of the two cell sides of a grid x grid grid over the extent of the
+    display coordinates, so in an elongated map it covers more cells of that grid along
+    the shorter axis than along the longer one.
+
+    Deliberate differences from the dissertation function, all presentation only: the
+    kernel is evaluated on an n x n grid spanning the display extent (edges included)
+    rather than at the grid x grid cell centres; the support is normalised by its maximum
+    rather than by its 75th percentile clipped to 1; and zero velocity and support arrays
+    are returned when the bandwidth is zero, instead of flooring the bandwidth at machine
+    epsilon."""
     if len(ts) == 0:
         raise ValueError("ts must not be empty")
     pts = hexpos.reshape(-1, 2)
     lo, hi = pts.min(0), pts.max(0)
-    bw = 1.35 * (hi - lo).max() / grid
+    ex = np.linspace(lo[0], hi[0], grid + 1)
+    ey = np.linspace(lo[1], hi[1], grid + 1)
+    bw = 1.35 * 0.5 * (float(np.mean(np.diff(ex))) + float(np.mean(np.diff(ey))))
     gx = np.linspace(lo[0], hi[0], n); gy = np.linspace(lo[1], hi[1], n)
     if bw == 0:
         return gx, gy, np.zeros((n, n)), np.zeros((n, n)), np.zeros((n, n)), bw
