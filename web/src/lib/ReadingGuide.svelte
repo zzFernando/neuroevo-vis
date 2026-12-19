@@ -1,7 +1,7 @@
 <script>
   // Reading guide and the about text; open at lg, collapsed below it. The page subtitle is shown
   // here at every width, and below lg the full title too, since the compact header leaves them out.
-  let { t, open = true } = $props();
+  let { t, open = true, local = false } = $props();
 </script>
 
 <details class="card p-5" {open}>
@@ -12,4 +12,5 @@
     {#each t.read as r}<li>{r}</li>{/each}
   </ul>
   <p class="text-xs muted mt-4 leading-relaxed">{t.about}</p>
+  {#if local}<p class="text-xs muted mt-2 leading-relaxed">{t.local.about}</p>{/if}
 </details>

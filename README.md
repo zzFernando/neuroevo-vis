@@ -72,10 +72,20 @@ Each page view is one recorded run (task, algorithm, seed):
   weights.
 - Fitness curve with a draggable cursor, playback (space bar, arrow keys), light and dark
   themes, Portuguese and English.
+- **A run from disk:** the Open run control, or a drop onto the page, reads a run JSON in
+  the format of [docs/run-format.md](docs/run-format.md) (version 1.0.0 or 1.1.0) together
+  with its side files or a folder that holds them. The files are read in the browser with
+  the File API and are not uploaded. The file is checked against
+  [schema/run.schema.json](schema/run.schema.json) and the array lengths of Section 4.6 of
+  the specification; a file of another major version is refused. Features whose block or
+  side file is missing are hidden with a message naming the cause, and the best and worst
+  individuals follow `run.fitness.direction`. Closing the local run returns to the
+  published runs.
 
 Reading limits: the field is a regional, retrospective summary under the chosen
 projection and cost. It does not say who descends from whom, and arrows are not
-individual trajectories.
+individual trajectories. Each run has its own joint UMAP, so positions, distances and
+directions in the maps of different runs are not comparable.
 
 ## Data
 

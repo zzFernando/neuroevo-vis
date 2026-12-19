@@ -8,7 +8,8 @@ computed from either format may be read. The machine-readable form of the output
 [`schema/run.schema.json`](../schema/run.schema.json), a JSON Schema (draft 2020-12).
 
 The specification is step 1 of issue #107. The command line tool (`validate` and `build`)
-and the viewer's local opening of a run are specified here but not yet implemented.
+is specified here but not yet implemented; the viewer opens a run from disk as Sections 4.4
+and 6 specify (issue #116).
 Throughout the document, *today* refers to the behaviour of `build_data.py`, `core.py` and
 `web/src` at the commit of this specification; *specified* refers to behaviour that the
 tool and the viewer must implement.
@@ -311,7 +312,9 @@ individual of the run in both directions, `best_fitness` is the best value of ea
 generation, and the viewer's best and worst individual of a generation are the best and
 worst according to the direction. The viewer labels show the raw values together with
 `run.fitness.name`, so that a minimised loss is shown as a loss and not as its negation.
-Today the viewer and `build_data.py` implement only `maximize`.
+Today `build_data.py` implements only `maximize`; the viewer follows the direction for the
+best and worst individual and the rank within a generation, and names the fitness after
+`run.fitness.name`.
 
 `hid` and `wq` occur together. In `data-v1`, `parent` is present exactly when `algo` starts
 with `ga`, `hid` exactly when `task` starts with `mnist`, and `wscale` exactly otherwise;
