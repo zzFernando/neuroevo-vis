@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { chromium, devices } from "playwright";
 import pixelmatch from "pixelmatch";
 import { PNG } from "pngjs";
@@ -12,6 +13,8 @@ const labels = T.en;
 const weightsBase = process.env.VITE_WEIGHTS_BASE;
 const updateDesktop = process.argv.includes("--update-desktop");
 const desktopBaseline = new URL("./desktop-1280.png", import.meta.url);
+// a synthetic run of version 1.1.0 with its side files (tests/fixtures/make-local-run.js)
+const localRun = new URL("../fixtures/local-run/", import.meta.url);
 // On a mismatch the screenshot taken is kept here; CI uploads the folder as an artifact.
 const desktopActual = new URL("../../test-results/desktop-1280.actual.png", import.meta.url);
 const timeout = 15_000;
@@ -103,6 +106,14 @@ async function chooseTask(page, task, phone, action) {
   await radio()[action]();
   await controlsSheet(page).getByRole("button", { name: labels.close, exact: true })[action]();
   await controlsSheet(page).waitFor({ state: "hidden", timeout });
+}
+
+// The run controls: the sidebar from lg up, below lg the sheet opened from the run summary button.
+async function runControls(page, phone, action) {
+  if (!phone) return page.getByRole("complementary", { name: labels.controls, exact: true });
+  if (!(await controlsSheet(page).isVisible())) await page.getByRole("button", { name: new RegExp(`^${labels.controls}`) })[action]();
+  await controlsSheet(page).waitFor({ timeout });
+  return controlsSheet(page);
 }
 
 async function openViewer(page) {
@@ -410,6 +421,95 @@ if (!updateDesktop) {
     }),
   );
 
+  test("desktop: runs open from a folder, by drag and drop, and in version 1.0.0; other files are refused", () =>
+    withProfile(profiles[0], async (page) => {
+      await openViewer(page);
+      const controls = await runControls(page, false, "click");
+      const local = controls.getByRole("region", { name: labels.local.label, exact: true });
+      const alert = controls.getByRole("alert");
+      const fixture = JSON.parse(await readFile(new URL("synthetic_ga_0.json", localRun), "utf8"));
+      const asFile = (name, value) => ({ name, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(value)) });
+      await page.getByText(labels.read.find((r) => r.includes("own UMAP")), { exact: true }).waitFor();
+
+      // another major version and an invalid file are refused; the published run stays
+      await controls.locator('input[data-open="files"]').setInputFiles([asFile("next.json", { ...fixture, schema_version: "2.0.0" })]);
+      await alert.getByText(labels.local.errors.version("next.json", "2.0.0", 1), { exact: true }).waitFor();
+      await controls.locator('input[data-open="files"]').setInputFiles([asFile("broken.json", { ...fixture, T: "4" })]);
+      await alert.getByText(labels.local.errors.invalid("broken.json"), { exact: true }).waitFor();
+      await alert.getByText(labels.local.problem.type("$.T", { expected: ["integer"], got: "string" }), { exact: true }).waitFor();
+      await controls.locator('input[data-open="files"]').setInputFiles([asFile("old.json", { ...fixture, schema_version: "1.0.0" })]);
+      await alert.getByText(labels.local.errors.explicit("old.json"), { exact: true }).waitFor();
+      assert.equal(await local.count(), 0, "Keep the published run after a refused file");
+
+      // a folder with the run JSON and every side file: the decision map is drawn
+      await controls.locator('input[data-open="folder"]').setInputFiles(fileURLToPath(localRun));
+      await local.getByText(fixture.run.title, { exact: true }).waitFor();
+      assert.equal(await alert.count(), 0, "Clear the message of the refused file");
+      await selectMarker(page, fixture, "click");
+      await waitForPaint(canvasAfterHeading(page, labels.sel.task));
+      await page.getByTitle(labels.sel.fitnessDir(fixture.run.fitness.name, true), { exact: true })
+        .getByText(labels.sel.fitnessDir(fixture.run.fitness.name, true), { exact: true }).waitFor();
+      await local.getByRole("button", { name: labels.local.close, exact: true }).click();
+      await local.waitFor({ state: "detached" });
+
+      // a published run, written back in version 1.0.0 (without the keys of 1.1.0, so that its side
+      // files are found by the names derived from task, algo and seed), dropped with its side files
+      const names = ["moons_ga_42.json", "moons_ga_42.w.bin", "data_moons_42.json"];
+      const contents = await Promise.all(names.map((n) => readFile(new URL(`../../dist/data/${n}`, import.meta.url))));
+      const legacy = JSON.parse(contents[0]);
+      for (const k of ["schema_version", "parameters", "provenance", "run", "files"]) delete legacy[k];
+      delete legacy.summary.by_window;
+      contents[0] = Buffer.from(JSON.stringify(legacy));
+      const transfer = await page.evaluateHandle(([names, contents]) => {
+        const dt = new DataTransfer();
+        names.forEach((n, k) => dt.items.add(new File([new Uint8Array(contents[k])], n)));
+        return dt;
+      }, [names, contents.map((c) => [...c])]);
+      await page.dispatchEvent("main", "dragenter", { dataTransfer: transfer });
+      await page.locator(".drop-target").getByText(labels.local.drop, { exact: true }).waitFor();
+      await page.dispatchEvent("main", "drop", { dataTransfer: transfer });
+      await local.getByText("moons_ga_42", { exact: true }).waitFor();
+      await local.getByText(`moons_ga_42.json · ${labels.local.version("1.0.0")}`, { exact: true }).waitFor();
+      await page.locator(".drop-target").waitFor({ state: "detached" });
+      const run = JSON.parse(contents[0]);
+      await selectMarker(page, run, "click");
+      await waitForPaint(canvasAfterHeading(page, labels.sel.task));
+    }),
+  );
+
+  test("desktop: a malformed dataset side file hides the decision map and leaves the viewer usable", () =>
+    withProfile(profiles[0], async (page) => {
+      await openViewer(page);
+      const controls = await runControls(page, false, "click");
+      const local = controls.getByRole("region", { name: labels.local.label, exact: true });
+      const fixture = JSON.parse(await readFile(new URL("synthetic_ga_0.json", localRun), "utf8"));
+      const weights = await readFile(new URL("synthetic_ga_0.w.bin", localRun));
+      const detail = page.locator("dialog.detail-sheet");
+      const unreadable = labels.local.unreadable(["synthetic_ga_0.data.json"]);
+      for (const dataset of ["{}", '{"X":[1,2,3],"y":"zz"}', "not json"]) {
+        await controls.locator('input[data-open="files"]').setInputFiles([
+          { name: "synthetic_ga_0.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(fixture)) },
+          { name: "synthetic_ga_0.w.bin", mimeType: "application/octet-stream", buffer: weights },
+          { name: "synthetic_ga_0.data.json", mimeType: "application/json", buffer: Buffer.from(dataset) },
+        ]);
+        await local.getByText(fixture.run.title, { exact: true }).waitFor();
+        await waitForPaint(canvasAfterHeading(page, labels.map));
+        await page.getByRole("button", { name: labels.sel.best, exact: true }).first().click();
+        await detail.getByText(unreadable, { exact: true }).waitFor();
+        await detail.locator("svg.network-diagram").waitFor();
+        assert.equal(await detail.getByText(labels.sel.loading, { exact: true }).count(), 0, `No loading state with ${dataset}`);
+        assert.equal(await page.getByTitle(labels.sel.accHelp, { exact: true }).count(), 0, `No accuracy with ${dataset}`);
+        await local.getByRole("button", { name: labels.local.close, exact: true }).click();
+        await local.waitFor({ state: "detached" });
+      }
+      // published runs still load and draw their decision map afterwards
+      const [run] = await Promise.all([readRun(page, "moons_ga_7"), page.getByRole("radio", { name: "7", exact: true }).click()]);
+      await waitForPaint(canvasAfterHeading(page, labels.map));
+      await selectMarker(page, run, "click");
+      await waitForPaint(canvasAfterHeading(page, labels.sel.task));
+    }),
+  );
+
   for (const profile of profiles) {
     const phone = profile.options.hasTouch;
     const action = phone ? "tap" : "click";
@@ -419,6 +519,38 @@ if (!updateDesktop) {
         if (phone) await checkPhoneWidth(page);
         await selectMarker(page, run, action);
         await waitForPaint(canvasAfterHeading(page, labels.sel.task));
+      }),
+    );
+
+    test(`${profile.name}: a run opened from disk replaces the published run until it is closed`, () =>
+      withProfile(profile, async (page) => {
+        await openViewer(page);
+        const run = JSON.parse(await readFile(new URL("synthetic_ga_0.json", localRun), "utf8"));
+        // nothing is requested from the server for a local run (its files are read in the browser)
+        const requested = [];
+        page.on("request", (request) => { if (new URL(request.url()).pathname.includes("/data/")) requested.push(request.url()); });
+        const controls = await runControls(page, phone, action);
+        // the dataset file is left out: the network is shown, the decision map is not
+        await controls.locator('input[data-open="files"]').setInputFiles(["synthetic_ga_0.json", "synthetic_ga_0.w.bin"].map((n) => fileURLToPath(new URL(n, localRun))));
+        if (phone) {
+          await controlsSheet(page).waitFor({ state: "hidden", timeout });
+          await page.getByRole("button", { name: new RegExp(`^${labels.controls}: ${run.run.title}`) }).waitFor({ timeout });
+        }
+        await waitForPaint(canvasAfterHeading(page, labels.map));
+        await selectMarker(page, run, action);
+        const missing = labels.local.missing(["synthetic_ga_0.data.json"]);
+        await page.locator("dialog.detail-sheet").getByText(missing, { exact: true }).waitFor({ state: "attached", timeout });
+        await page.locator("dialog.detail-sheet svg.network-diagram").waitFor({ state: "attached", timeout });
+        assert.equal(await page.getByTitle(labels.sel.accHelp, { exact: true }).count(), 0, "No accuracy without the dataset");
+        const local = (await runControls(page, phone, action)).getByRole("region", { name: labels.local.label, exact: true });
+        await local.getByText(run.run.title, { exact: true }).waitFor();
+        await local.getByText(labels.local.hiddenFile(labels.local.features.decision, ["synthetic_ga_0.data.json"]), { exact: true }).waitFor();
+        assert.deepEqual(requested, [], "Read the local run without requests to the server");
+        // closing it returns to the published run that was shown before
+        const [published] = await Promise.all([readRun(page, "moons_ga_42"), local.getByRole("button", { name: labels.local.close, exact: true })[action]()]);
+        assert.equal(published.task, "moons");
+        await (phone ? controlsSheet(page) : page).getByRole("radio", { name: labels.tasks.moons, exact: true }).waitFor({ timeout });
+        if (phone) await controlsSheet(page).getByRole("button", { name: labels.close, exact: true })[action]();
       }),
     );
 

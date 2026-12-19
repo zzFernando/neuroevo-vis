@@ -18,6 +18,8 @@
   import Detail from "./lib/Detail.svelte";
   import Seg from "./lib/Seg.svelte";
   import { readMnist, dequantize } from "./lib/mnist.js";
+  import { detectFeatures, droppedFiles, extremeOf, MNIST_BYTES, openRunFiles, sideFileNames, validDataset } from "./lib/runfile.js";
+  import schema from "../../schema/run.schema.json";
   const WB = import.meta.env.VITE_WEIGHTS_BASE || "weights/";
   // fetch that rejects on HTTP errors, so a missing file reaches .catch instead of being parsed
   const get = (url, opts) => fetch(url, opts).then((r) => { if (!r.ok) throw new Error(`${r.status} ${url}`); return r; });
@@ -38,7 +40,47 @@
   let gen = $state(0), playing = $state(false), speed = $state("1");
   let D = $state(null), status = $state("loading"), hover = $state(null), tip = $state(null);
   let sel = $state(null), wbuf = $state(null), dataset = $state(null), mapGeo = null, wmn = $state(null), wmnFor = $state(""), wfail = $state(false);
+  // dfail: the 2D dataset could not be read or is malformed; only the decision map is then hidden
+  let dfail = $state(false);
   const wcache = new Map(), dcache = new Map();
+  // A run opened from disk (runfile.js): { data, name, title, files, features }. It replaces the
+  // published run chosen by task, algo and seed, which are kept so that closing it returns there.
+  // Its side files are read from the File objects and never enter the caches of the published runs.
+  let localMnist = null;  // the MNIST subset of the local run, read once
+  let local = $state.raw(null), opening = $state(false), openError = $state(null), localCount = 0, localKey = $state("");
+  const runKey = $derived(local ? localKey : `${task}_${algo}_${seed}`);
+  const mnistRun = $derived(local ? local.data.hid !== undefined : task.startsWith("mnist"));
+  const features = $derived(D ? (local ? local.features : detectFeatures(D)) : null);
+  async function openFiles(list) {
+    if (!list.length || opening) return;
+    opening = true; openError = null;
+    let opened;
+    try { opened = await openRunFiles(list, schema); } catch { opened = { error: { code: "read" } }; }
+    opening = false;
+    if (opened.error) {
+      openError = opened.error;
+      if (!wide) openControls();  // the message is shown with the run controls
+      return;
+    }
+    playing = false;
+    localKey = `local${++localCount}`;
+    local = opened;
+    controlsOpen = false;
+  }
+  function closeLocal() { local = null; openError = null; }
+  // drag and drop of files or a folder anywhere on the page
+  let dragDepth = 0, dragging = $state(false);
+  const carriesFiles = (e) => e.dataTransfer?.types?.includes("Files");
+  function onDragEnter(e) { if (!carriesFiles(e)) return; e.preventDefault(); dragDepth++; dragging = true; }
+  function onDragLeave(e) { if (!carriesFiles(e)) return; if (--dragDepth <= 0) { dragDepth = 0; dragging = false; } }
+  function onDragOver(e) { if (carriesFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } }
+  function onDrop(e) {
+    if (!carriesFiles(e)) return;
+    e.preventDefault();
+    dragDepth = 0; dragging = false;
+    // the entries of the drop must be taken before the handler returns
+    droppedFiles(e.dataTransfer).then(openFiles, () => { openError = { code: "read" }; });
+  }
   const mnistDownloads = new Map();
 
   function loadMnistDataset(seed) {
@@ -84,8 +126,8 @@
   }
   // the task and the algorithm may be truncated on a narrow screen; the seed and the period, on which
   // the map and the field depend, stay visible
-  const runName = $derived(`${t.tasks[task]} · ${t.algos[algo]}`);
-  const runSettings = $derived(` · ${t.seed} ${seed} · ${t.windows[win]}`);
+  const runName = $derived(local ? local.title : `${t.tasks[task]} · ${t.algos[algo]}`);
+  const runSettings = $derived(local ? ` · ${t.windows[win]}` : ` · ${t.seed} ${seed} · ${t.windows[win]}`);
 
   let mapEl = $state(), fieldEl = $state(), curveEl = $state(), fieldGeo = null;
   const arrowMaximum = $derived(D ? arrowScaleMaximum(D.windows, win, commonArrowScale) : 0);
@@ -104,26 +146,65 @@
   });
   $effect(() => { if ((!moons && algo.startsWith("ga-")) || (task === "mnist" && algo === "cma")) algo = "ga"; });
 
-  $effect(() => { task; algo; seed; sel = null; wbuf = null; dataset = null; wmn = null; wfail = false; pin = null; pinMsg = ""; });  // a new run clears the selection and the pinned cell
+  $effect(() => { runKey; sel = null; wbuf = null; dataset = null; wmn = null; wfail = false; dfail = false; pin = null; pinMsg = ""; });  // a new run clears the selection and the pinned cell
 
   // weights (int16) and dataset are fetched only when an individual is selected
   $effect(() => {
-    if (!sel || task.startsWith("mnist")) return;  // MNIST is handled below
+    if (!sel || mnistRun) return;  // MNIST is handled below
+    if (local) return readLocalSideFiles();
     const id = `${task}_${algo}_${seed}`, did = `${task}_${seed}`;
-    let live = true; wfail = false;
+    let live = true; wfail = false; dfail = false;
     const fail = () => { if (live) wfail = true; };
     (wcache.has(id) ? Promise.resolve(wcache.get(id)) : get(`data/${id}.w.bin`).then((r) => r.arrayBuffer()).then((b) => { const a = new Int16Array(b); wcache.set(id, a); return a; }))
       .then((a) => { if (live) wbuf = a; }).catch(fail);
-    (dcache.has(did) ? Promise.resolve(dcache.get(did)) : get(`data/data_${did}.json`).then((r) => r.json()).then((d) => { dcache.set(did, d); return d; }))
-      .then((d) => { if (live) dataset = d; }).catch(fail);
+    (dcache.has(did) ? Promise.resolve(dcache.get(did)) : get(`data/data_${did}.json`).then((r) => r.json()).then((d) => {
+      if (!validDataset(d)) throw new Error("malformed dataset");
+      dcache.set(did, d);
+      return d;
+    }))
+      .then((d) => { if (live) dataset = d; }).catch(() => { if (live) dfail = true; });
     return () => (live = false);
   });
-  // MNIST: one individual is read from the big int8 file with a byte-range request
+  // a local run: only the side files of the features shown, read whole (they hold T × N × 48 weights
+  // and a small dataset); a file shorter than the run needs counts as unreadable
+  function readLocalSideFiles() {
+    const run = local.data, names = sideFileNames(run), f = local.features;
+    let live = true; wfail = false; dfail = false;
+    const fail = () => { if (live) wfail = true; };
+    if (f.network.on) local.files.get(names.weights).arrayBuffer().then((b) => {
+      if (b.byteLength < run.T * run.N * 96) throw new Error("short weights file");
+      if (live) wbuf = new Int16Array(b, 0, run.T * run.N * 48);
+    }).catch(fail);
+    if (f.decision.on) local.files.get(names.dataset).text().then((text) => {
+      const d = JSON.parse(text);
+      if (!validDataset(d)) throw new Error("malformed dataset");
+      if (live) dataset = d;
+    }).catch(() => { if (live) dfail = true; });
+    return () => (live = false);
+  }
+  // MNIST: one individual is read from the big int8 file with a byte-range request, or for a local
+  // run with File.slice
   $effect(() => {
-    if (!sel || !task.startsWith("mnist") || !D || !D.wq || D.task !== task || D.algo !== algo || String(D.seed) !== seed) return;
-    const id = `${task}_${algo}_${seed}`, d = D.hid * 794, off = (sel.g * D.N + sel.i) * d, k = sel.g * D.N + sel.i, own = `${id}/${sel.g}/${sel.i}`;
+    if (!sel || !mnistRun || !D || !D.wq) return;
+    if (local ? !local.features.mnist.on : D.task !== task || D.algo !== algo || String(D.seed) !== seed) return;
+    const id = `${task}_${algo}_${seed}`, d = D.hid * 794, off = (sel.g * D.N + sel.i) * d, k = sel.g * D.N + sel.i, own = `${runKey}/${sel.g}/${sel.i}`;
     const weightsRequest = new AbortController();
     let live = true; wmn = null; wfail = false;
+    const keep = (b) => { if (live) { wmn = dequantize(new Int8Array(b), [D.wq[2 * k], D.wq[2 * k + 1]], D.hid); wmnFor = own; } };
+    if (local) {
+      const names = sideFileNames(D);
+      local.files.get(names.weights_int8).slice(off, off + d).arrayBuffer().then((b) => {
+        if (b.byteLength !== d) throw new Error("short weights file");
+        keep(b);
+      }).catch(() => { if (live) wfail = true; });
+      const key = `${runKey}/mnist`;
+      if (localMnist?.key !== key) localMnist = { key, read: local.files.get(names.mnist).arrayBuffer().then((buf) => {
+        if (buf.byteLength !== MNIST_BYTES) throw new Error("malformed MNIST subset");
+        return { ...readMnist(buf), key, buf };
+      }) };
+      localMnist.read.then((p) => { if (live) dataset = p; }).catch(() => { if (live) wfail = true; });
+      return () => (live = false);
+    }
     fetch(`${WB}${id}.w8.bin`, { signal: weightsRequest.signal, headers: { Range: `bytes=${off}-${off + d - 1}` } })
       .then((r) => {
         if (r.status !== 206) {
@@ -132,7 +213,7 @@
         }
         return r.arrayBuffer();
       })
-      .then((b) => { if (live) { wmn = dequantize(new Int8Array(b), [D.wq[2 * k], D.wq[2 * k + 1]], D.hid); wmnFor = own; } })
+      .then(keep)
       .catch(() => { if (live) wfail = true; });
     loadMnistDataset(seed)
       .then((p) => { if (live) dataset = p; }).catch(() => { if (live) wfail = true; });
@@ -143,7 +224,7 @@
   });
   const wsel = $derived.by(() => {
     // only the weights of the current selection, so a stale record is never evaluated under a new one
-    if (task.startsWith("mnist")) return sel && wmnFor === `${task}_${algo}_${seed}/${sel.g}/${sel.i}` ? wmn : null;
+    if (mnistRun) return sel && wmnFor === `${runKey}/${sel.g}/${sel.i}` ? wmn : null;
     if (!sel || !wbuf || !D) return null;
     const o = (sel.g * D.N + sel.i) * 48, out = new Float64Array(48);
     for (let q = 0; q < 48; q++) out[q] = wbuf[o + q] * D.wscale;
@@ -151,6 +232,11 @@
   });
 
   $effect(() => {
+    if (local) {
+      const d = local.data;
+      untrack(() => { gen = D ? Math.min(gen, d.T - 1) : d.T - 1; D = d; status = "ok"; });
+      return;
+    }
     const id = `${task}_${algo}_${seed}`;
     status = "loading";
     const request = new AbortController(), { signal } = request;
@@ -285,10 +371,7 @@
   // keyboard path to a selection: an index in the current generation, or its best or worst member
   let pickNo = $state(1);
   function pickExtreme(best) {
-    if (!D) return;
-    let k = 0;
-    for (let q = 1; q < D.N; q++) { const f = D.fitness[gen * D.N + q], v = D.fitness[gen * D.N + k]; if (best ? f > v : f < v) k = q; }
-    pick(gen, k);
+    if (D) pick(gen, extremeOf(D, gen, best));
   }
   function pickIndex(e) {
     e.preventDefault();
@@ -370,7 +453,12 @@
   }
 </script>
 
-<svelte:window onkeydown={onKey} />
+<svelte:window onkeydown={onKey} ondragenter={onDragEnter} ondragleave={onDragLeave} ondragover={onDragOver} ondrop={onDrop} />
+
+{#if dragging}
+  <div class="drop-target fixed inset-3 z-50 grid place-items-center rounded-2xl text-base font-medium pointer-events-none"
+    style="border:2px dashed var(--accent);background:color-mix(in srgb,var(--bg) 85%,transparent)">{t.local.drop}</div>
+{/if}
 
 <Backdrop {dark} />
 
@@ -385,7 +473,7 @@
     {#if wide}
       <!-- sidebar: kept in view above the generation bar; it scrolls on its own when taller -->
       <aside class="sidebar card p-4 space-y-4 h-fit overflow-y-auto" aria-label={t.controls}>
-        <RunControls {t} {D} grouped bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:shade bind:flow bind:commonArrowScale />
+        <RunControls {t} {D} grouped {local} {opening} {openError} onopenfiles={openFiles} oncloselocal={closeLocal} bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:shade bind:flow bind:commonArrowScale />
       </aside>
     {:else}
       <!-- below lg: a button that summarises the run and opens the controls in a sheet -->
@@ -395,7 +483,7 @@
       </button>
       <Sheet bind:open={controlsOpen} opener={controlsButton} title={t.controls} closeLabel={t.close} height="50dvh">
         <div class="space-y-5">
-          <RunControls {t} {D} bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:shade bind:flow bind:commonArrowScale />
+          <RunControls {t} {D} {local} {opening} {openError} onopenfiles={openFiles} oncloselocal={closeLocal} bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:shade bind:flow bind:commonArrowScale />
         </div>
       </Sheet>
     {/if}
@@ -432,14 +520,14 @@
             <button type="button" class="sheet-close card" aria-expanded={detailExpanded} aria-label={detailExpanded ? t.sel.collapse : t.sel.expand}
               onclick={() => (detailExpanded = !detailExpanded)}>{detailExpanded ? "⌄" : "⌃"}</button>
           {/snippet}
-          {#if sel}<Detail {D} {sel} w={wsel} data={dataset} {wfail} {t} {dark} embedded onpick={pick} ongoto={(g) => (gen = g)} onclear={() => (sel = null)} />{/if}
+          {#if sel}<Detail {D} {sel} {features} {dfail} local={!!local} w={wsel} data={dataset} {wfail} {t} {dark} embedded onpick={pick} ongoto={(g) => (gen = g)} onclear={() => (sel = null)} />{/if}
         </Sheet>
       {/if}
       <!-- from lg up: a non-modal panel on the right, above the generation bar; the panels make room for it (.with-side) -->
       {#if wide && D}
         <Sheet bind:open={() => !!sel, (v) => { if (!v) sel = null; }} modal={false} side offset={barHeight + 12}
           title={sel ? t.sel.individual(sel.i, sel.g) : ""} closeLabel={t.sel.clear} class="detail-sheet">
-          {#if sel}<Detail {D} {sel} w={wsel} data={dataset} {wfail} {t} {dark} embedded side onpick={pick} ongoto={(g) => (gen = g)} onclear={() => (sel = null)} />{/if}
+          {#if sel}<Detail {D} {sel} {features} {dfail} local={!!local} w={wsel} data={dataset} {wfail} {t} {dark} embedded side onpick={pick} ongoto={(g) => (gen = g)} onclear={() => (sel = null)} />{/if}
         </Sheet>
       {/if}
       {#if D && !sel && !wide}
@@ -452,7 +540,7 @@
       <PlayerCard {t} bind:speed bind:curveEl onseek={seekCurve} />
 
       <!-- reading guide -->
-      <ReadingGuide {t} open={wide} />
+      <ReadingGuide {t} open={wide} local={!!local} />
 
       <footer class="text-xs muted pb-6">
         {t.links}:
