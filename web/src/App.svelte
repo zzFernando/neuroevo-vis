@@ -60,6 +60,8 @@
   // below lg the selected individual is shown in a sheet: a non-modal peek above the generation
   // bar, which keeps the map and the bar usable, or expanded to a modal sheet
   let detailExpanded = $state(false), barHeight = $state(0);
+  // peek height: a third of the small viewport, but at least the sheet header and the actions
+  const PEEK = "max(36svh, 10rem)";
   const detailOpen = $derived(!wide && !!sel && !!D);
   $effect(() => { if (!detailOpen) detailExpanded = false; });
   $effect(() => {
@@ -182,6 +184,9 @@
   });
   function togglePlay() { if (!D) return; if (!playing && gen >= D.T - 1) gen = 0; playing = !playing; }
   function onKey(e) {
+    // Escape first closes a field cell pinned by touch; this window listener is registered before
+    // the one of the detail sheet (Sheet.svelte), which then sees the key as handled
+    if (e.key === "Escape" && hover?.touch && !e.defaultPrevented && !e.target.closest?.("dialog")) { hover = null; e.preventDefault(); return; }
     if (!D || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.target.closest?.("dialog")) return;  // the page behind an open sheet is inert
     if (e.code === "Space") {
@@ -219,20 +224,29 @@
   }
   function pick(g, i) { sel = { g, i }; gen = g; }
 
-  // when the detail sheet opens at peek height, scroll the joint map into the space above it
-  let detailWasOpen = false;
+  // At peek height the joint map is scrolled into the space above the detail sheet when the sheet
+  // opens and on each new selection. When the whole map fits there it is shown whole; otherwise
+  // (a tall tablet or a landscape phone) the selected marker is brought to the middle of that space.
   $effect(() => {
-    const opened = detailOpen && !detailWasOpen;
-    detailWasOpen = detailOpen;
-    if (!opened) return;
-    requestAnimationFrame(() => {
-      const sheet = document.querySelector("dialog.detail-sheet .sheet-panel");
-      if (!sheet || !mapEl) return;
-      const map = mapEl.getBoundingClientRect(), top = sheet.getBoundingClientRect().top;
-      const by = Math.min(map.top - 8, map.bottom - (top - 8));
-      if (by > 0) scrollBy({ top: by, behavior: "instant" });
-    });
+    if (!detailOpen || detailExpanded) return;
+    const s = sel;
+    requestAnimationFrame(() => keepSelectionInView(s));
   });
+  function keepSelectionInView(s) {
+    const sheet = document.querySelector("dialog.detail-sheet");
+    if (!sheet?.open || !mapEl || !mapGeo || !D || !s) return;
+    // the dialog box is not moved by the slide-in animation of its panel: its top is the settled top
+    const top = sheet.getBoundingClientRect().top, map = mapEl.getBoundingClientRect(), pad = 8;
+    let by = 0;
+    if (map.height <= top - 2 * pad) {
+      if (map.top < pad) by = map.top - pad;
+      else if (map.bottom > top - pad) by = map.bottom - (top - pad);
+    } else {
+      const { m, P } = mapGeo, k = s.g * D.N + s.i, y = map.top + m.Y(P[2 * k + 1]), margin = 48;
+      if (y < pad + margin || y > top - pad - margin) by = y - top / 2;
+    }
+    if (by) scrollBy({ top: by, behavior: "instant" });
+  }
 
   // keyboard path to a selection: an index in the current generation, or its best or worst member
   let pickNo = $state(1);
@@ -308,7 +322,7 @@
 
 <!-- below lg the page keeps clear of the generation bar and, at peek height, of the detail sheet -->
 <div class="mx-auto max-w-[1480px] px-4 sm:px-6 pt-3 pb-4 lg:py-6" class:genbar-pad={!wide}
-  style:padding-bottom={detailOpen && !detailExpanded ? `calc(${barHeight}px + 36svh + 1rem)` : null}>
+  style:padding-bottom={detailOpen && !detailExpanded ? `calc(${barHeight}px + ${PEEK} + 1rem)` : null}>
   <Header {t} bind:lang bind:dark />
 
   <div class="grid gap-4 lg:gap-5 lg:grid-cols-[300px_1fr]">
@@ -347,7 +361,7 @@
       <!-- selected individual -->
       {#if !wide && D}
         <Sheet bind:open={() => detailOpen, (v) => { if (!v) sel = null; }} modal={detailExpanded} offset={barHeight}
-          title={sel ? t.sel.individual(sel.i, sel.g) : ""} closeLabel={t.sel.clear} height={detailExpanded ? "85dvh" : "36svh"} class="detail-sheet">
+          title={sel ? t.sel.individual(sel.i, sel.g) : ""} closeLabel={t.sel.clear} height={detailExpanded ? "85dvh" : PEEK} class="detail-sheet">
           {#snippet actions()}
             <button type="button" class="sheet-close card" aria-expanded={detailExpanded} aria-label={detailExpanded ? t.sel.collapse : t.sel.expand}
               onclick={() => (detailExpanded = !detailExpanded)}>{detailExpanded ? "⌄" : "⌃"}</button>

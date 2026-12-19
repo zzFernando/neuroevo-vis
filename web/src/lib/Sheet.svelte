@@ -3,7 +3,7 @@
   // page inert and closes it on Escape; this component adds a close button, keeps Tab inside the
   // sheet and locks the page scroll. With modal = false the sheet is a non-modal panel `offset`
   // px above the bottom of the viewport (for example above the generation bar), the page stays
-  // usable and Escape inside the sheet closes it. Either way focus returns on close to `opener`
+  // usable and Escape closes it. Either way focus returns on close to `opener`
   // (Safari does not focus a tapped button, so the active element cannot stand in for it) or
   // else to the element that had focus. `modal` may change while the sheet is open.
   let { open = $bindable(false), modal = true, offset = 0, opener = null, title, closeLabel, height = "auto", class: cls = "", actions, children } = $props();
@@ -46,8 +46,20 @@
     returnTo = null;
   }
 
+  // Non-modal: Escape closes the sheet wherever focus is (for example on the generation bar), unless
+  // something has handled the key already or a modal dialog (which takes its own Escape) is open.
+  $effect(() => {
+    if (!open || modal) return;
+    const onescape = (e) => {
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("dialog:modal")) return;
+      e.preventDefault();
+      open = false;
+    };
+    addEventListener("keydown", onescape);
+    return () => removeEventListener("keydown", onescape);
+  });
+
   function onkeydown(e) {
-    if (e.key === "Escape" && !el.matches(":modal")) { e.preventDefault(); open = false; return; }
     if (e.key !== "Tab" || !el.matches(":modal")) return;
     const items = [...el.querySelectorAll("button, [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex='-1'])")]
       .filter((n) => n.getClientRects().length);
