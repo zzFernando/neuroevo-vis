@@ -31,12 +31,21 @@ Each page view is one recorded run (task, algorithm, seed):
   run JSON, "supported, not eligible" in the viewer when a cell reaches no higher tier);
   eligible cells (at least 10 displacements from at least 5 transitions); stable cells
   (circular block bootstrap of 5-transition blocks, 500 resamples drawn with
-  `numpy.random.default_rng(0)`; the lower 2.5th percentile of the projections on the
-  observed direction is positive, at least 95% of the finite projections are positive,
-  and the 95th percentile of the angular deviation is at most 45 degrees; resamples in
-  which the projection or the angular deviation is undefined are left out of these
-  statistics). Hovering a cell shows its counts, disagreement of
-  the arrows and tier. The displacement count, the number of transitions and the mean
+  `numpy.random.default_rng(20260714 + seed)`, where `seed` is the seed of the run, as in
+  the dissertation pipeline; the lower 2.5th percentile of the projections on the
+  observed direction is positive, at least 95% of the projections are positive, and the
+  95th percentile of the angular deviation is at most 45 degrees). A resample in which the
+  cell receives no displacement has no mean vector and is left out of all three
+  statistics, so the 95% fraction is taken over the non-empty resamples. A non-empty
+  resample whose mean vector is exactly zero has a projection of zero, which counts as a
+  failure in the 95% fraction and enters the 2.5th percentile, but has no angle and is left
+  out of the angular percentile. Both rules are those of `bootstrap_cell_uncertainty` in
+  `src/visualizations/field_postmatching_audit.py` of beyond-fitness-curves, which treats
+  a mean vector shorter than 1e-15 as zero; no non-empty resample of the 63 runs, in any
+  period, has a mean vector shorter than 1e-15. The dissertation applies the bootstrap to
+  the whole run only; the viewer applies the same test, with the same seed, to the early,
+  middle and late periods. Hovering a cell shows its counts, disagreement of the arrows
+  and tier. The displacement count, the number of transitions and the mean
   vector of a cell use all its displacements; the disagreement, 1 minus the mean resultant
   length of the unit directions, uses only the displacements of non-zero length, since a
   zero displacement has no direction.

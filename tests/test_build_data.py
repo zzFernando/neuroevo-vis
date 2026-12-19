@@ -117,6 +117,23 @@ def test_build_one_fitness_rank(monkeypatch, tmp_path):
     assert d["fitness_rank"] == [round(rank / 19, 3) for rank in fit.ravel()]
 
 
+def test_build_one_seeds_the_bootstrap_with_the_dissertation_state(monkeypatch, tmp_path):
+    _, _, runs = _patch_paths(monkeypatch, tmp_path)
+    pops = np.random.default_rng(2).normal(0.0, 1.0, size=(7, 4, 48)).astype(np.float32)
+    np.savez(runs / "moons_cma_es_seed123.npz", populations=pops, fitnesses=np.zeros((7, 4)))
+    monkeypatch.setattr(build_data.core, "joint_umap", lambda w, seed=42: w[..., :2])
+    seeds = []
+    window_field = build_data.core.window_field
+
+    def spy(*args, **kwargs):
+        seeds.append(kwargs.get("seed"))
+        return window_field(*args, **kwargs)
+
+    monkeypatch.setattr(build_data.core, "window_field", spy)
+    build_data.build_one("moons", "cma", 123)
+    assert seeds == [20260714 + 123] * 4
+
+
 @pytest.mark.parametrize(
     ("args", "rebuilt"),
     [
