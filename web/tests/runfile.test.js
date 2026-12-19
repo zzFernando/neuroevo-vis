@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
+import { T } from "../src/lib/i18n.js";
 import {
-  detectFeatures, extremeOf, hiddenNotes, openRunFiles, pickRunJson, rankInGeneration, sideFileNames, validateRun,
+  classifyJson, detectFeatures, extremeOf, hiddenNotes, validDataset, openRunFiles, pickRunJson, rankInGeneration, sideFileNames, validateRun,
 } from "../src/lib/runfile.js";
 
 const read = (url) => JSON.parse(readFileSync(url));
@@ -19,7 +20,10 @@ function legacy(run) {
   return old;
 }
 // stands in for a File of the File API
-const file = (name, content) => ({ name, text: async () => content, size: content.length });
+const file = (name, content) => ({ name, size: content.length, text: async () => content,
+  slice: (a, b) => ({ text: async () => content.slice(a, b) }) });
+// the problems of an invalid file as the viewer words them in English
+const words = (result) => result.errors.map((p) => T.en.local.problem[p.kind](p.path, p));
 
 test("the synthetic fixture is valid as 1.1.0 and as 1.0.0", () => {
   assert.equal(validateRun(base, schema), null);
@@ -33,9 +37,10 @@ test("another major version is refused with the version found and the version su
 
 test("invalid files are refused with the path of the problem", () => {
   const cases = [
-    [{ ...base, schema_version: "1.0.0" }, "$.schema_version"],
-    [{ ...base, T: "4" }, "$.T: expected integer"],
-    [(({ provenance, ...r }) => r)(base), "$: missing provenance"],
+    [{ ...base, schema_version: "1.x" }, "$.schema_version"],
+    [{ ...base, T: "4" }, "$.T: expected integer, got string"],
+    [{ ...base, grid: Infinity }, "$.grid: the number is not finite"],
+    [(({ provenance, ...r }) => r)(base), "$: missing key provenance"],
     [{ ...base, hid: 16 }, "hid requires wq"],
     [{ ...base, z: [0, 0, 1, 1] }, "z: length 4, expected 16"],
     [{ ...base, parent: [0, ...base.parent.slice(1)] }, "generation 0 must be -1"],
@@ -45,16 +50,32 @@ test("invalid files are refused with the path of the problem", () => {
   for (const [run, message] of cases) {
     const result = validateRun(run, schema);
     assert.equal(result?.code, "invalid", message);
-    assert.ok(result.errors.some((e) => e.includes(message)), `${message}: ${result.errors}`);
+    assert.ok(words(result).some((e) => e.includes(message)), `${message}: ${words(result)}`);
+    // every problem is worded in both languages
+    for (const p of result.errors) assert.equal(typeof T.pt.local.problem[p.kind](p.path, p), "string");
+  }
+  // 1.0.0 files carry no schema_version, so a declared 1.0.0 is refused with its own explanation
+  assert.deepEqual(validateRun({ ...base, schema_version: "1.0.0" }, schema), { code: "explicit" });
+});
+
+test("a 2D dataset needs 2k finite coordinates and k labels 0 or 1", () => {
+  assert.ok(validDataset({ X: [0, 1, 2, 3], y: [0, 1] }));
+  for (const d of [{}, [], { X: [1, 2, 3], y: "zz" }, { X: [1, 2, 3], y: [0] }, { X: [], y: [] }, { X: [0, "1"], y: [1] }, { X: [0, 1], y: [2] }, { X: [0, Infinity], y: [1] }]) {
+    assert.equal(validDataset(d), false, JSON.stringify(d));
   }
 });
 
-test("the run JSON is told apart from the dataset, the run list and a manifest", () => {
-  const run = JSON.stringify(base);
+test("the run JSON is told apart from the dataset, the run list and a manifest by its first bytes", () => {
+  const run = JSON.stringify(base).slice(0, 400), pretty = JSON.stringify(base, null, 1).slice(0, 400);
+  assert.equal(classifyJson("a.json", run), "run");
+  assert.equal(classifyJson("a.json", pretty), "run");
+  assert.equal(classifyJson("other.json", '{"X":[0,1],"y":[0]}'), "side");
+  assert.equal(classifyJson("data_moons_42.json", "{}"), "side");
+  assert.equal(classifyJson("list.json", '[{"id":"a"}]'), "side");
   assert.equal(pickRunJson([["a.json", run], ["a.data.json", '{"X":[0,1],"y":[0]}'], ["index.json", "[]"]]).name, "a.json");
   assert.equal(pickRunJson([["run.json", '{"schema_version":"1.0.0","id":"a","data":"a.npz","genome":{}}']]).code, "manifest");
-  assert.equal(pickRunJson([["a.json", run], ["b.json", run]]).code, "several");
-  assert.deepEqual(pickRunJson([["a.json", "{"]]), { code: "parse", name: "a.json" });
+  assert.deepEqual(pickRunJson([["a.json", run], ["b.json", run]]), { code: "several", names: ["a.json", "b.json"] });
+  assert.equal(pickRunJson([["a.json", "{"]]).code, "none");
   assert.equal(pickRunJson([]).code, "none");
 });
 
@@ -78,6 +99,8 @@ test("features need their blocks and their side files", () => {
   assert.deepEqual(f.decision, { on: false, reason: "file", files: ["synthetic_ga_0.data.json"] });
   f = detectFeatures(local, new Set());
   assert.deepEqual(f.network, { on: false, reason: "file", files: ["synthetic_ga_0.w.bin"] });
+  // with both side files missing, both are named
+  assert.deepEqual(hiddenNotes(f), [{ feature: "network", on: false, reason: "file", files: ["synthetic_ga_0.w.bin", "synthetic_ga_0.data.json"] }]);
   assert.deepEqual(hiddenNotes(detectFeatures(local, new Set(["synthetic_ga_0.w.bin"]))), [{ feature: "decision", on: false, reason: "file", files: ["synthetic_ga_0.data.json"] }]);
   assert.deepEqual(hiddenNotes(detectFeatures(base, new Set())), [{ feature: "network", on: false, reason: "block" }]);
   // another architecture enables nothing
@@ -112,6 +135,15 @@ test("openRunFiles matches the side files by base name and reports the hidden fe
   assert.deepEqual(opened.features.network, { on: false, reason: "file", files: ["synthetic_ga_0.w.bin"] });
   const refused = await openRunFiles([file("x.json", JSON.stringify({ ...base, schema_version: "3.1.0" }))], schema);
   assert.deepEqual(refused.error, { code: "version", version: "3.1.0", supported: 1, name: "x.json" });
+  // only the first bytes of the other .json files are read
+  const read = [];
+  const spy = (name, content) => ({ ...file(name, content), text: async () => { read.push(name); return content; } });
+  const big = `{"X":[${"0,".repeat(50000)}0],"y":[]}`;
+  const ok = await openRunFiles([spy("r.json", JSON.stringify(base)), spy("d.json", big)], schema);
+  assert.equal(ok.name, "r.json");
+  assert.deepEqual(read, ["r.json"]);
+  const broken = await openRunFiles([file("r.json", JSON.stringify(base).slice(0, -2))], schema);
+  assert.deepEqual(broken.error, { code: "parse", name: "r.json" });
 });
 
 // every published run (data-v1, version 1.0.0) opens; skipped without site/data, as in pytest

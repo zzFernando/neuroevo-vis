@@ -18,7 +18,7 @@
   import Detail from "./lib/Detail.svelte";
   import Seg from "./lib/Seg.svelte";
   import { readMnist, dequantize } from "./lib/mnist.js";
-  import { detectFeatures, droppedFiles, extremeOf, openRunFiles, sideFileNames } from "./lib/runfile.js";
+  import { detectFeatures, droppedFiles, extremeOf, MNIST_BYTES, openRunFiles, sideFileNames, validDataset } from "./lib/runfile.js";
   import schema from "../../schema/run.schema.json";
   const WB = import.meta.env.VITE_WEIGHTS_BASE || "weights/";
   // fetch that rejects on HTTP errors, so a missing file reaches .catch instead of being parsed
@@ -40,6 +40,8 @@
   let gen = $state(0), playing = $state(false), speed = $state("1");
   let D = $state(null), status = $state("loading"), hover = $state(null), tip = $state(null);
   let sel = $state(null), wbuf = $state(null), dataset = $state(null), mapGeo = null, wmn = $state(null), wmnFor = $state(""), wfail = $state(false);
+  // dfail: the 2D dataset could not be read or is malformed; only the decision map is then hidden
+  let dfail = $state(false);
   const wcache = new Map(), dcache = new Map();
   // A run opened from disk (runfile.js): { data, name, title, files, features }. It replaces the
   // published run chosen by task, algo and seed, which are kept so that closing it returns there.
@@ -144,32 +146,40 @@
   });
   $effect(() => { if ((!moons && algo.startsWith("ga-")) || (task === "mnist" && algo === "cma")) algo = "ga"; });
 
-  $effect(() => { runKey; sel = null; wbuf = null; dataset = null; wmn = null; wfail = false; pin = null; pinMsg = ""; });  // a new run clears the selection and the pinned cell
+  $effect(() => { runKey; sel = null; wbuf = null; dataset = null; wmn = null; wfail = false; dfail = false; pin = null; pinMsg = ""; });  // a new run clears the selection and the pinned cell
 
   // weights (int16) and dataset are fetched only when an individual is selected
   $effect(() => {
     if (!sel || mnistRun) return;  // MNIST is handled below
     if (local) return readLocalSideFiles();
     const id = `${task}_${algo}_${seed}`, did = `${task}_${seed}`;
-    let live = true; wfail = false;
+    let live = true; wfail = false; dfail = false;
     const fail = () => { if (live) wfail = true; };
     (wcache.has(id) ? Promise.resolve(wcache.get(id)) : get(`data/${id}.w.bin`).then((r) => r.arrayBuffer()).then((b) => { const a = new Int16Array(b); wcache.set(id, a); return a; }))
       .then((a) => { if (live) wbuf = a; }).catch(fail);
-    (dcache.has(did) ? Promise.resolve(dcache.get(did)) : get(`data/data_${did}.json`).then((r) => r.json()).then((d) => { dcache.set(did, d); return d; }))
-      .then((d) => { if (live) dataset = d; }).catch(fail);
+    (dcache.has(did) ? Promise.resolve(dcache.get(did)) : get(`data/data_${did}.json`).then((r) => r.json()).then((d) => {
+      if (!validDataset(d)) throw new Error("malformed dataset");
+      dcache.set(did, d);
+      return d;
+    }))
+      .then((d) => { if (live) dataset = d; }).catch(() => { if (live) dfail = true; });
     return () => (live = false);
   });
   // a local run: only the side files of the features shown, read whole (they hold T × N × 48 weights
   // and a small dataset); a file shorter than the run needs counts as unreadable
   function readLocalSideFiles() {
     const run = local.data, names = sideFileNames(run), f = local.features;
-    let live = true; wfail = false;
+    let live = true; wfail = false; dfail = false;
     const fail = () => { if (live) wfail = true; };
     if (f.network.on) local.files.get(names.weights).arrayBuffer().then((b) => {
       if (b.byteLength < run.T * run.N * 96) throw new Error("short weights file");
       if (live) wbuf = new Int16Array(b, 0, run.T * run.N * 48);
     }).catch(fail);
-    if (f.decision.on) local.files.get(names.dataset).text().then((text) => { if (live) dataset = JSON.parse(text); }).catch(fail);
+    if (f.decision.on) local.files.get(names.dataset).text().then((text) => {
+      const d = JSON.parse(text);
+      if (!validDataset(d)) throw new Error("malformed dataset");
+      if (live) dataset = d;
+    }).catch(() => { if (live) dfail = true; });
     return () => (live = false);
   }
   // MNIST: one individual is read from the big int8 file with a byte-range request, or for a local
@@ -188,7 +198,10 @@
         keep(b);
       }).catch(() => { if (live) wfail = true; });
       const key = `${runKey}/mnist`;
-      if (localMnist?.key !== key) localMnist = { key, read: local.files.get(names.mnist).arrayBuffer().then((buf) => ({ ...readMnist(buf), key, buf })) };
+      if (localMnist?.key !== key) localMnist = { key, read: local.files.get(names.mnist).arrayBuffer().then((buf) => {
+        if (buf.byteLength !== MNIST_BYTES) throw new Error("malformed MNIST subset");
+        return { ...readMnist(buf), key, buf };
+      }) };
       localMnist.read.then((p) => { if (live) dataset = p; }).catch(() => { if (live) wfail = true; });
       return () => (live = false);
     }
@@ -507,14 +520,14 @@
             <button type="button" class="sheet-close card" aria-expanded={detailExpanded} aria-label={detailExpanded ? t.sel.collapse : t.sel.expand}
               onclick={() => (detailExpanded = !detailExpanded)}>{detailExpanded ? "⌄" : "⌃"}</button>
           {/snippet}
-          {#if sel}<Detail {D} {sel} {features} w={wsel} data={dataset} {wfail} {t} {dark} embedded onpick={pick} ongoto={(g) => (gen = g)} onclear={() => (sel = null)} />{/if}
+          {#if sel}<Detail {D} {sel} {features} {dfail} local={!!local} w={wsel} data={dataset} {wfail} {t} {dark} embedded onpick={pick} ongoto={(g) => (gen = g)} onclear={() => (sel = null)} />{/if}
         </Sheet>
       {/if}
       <!-- from lg up: a non-modal panel on the right, above the generation bar; the panels make room for it (.with-side) -->
       {#if wide && D}
         <Sheet bind:open={() => !!sel, (v) => { if (!v) sel = null; }} modal={false} side offset={barHeight + 12}
           title={sel ? t.sel.individual(sel.i, sel.g) : ""} closeLabel={t.sel.clear} class="detail-sheet">
-          {#if sel}<Detail {D} {sel} {features} w={wsel} data={dataset} {wfail} {t} {dark} embedded side onpick={pick} ongoto={(g) => (gen = g)} onclear={() => (sel = null)} />{/if}
+          {#if sel}<Detail {D} {sel} {features} {dfail} local={!!local} w={wsel} data={dataset} {wfail} {t} {dark} embedded side onpick={pick} ongoto={(g) => (gen = g)} onclear={() => (sel = null)} />{/if}
         </Sheet>
       {/if}
       {#if D && !sel && !wide}

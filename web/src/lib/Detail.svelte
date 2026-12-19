@@ -2,12 +2,14 @@
   import { drawTask, lossAcc } from "./draw.js";
   import { evaluateAsync } from "./evalClient.js";
   import MnistBody from "./MnistBody.svelte";
-  import { extremeOf, rankInGeneration } from "./runfile.js";
+  import { extremeOf, rankInGeneration, sideFileNames } from "./runfile.js";
 
   // embedded: inside the detail sheet, which shows the title and supplies the card; side: in the
   // side panel from lg up, which is narrower than the page, so the blocks stay in one or two columns
   // features: the optional features of the run (runfile.js detectFeatures)
-  let { D, sel, features, w, data, wfail = false, t, dark, embedded = false, side = false, onpick, ongoto, onclear } = $props();
+  // dfail: the 2D dataset could not be read or is malformed; local: a run opened from disk, whose
+  // failures name its side files
+  let { D, sel, features, w, data, wfail = false, dfail = false, local = false, t, dark, embedded = false, side = false, onpick, ongoto, onclear } = $props();
   const s = $derived(t.sel);
   let taskEl = $state();
 
@@ -22,9 +24,15 @@
   // file is missing; the decision map, when the run declares no 2D dataset or its file is missing
   const shown = $derived(isMnist ? features.mnist : features.network);
   const noW = $derived(wfail || evFail || !shown.on);
-  const hiddenText = $derived(wfail ? t.mnist.noWeights : evFail ? t.mnist.evalFail
-    : shown.reason === "file" ? t.local.missing(shown.files) : D.run ? s.noNetwork : s.noWeights);
+  const names = $derived(sideFileNames(D));
+  const hiddenText = $derived(wfail ? (local ? t.local.unreadable(isMnist ? [names.weights_int8, names.mnist] : [names.weights]) : t.mnist.noWeights)
+    : evFail ? t.mnist.evalFail : shown.reason === "file" ? t.local.missing(shown.files) : D.run ? s.noNetwork : s.noWeights);
   const decision = $derived(features.decision);
+  // the decision map is drawn only from a dataset that was read and checked (App.svelte); an error
+  // while evaluating or drawing hides it too, so the panel never stays in its loading state
+  const dataOk = $derived(decision.on && !dfail);
+  let drawFail = $state(false);
+  $effect(() => { tag; drawFail = false; });
   // MNIST: evaluated in a worker; a result is kept only if it belongs to the current run and individual
   let ev = $state.raw(null);
   const tag = $derived(`${D.task}_${D.algo}_${D.seed}/${sel.g}/${sel.i}`);
@@ -39,7 +47,14 @@
     );
     return () => (live = false);
   });
-  const metrics = $derived(isMnist ? (ev ? { acc: ev.acc } : null) : w && data && decision.on ? lossAcc(w, data.X, data.y) : null);
+  const metrics = $derived.by(() => {
+    if (isMnist) return ev ? { acc: ev.acc } : null;
+    if (!w || !data || !dataOk) return null;
+    try { return lossAcc(w, data.X, data.y); } catch (e) { console.error(e); return { failed: true }; }
+  });
+  const decisionOn = $derived(dataOk && !metrics?.failed && !drawFail);
+  const decisionText = $derived(dfail || metrics?.failed || drawFail ? (local ? t.local.unreadable([names.dataset]) : s.noWeights)
+    : decision.reason === "file" ? t.local.missing(decision.files) : s.noDataset);
   let wrong = $state(0);
 
   // redraw when the canvas changes size; drawTask measures it and the device pixel ratio
@@ -52,7 +67,8 @@
   });
   $effect(() => {
     taskSize;
-    if (w && data && decision.on && taskEl) wrong = drawTask(taskEl, w, data, { bg: dark ? "#0c1016" : "#fbfaf7", dark });
+    if (!w || !data || !dataOk || metrics?.failed || !taskEl) return;
+    try { wrong = drawTask(taskEl, w, data, { bg: dark ? "#0c1016" : "#fbfaf7", dark }); } catch (e) { console.error(e); drawFail = true; }
   });
 
   // parent (recorded only by SimpleGA)
@@ -89,7 +105,7 @@
   <div class="grid grid-cols-2 {side ? '' : 'lg:grid-cols-4'} gap-3 mb-5">
     <div class="rounded-xl p-3" style="background:var(--bg);border:1px solid var(--line)" title={fitnessHelp}>
       <div class="text-[11px] font-semibold uppercase tracking-wider muted">{s.fitness}</div>
-      <div class="text-xl font-bold tabular-nums">{fit === undefined ? "–" : fit.toFixed(3)}</div>
+      <div class="text-xl font-bold tabular-nums">{fit === undefined ? s.na : fit.toFixed(3)}</div>
       {#if D.run?.fitness}<div class="fitness-name text-[11px] muted leading-tight mt-0.5">{fitnessHelp}</div>{/if}
     </div>
     <div class="rounded-xl p-3" style="background:var(--bg);border:1px solid var(--line)">
@@ -100,7 +116,7 @@
       <div class="text-[11px] font-semibold uppercase tracking-wider muted">{s.rankRun}</div>
       <div class="text-xl font-bold">{s.topPct(topPct)}</div>
     </div>
-    {#if !noW && (isMnist || decision.on)}
+    {#if !noW && (isMnist || decisionOn)}
     <div class="rounded-xl p-3" style="background:var(--bg);border:1px solid var(--line)" title={isMnist ? t.mnist.accHelp : s.accHelp}>
       <div class="text-[11px] font-semibold uppercase tracking-wider muted">{s.accuracy}</div>
       <div class="text-xl font-bold tabular-nums">{metrics ? (metrics.acc * 100).toFixed(1) + "%" : "…"}</div>
@@ -110,7 +126,7 @@
 
   {#if noW}
     <div class="rounded-xl p-4 text-sm muted" style="background:var(--bg);border:1px solid var(--line)">{hiddenText}</div>
-  {:else if !w || ((isMnist || decision.on) && !data) || (isMnist && !ev)}
+  {:else if !w || ((isMnist || decisionOn) && !data) || (isMnist && !ev)}
     <div class="py-10 text-center muted text-sm">{s.loading}</div>
   {:else if isMnist}
     <MnistBody {D} {w} {data} {ev} {t} {dark} {side} />
@@ -144,8 +160,8 @@
       </div>
       <div>
         <h3 class="font-semibold">{s.task}</h3>
-        {#if !decision.on}
-        <p class="decision-hidden rounded-xl p-4 mt-2 text-sm muted" style="background:var(--bg);border:1px solid var(--line)">{decision.reason === "file" ? t.local.missing(decision.files) : s.noDataset}</p>
+        {#if !decisionOn}
+        <p class="decision-hidden rounded-xl p-4 mt-2 text-sm muted" style="background:var(--bg);border:1px solid var(--line)">{decisionText}</p>
         {:else}
         <p class="text-sm muted mb-2">{s.taskSub}</p>
         <canvas bind:this={taskEl} class="w-full aspect-[430/308] rounded-xl" style="background:var(--canvas);border:1px solid var(--line)"></canvas>

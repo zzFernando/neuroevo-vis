@@ -436,7 +436,9 @@ if (!updateDesktop) {
       await alert.getByText(labels.local.errors.version("next.json", "2.0.0", 1), { exact: true }).waitFor();
       await controls.locator('input[data-open="files"]').setInputFiles([asFile("broken.json", { ...fixture, T: "4" })]);
       await alert.getByText(labels.local.errors.invalid("broken.json"), { exact: true }).waitFor();
-      await alert.getByText("$.T: expected integer, got string", { exact: true }).waitFor();
+      await alert.getByText(labels.local.problem.type("$.T", { expected: ["integer"], got: "string" }), { exact: true }).waitFor();
+      await controls.locator('input[data-open="files"]').setInputFiles([asFile("old.json", { ...fixture, schema_version: "1.0.0" })]);
+      await alert.getByText(labels.local.errors.explicit("old.json"), { exact: true }).waitFor();
       assert.equal(await local.count(), 0, "Keep the published run after a refused file");
 
       // a folder with the run JSON and every side file: the decision map is drawn
@@ -450,9 +452,14 @@ if (!updateDesktop) {
       await local.getByRole("button", { name: labels.local.close, exact: true }).click();
       await local.waitFor({ state: "detached" });
 
-      // a published run of version 1.0.0 dropped onto the page with its side files
+      // a published run, written back in version 1.0.0 (without the keys of 1.1.0, so that its side
+      // files are found by the names derived from task, algo and seed), dropped with its side files
       const names = ["moons_ga_42.json", "moons_ga_42.w.bin", "data_moons_42.json"];
       const contents = await Promise.all(names.map((n) => readFile(new URL(`../../dist/data/${n}`, import.meta.url))));
+      const legacy = JSON.parse(contents[0]);
+      for (const k of ["schema_version", "parameters", "provenance", "run", "files"]) delete legacy[k];
+      delete legacy.summary.by_window;
+      contents[0] = Buffer.from(JSON.stringify(legacy));
       const transfer = await page.evaluateHandle(([names, contents]) => {
         const dt = new DataTransfer();
         names.forEach((n, k) => dt.items.add(new File([new Uint8Array(contents[k])], n)));
@@ -465,6 +472,39 @@ if (!updateDesktop) {
       await local.getByText(`moons_ga_42.json · ${labels.local.version("1.0.0")}`, { exact: true }).waitFor();
       await page.locator(".drop-target").waitFor({ state: "detached" });
       const run = JSON.parse(contents[0]);
+      await selectMarker(page, run, "click");
+      await waitForPaint(canvasAfterHeading(page, labels.sel.task));
+    }),
+  );
+
+  test("desktop: a malformed dataset side file hides the decision map and leaves the viewer usable", () =>
+    withProfile(profiles[0], async (page) => {
+      await openViewer(page);
+      const controls = await runControls(page, false, "click");
+      const local = controls.getByRole("region", { name: labels.local.label, exact: true });
+      const fixture = JSON.parse(await readFile(new URL("synthetic_ga_0.json", localRun), "utf8"));
+      const weights = await readFile(new URL("synthetic_ga_0.w.bin", localRun));
+      const detail = page.locator("dialog.detail-sheet");
+      const unreadable = labels.local.unreadable(["synthetic_ga_0.data.json"]);
+      for (const dataset of ["{}", '{"X":[1,2,3],"y":"zz"}', "not json"]) {
+        await controls.locator('input[data-open="files"]').setInputFiles([
+          { name: "synthetic_ga_0.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(fixture)) },
+          { name: "synthetic_ga_0.w.bin", mimeType: "application/octet-stream", buffer: weights },
+          { name: "synthetic_ga_0.data.json", mimeType: "application/json", buffer: Buffer.from(dataset) },
+        ]);
+        await local.getByText(fixture.run.title, { exact: true }).waitFor();
+        await waitForPaint(canvasAfterHeading(page, labels.map));
+        await page.getByRole("button", { name: labels.sel.best, exact: true }).first().click();
+        await detail.getByText(unreadable, { exact: true }).waitFor();
+        await detail.locator("svg.network-diagram").waitFor();
+        assert.equal(await detail.getByText(labels.sel.loading, { exact: true }).count(), 0, `No loading state with ${dataset}`);
+        assert.equal(await page.getByTitle(labels.sel.accHelp, { exact: true }).count(), 0, `No accuracy with ${dataset}`);
+        await local.getByRole("button", { name: labels.local.close, exact: true }).click();
+        await local.waitFor({ state: "detached" });
+      }
+      // published runs still load and draw their decision map afterwards
+      const [run] = await Promise.all([readRun(page, "moons_ga_7"), page.getByRole("radio", { name: "7", exact: true }).click()]);
+      await waitForPaint(canvasAfterHeading(page, labels.map));
       await selectMarker(page, run, "click");
       await waitForPaint(canvasAfterHeading(page, labels.sel.task));
     }),

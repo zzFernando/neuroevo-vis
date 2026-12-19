@@ -38,7 +38,8 @@
     const e = openError, m = t.local.errors;
     if (!e) return null;
     if (e.code === "version") return { text: m.version(e.name, e.version, e.supported) };
-    if (e.code === "invalid") return { text: m.invalid(e.name), details: e.errors.slice(0, 3) };
+    if (e.code === "invalid") return { text: m.invalid(e.name), details: e.errors.slice(0, 3).map((p) => t.local.problem[p.kind](p.path, p)) };
+    if (e.code === "explicit") return { text: m.explicit(e.name) };
     if (e.code === "several") return { text: m.several(e.names) };
     if (e.code === "parse") return { text: m.parse(e.name) };
     return { text: m[e.code] ?? m.read };
