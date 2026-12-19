@@ -8,7 +8,8 @@ import sys
 
 def load_pipeline(worktree):
     """Import core and build_data from WORKTREE, the checkout whose pipeline is analysed
-    (see README.md for the commit that reproduces the posted reports)."""
+    (see README.md for the commit that reproduces the posted reports). The modules are those
+    before the package neuroevo_vis (#134), so WORKTREE must be such a checkout, e.g. 6116149."""
     sys.path.insert(0, os.path.abspath(worktree))
     return importlib.import_module("core"), importlib.import_module("build_data")
 

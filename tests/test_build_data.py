@@ -341,16 +341,21 @@ def test_generator_reads_git_only_in_a_checkout_of_this_repository(monkeypatch, 
 
     def run(cmd, cwd, **kwargs):
         calls.append(cmd[1:])
-        out = {"rev-parse --show-toplevel": str(top), "describe --tags --match v* --dirty": "v9.9.9",
+        out = {"rev-parse --show-toplevel": str(top), "describe --tags --match v* --dirty": describe,
                "rev-parse HEAD": "abc"}[" ".join(cmd[1:])]
+        if out is None:
+            raise export.subprocess.CalledProcessError(128, cmd)
         return type("Done", (), {"stdout": out + "\n"})()
 
     monkeypatch.setattr(export.subprocess, "run", run)
-    top = export.PACKAGE.parent.parent  # a checkout: <top>/src/neuroevo_vis
+    top, describe = export.PACKAGE.parent.parent, "v9.9.9"  # a checkout: <top>/src/neuroevo_vis
     export.generator.cache_clear()
     assert export.generator() == {"name": "neuroevo-vis", "version": "9.9.9", "commit": "abc"}
-    top = tmp_path  # installed inside another repository: its git metadata is not ours
+    describe = None  # a checkout without a reachable v* tag: no version, the commit still holds
     monkeypatch.setattr(export.metadata, "version", lambda name: "1.2.3")
+    export.generator.cache_clear()
+    assert export.generator() == {"name": "neuroevo-vis", "version": "unknown", "commit": "abc"}
+    top = tmp_path  # installed inside another repository: its git metadata is not ours
     export.generator.cache_clear()
     assert export.generator() == {"name": "neuroevo-vis", "version": "1.2.3"}
     assert calls[-1] == ["rev-parse", "--show-toplevel"]

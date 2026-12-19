@@ -35,6 +35,9 @@ where = ["src"]
 neuroevo_vis = ["run.schema.json"]
 
 [tool.setuptools_scm]
+# A source tree without git metadata or PKG-INFO (a GitHub zip download) builds with this
+# version instead of failing.
+fallback_version = "0.0.0+unknown"
 # Only the release tags v*: the data-v* tags name data releases, not versions of the tool.
 tag_regex = "^v(?P<version>\\d+(?:\\.\\d+)*)$"
 

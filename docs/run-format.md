@@ -551,7 +551,7 @@ property of these runs, not a guarantee for other inputs.
 | Key | Status | Meaning |
 |---|---|---|
 | `generator.name` | required | `neuroevo-vis` |
-| `generator.version` | required | in a checkout of this repository, `git describe` of the latest `v*` tag; otherwise the version of the installed package, derived from the same tags |
+| `generator.version` | required | in a checkout of this repository, `git describe` of the latest `v*` tag, or `unknown` when no such tag is reachable; otherwise the version of the installed package, derived from the same tags (`0.0.0+unknown` when it was built without git metadata) |
 | `generator.commit` | optional | git commit of the generator, 7 to 40 hexadecimal digits; omitted when the tool does not run from a checkout |
 | `software` | required | versions of `python`, `numpy`, `scipy`, `umap-learn` and `numba`; further packages may be added |
 | `input.file` | required | file name of the recorded archive |

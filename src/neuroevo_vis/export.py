@@ -140,17 +140,19 @@ def generator():
     # not a checkout of this one: git would describe the enclosing repository.
     top = git("rev-parse", "--show-toplevel")
     checkout = top is not None and Path(top).resolve() / "src" / "neuroevo_vis" == PACKAGE
-    version = git("describe", "--tags", "--match", "v*", "--dirty") if checkout else None
-    if version is None:
-        try:
-            version = metadata.version("neuroevo-vis")
-        except metadata.PackageNotFoundError:
-            version = "unknown"
-    info = {"name": "neuroevo-vis", "version": version.removeprefix("v")}
-    commit = git("rev-parse", "HEAD") if checkout else None
-    if commit:
-        info["commit"] = commit
-    return info
+    if checkout:
+        # Without a reachable v* tag the version is unknown; the commit still identifies the code.
+        version = git("describe", "--tags", "--match", "v*", "--dirty")
+        info = {"name": "neuroevo-vis", "version": version.removeprefix("v") if version else "unknown"}
+        commit = git("rev-parse", "HEAD")
+        if commit:
+            info["commit"] = commit
+        return info
+    try:
+        version = metadata.version("neuroevo-vis")
+    except metadata.PackageNotFoundError:
+        version = "unknown"
+    return {"name": "neuroevo-vis", "version": version}
 
 
 def software():

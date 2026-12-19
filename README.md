@@ -223,11 +223,16 @@ writes (docs/run-format.md, Section 2.2).
 The version of the package derives from the `v*` tags of this repository. The provenance
 block of the output names the generator `neuroevo-vis` with the `git describe` version and
 the commit when the tool runs from a checkout, and with the version of the installed package,
-without a commit, otherwise. The dependencies of `pyproject.toml` pin the versions under which
-the published data were computed, but an installation from PyPI wheels does not reproduce the
-conda-forge environment of `pixi.toml`: on macOS arm64, the example run below built in such an
-installation had a different joint UMAP from the same run built with pixi. The published runs
-are reproduced with `pixi run build-data`. `validate` prints every error and warning and exits with
+without a commit, otherwise. A checkout in which no `v*` tag is reachable records the version
+`unknown` with the commit; a source tree without git metadata, such as a GitHub zip download,
+installs as version `0.0.0+unknown`. The dependencies of `pyproject.toml` pin numpy, scikit-learn
+and umap-learn to the exact versions under which the published data were computed, and give
+ranges for scipy (`>=1.17,<1.18`), numba (`>=0.60,<1`) and jsonschema. The published data are
+reproduced with the pixi environment (`pixi run build-data`), not with an installation of the
+package. On macOS arm64, the example run below, built by the package installed from PyPI wheels,
+had a different joint UMAP from the same run built with pixi, also after numba, llvmlite and
+pynndescent were set to the versions of the pixi environment; the cause of the difference has
+not been established. `validate` prints every error and warning and exits with
 status 1 when there is an error. `build` validates the run first, computes the field with the
 dissertation defaults unless the manifest overrides a parameter, checks its output against the
 schema and the invariants of the specification, and writes nothing if either check fails. The

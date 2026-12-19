@@ -39,24 +39,23 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/build-env"
           "$RUNNER_TEMP/build-env/bin/pip" install --quiet build
           "$RUNNER_TEMP/build-env/bin/python" -m build --outdir "$RUNNER_TEMP/dist"
-      - name: Install the wheel into a fresh virtual environment outside the checkout
+      - name: Install the wheel and the sdist, each into a fresh virtual environment outside the checkout
         working-directory: ${{ runner.temp }}
         run: |
-          python3 -m venv venv
-          venv/bin/pip install --quiet dist/*.whl
-      - name: Validate and build the example run with the installed command
+          # The sdist is built into its own wheel here, so a file missing from it fails this job.
+          python3 -m venv venv-wheel
+          venv-wheel/bin/pip install --quiet dist/*.whl
+          python3 -m venv venv-sdist
+          venv-sdist/bin/pip install --quiet --no-binary neuroevo-vis dist/*.tar.gz
+      - name: Validate and build the example run with each installed command
         working-directory: ${{ runner.temp }}
         env:
           CHECKOUT: ${{ github.workspace }}
         run: |
-          . venv/bin/activate
-          neuroevo-vis --help
-          python "$CHECKOUT/examples/make_example_run.py" --out toy-run
-          neuroevo-vis validate toy-run
-          neuroevo-vis build toy-run --out out
-          python - <<'EOF'
+          cat > check.py <<'EOF'
           import json
           import os
+          import sys
           from importlib import metadata
           from pathlib import Path
 
@@ -65,17 +64,30 @@ jobs:
 
           checkout = Path(os.environ["CHECKOUT"]).resolve()
           package = Path(neuroevo_vis.__file__).resolve().parent
+          assert package.is_relative_to(Path(sys.prefix).resolve()), f"not imported from the venv: {package}"
           assert not package.is_relative_to(checkout), f"imported from the checkout: {package}"
           schema = json.loads((checkout / "src" / "neuroevo_vis" / "run.schema.json").read_text())
           assert json.loads((package / "run.schema.json").read_text()) == schema, "packaged schema differs"
           rid = json.loads(Path("toy-run/run.json").read_text())["id"]
-          run = json.loads(Path("out", f"{rid}.json").read_text())
+          run = json.loads(Path(sys.argv[1], f"{rid}.json").read_text())
           jsonschema.Draft202012Validator(schema).validate(run)
+          built = Path(sys.argv[2]).name.split("-")[1]  # version in the wheel's file name
+          installed = metadata.version("neuroevo-vis")
+          assert installed == built, (installed, built)
           generator = run["provenance"]["generator"]
-          assert generator == {"name": "neuroevo-vis", "version": metadata.version("neuroevo-vis")}, generator
-          assert not generator["version"].startswith("0.1.dev"), "the v* tags were not fetched"
+          assert generator == {"name": "neuroevo-vis", "version": installed}, generator
+          assert not installed.startswith(("0.1.dev", "0.0.0")), f"no v* tag reached setuptools-scm: {installed}"
           print("valid against the schema; generator", generator)
           EOF
+          wheel=$(ls dist/*.whl)
+          venv-wheel/bin/python "$CHECKOUT/examples/make_example_run.py" --out toy-run
+          for kind in wheel sdist; do
+            echo "== installed from the $kind"
+            venv-$kind/bin/neuroevo-vis --help
+            venv-$kind/bin/neuroevo-vis validate toy-run
+            venv-$kind/bin/neuroevo-vis build toy-run --out "out-$kind"
+            venv-$kind/bin/python check.py "out-$kind" "$wheel"
+          done
 
   web:
     name: web (build)
