@@ -20,6 +20,9 @@
   import { readMnist, dequantize } from "./lib/mnist.js";
   import { checkAgainstRun, decodeView, encodeView } from "./lib/permalink.js";
   import { detectFeatures, droppedFiles, extremeOf, MNIST_BYTES, openRunFiles, sideFileNames, validDataset } from "./lib/runfile.js";
+  import { cellsCsv, cellsName, download, figureName, periodsCsv, periodsName, runStem } from "./lib/export.js";
+  import { figureLayout, paintFigure } from "./lib/figure.js";
+  import { svgContext } from "./lib/svgctx.js";
   import schema from "../../schema/run.schema.json";
   const WB = import.meta.env.VITE_WEIGHTS_BASE || "weights/";
   // fetch that rejects on HTTP errors, so a missing file reaches .catch instead of being parsed
@@ -309,6 +312,49 @@
   }
   $effect(() => { viewHash; untrack(() => { if (copyMsg) copyMsg = ""; }); });
 
+  // Export (export.js, figure.js): a figure of the joint map or of the field as SVG, drawn by the
+  // same paint functions as the canvas through svgctx.js, or as PNG at 3 times the resolution; and
+  // the cell table of the period or the summary of the periods as CSV. Hover is left out.
+  let exportMsg = $state("");
+  const PNG_SCALE = 3;
+  async function exportFile(what) {
+    if (!D || status !== "ok") return;
+    exportMsg = "";
+    const run = D, stem = runStem(run, local);
+    try {
+      let name, blob;
+      if (what === "cells" || what === "periods") {
+        const text = what === "cells" ? cellsCsv(run, win, t.exp.cells) : periodsCsv(run, { columns: t.exp.periods.columns, names: t.windows });
+        name = what === "cells" ? cellsName(stem, win) : periodsName(stem);
+        blob = new Blob([text], { type: "text/csv;charset=utf-8" });
+      } else {
+        const kind = what.startsWith("map") ? "map" : "field", format = what.endsWith("Svg") ? "svg" : "png";
+        const o = kind === "map" ? { gen, color, win, markers, flow, dark, bg, sel } : { gen, win, shade, dark, bg, sel, pin, arrowMaximum, commonArrowScale };
+        const runLabel = local ? `${local.title} (${stem})` : `${t.tasks[run.task] ?? run.task} · ${t.algos[run.algo] ?? run.algo} · ${t.seed} ${run.seed}`;
+        const spec = { kind, D: run, o, t, runLabel }, layout = figureLayout(spec);
+        name = figureName(stem, win, gen, kind, format);
+        if (format === "svg") {
+          const ctx = svgContext(layout.width, layout.height);
+          paintFigure(ctx, spec);
+          blob = new Blob([String(ctx)], { type: "image/svg+xml" });
+        } else {
+          const canvas = document.createElement("canvas");
+          canvas.width = layout.width * PNG_SCALE; canvas.height = layout.height * PNG_SCALE;
+          const ctx = canvas.getContext("2d");
+          ctx.scale(PNG_SCALE, PNG_SCALE);
+          paintFigure(ctx, spec);
+          blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+          if (!blob) throw new Error("PNG encoding failed");
+        }
+      }
+      download(name, blob);
+      exportMsg = t.exp.done(name);
+    } catch {
+      exportMsg = t.exp.failed;
+    }
+  }
+  $effect(() => { runKey; win; gen; untrack(() => { if (exportMsg) exportMsg = ""; }); });
+
   const bg = $derived(dark ? "#0c1016" : "#fbfaf7");
   // each canvas is redrawn only when one of its own inputs changes
   function renderMap() {
@@ -536,7 +582,7 @@
     {#if wide}
       <!-- sidebar: kept in view above the generation bar; it scrolls on its own when taller -->
       <aside class="sidebar card p-4 space-y-4 h-fit overflow-y-auto" aria-label={t.controls}>
-        <RunControls {t} {D} grouped {local} {opening} {openError} onopenfiles={openFiles} oncloselocal={closeLocal} copy={false} {linkedLocal} bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:shade bind:flow bind:commonArrowScale />
+        <RunControls {t} {D} grouped {local} {opening} {openError} onopenfiles={openFiles} oncloselocal={closeLocal} copy={false} {linkedLocal} onexport={exportFile} {exportMsg} bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:shade bind:flow bind:commonArrowScale />
       </aside>
     {:else}
       <!-- below lg: a button that summarises the run and opens the controls in a sheet -->
@@ -546,7 +592,7 @@
       </button>
       <Sheet bind:open={controlsOpen} opener={controlsButton} title={t.controls} closeLabel={t.close} height="50dvh">
         <div class="space-y-5">
-          <RunControls {t} {D} {local} {opening} {openError} onopenfiles={openFiles} oncloselocal={closeLocal} oncopylink={copyLink} {copyMsg} {linkedLocal} bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:shade bind:flow bind:commonArrowScale />
+          <RunControls {t} {D} {local} {opening} {openError} onopenfiles={openFiles} oncloselocal={closeLocal} oncopylink={copyLink} {copyMsg} {linkedLocal} onexport={exportFile} {exportMsg} bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:shade bind:flow bind:commonArrowScale />
         </div>
       </Sheet>
     {/if}
