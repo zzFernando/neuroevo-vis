@@ -15,7 +15,7 @@ const TYPES = {
 };
 const describe = (x) => (x === null ? "null" : Array.isArray(x) ? "array" : typeof x);
 
-// The subset of JSON Schema draft 2020-12 that schema/run.schema.json uses; the same subset as
+// The subset of JSON Schema draft 2020-12 that src/neuroevo_vis/run.schema.json uses; the same subset as
 // the validator of tests/test_run_schema.py. Returns at most `limit` problems { path, kind, ... },
 // which i18n.js words (T.<lang>.local.problem[kind]).
 export function schemaErrors(value, schema, root = schema, path = "$", out = [], limit = 20) {

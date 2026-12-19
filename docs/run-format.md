@@ -5,12 +5,13 @@ the viewer: the recorded run that a researcher supplies (an NPZ archive and a `r
 manifest) and the run JSON that the viewer reads (`site/data/<id>.json`). It also fixes the
 validation rules between them, the versioning policy and the limits within which a field
 computed from either format may be read. The machine-readable form of the output is
-[`schema/run.schema.json`](../schema/run.schema.json), a JSON Schema (draft 2020-12).
+[`src/neuroevo_vis/run.schema.json`](../src/neuroevo_vis/run.schema.json), a JSON Schema (draft
+2020-12), shipped with the package `neuroevo_vis` and imported by the viewer.
 
 The specification is step 1 of issue #107. The command line tool (`validate` and `build`,
 Section 3.1) implements Sections 2 to 4; the viewer opens a run from disk as Sections 4.4
 and 6 specify (issue #116). Throughout the document, *today* refers to the behaviour of
-`build_data.py`, `core.py` and `web/src` at the commit of this specification; *specified*
+`build_data.py`, the package `src/neuroevo_vis` and `web/src` at the commit of this specification; *specified*
 refers to behaviour that the viewer must implement.
 
 ## 1. Purpose and scope
@@ -182,7 +183,7 @@ the 3,000 examples (a standard deviation of 0 is replaced by 1), as in
 from the tables of `build_data.py` (task, algorithm key, seed, title, fitness, network and
 dataset) and from the `metadata_json` of each archive (`algorithm`, `algorithm_config`,
 `dimensions`, `generations` and `population_size`), and `build_data.py` builds every
-published run from its manifest through `neuroevo_field.validate` and `neuroevo_field.build`.
+published run from its manifest through `neuroevo_vis.cli.validate` and `neuroevo_vis.cli.build`.
 Their paths are base names of files in the bundle's `runs/` directory, which the tool reads
 with `--data-dir` (Section 3.1), except the MNIST dataset `mnist_subset_seed<seed>.npz`. The
 bundle holds no archive of the 3,000-example subset, so `build_data.write_mnist_subset(seed,
@@ -230,7 +231,7 @@ manifest that is not a JSON object, or whose major version is not 1, gets no fur
 A rule marked *error* stops `build`; a *warning* is printed and the build continues. Text in
 braces is replaced by the value found. The prefix `run.json:` stands for the file name of
 the manifest, which the tool prints as it is, for example `moons_ga_42.json:`. `{file}` is
-the path as written in the manifest. The minimums follow from the code: `build_data.windows_for`
+the path as written in the manifest. The minimums follow from the code: `neuroevo_vis.export.windows_for`
 needs at least 3 transitions; `core.window_field` runs the stability test only in windows
 of at least 5 transitions, and a cell is eligible only with displacements from at least
 5 transitions; umap-learn reduces `n_neighbors` with a warning when the number of points
@@ -291,20 +292,21 @@ Section 4.6 before writing it.
 
 ### 3.1 The command line tool
 
-The tool is `neuroevo_field.py`, installed as the command `neuroevo-field` by the
-`pyproject.toml` of this repository (`pip install -e .`, editable because the tool reads
-`schema/run.schema.json` and the git metadata of the checkout) and available as
-`pixi run neuroevo-field`. Its argument `RUN` is a manifest or the folder that holds
+The tool is the command `neuroevo-vis` of the package `neuroevo_vis` (`src/neuroevo_vis/cli.py`),
+which ships the schema as package data. It is installed with
+`pip install git+https://github.com/zzFernando/neuroevo-vis`, run without an installation with
+`uvx --from git+https://github.com/zzFernando/neuroevo-vis neuroevo-vis`, and available in a
+checkout as `pixi run neuroevo-vis`. Its argument `RUN` is a manifest or the folder that holds
 `run.json`. Pixi runs its tasks from the root of the repository, so with
-`pixi run neuroevo-field` a relative path is read from there.
+`pixi run neuroevo-vis` a relative path is read from there.
 
 ```bash
-neuroevo-field validate RUN [--data-dir DATA]
-neuroevo-field build RUN --out DIR [--data-dir DATA]
+neuroevo-vis validate RUN [--data-dir DATA]
+neuroevo-vis build RUN --out DIR [--data-dir DATA]
 ```
 
 With `--data-dir`, the paths of the manifest are read from the folder `DATA` instead of the
-folder of the manifest. For example, `neuroevo-field build manifests/moons_ga_42.json
+folder of the manifest. For example, `neuroevo-vis build manifests/moons_ga_42.json
 --data-dir beyond-fitness-curves/runs --out DIR` builds a published 2D run from the bundle.
 `examples/make_example_run.py` writes a small synthetic run on which both commands can be
 tried (method.md, Section 6).
@@ -315,8 +317,9 @@ least one error. Its last line is `{manifest}: {e} error(s), {w} warning(s)` on 
 error when there are errors, and `{manifest}: valid, {w} warning(s)` on the standard output
 otherwise, where `{manifest}` is the path of the manifest.
 `build` runs the same validation, with the same lines on the standard error, and stops on
-an error. Otherwise it computes the run JSON with `build_data.build_run`, the function that
-builds the published runs, using the parameters of Section 4.5 with the overrides of the manifest, and validates the result with
+an error. Otherwise it computes the run JSON with `neuroevo_vis.export.build_run`, the
+function that builds the published runs, using the parameters of Section 4.5 with the
+overrides of the manifest, and validates the result with
 JSON Schema and the invariants of Section 4.6. Only when both checks pass does it write
 `DIR/<id>.json` and the side files of Section 4.4, named after `id`. It writes the `run` and
 `files` blocks and `provenance.input.manifest_sha256`, and leaves out `provenance.created`.
@@ -366,7 +369,7 @@ recomputed from it does not reproduce every tier; the 6 decimals of `z` written 
 | `grid` | integer | | cells per side of the field grid (22) |
 | `z` | numbers | 2TN | joint UMAP coordinates |
 | `hex` | numbers | 2TN | hexagonally decluttered display coordinates |
-| `fitness_rank` | numbers | TN, in [0, 1] | rank over the whole run, from 0 for the worst to 1 for the best fitness according to the fitness direction, divided by `TN - 1`; equal values share the mean of the ranks they occupy (`build_data.fitness_rank`, `scipy.stats.rankdata` with `method="average"`) |
+| `fitness_rank` | numbers | TN, in [0, 1] | rank over the whole run, from 0 for the worst to 1 for the best fitness according to the fitness direction, divided by `TN - 1`; equal values share the mean of the ranks they occupy (`neuroevo_vis.export.fitness_rank`, `scipy.stats.rankdata` with `method="average"`) |
 | `best_fitness` | numbers | T | best fitness of each generation according to the fitness direction: the maximum, or the minimum when the direction is `minimize` |
 | `mean_fitness` | numbers | T | mean fitness of each generation |
 | `xc`, `yc` | numbers | grid | cell centres |
@@ -398,7 +401,7 @@ the test checks these relations for the published runs.
 
 **`windows`** has the keys `all`, `early`, `middle` and `late`. `all` spans every
 transition; the other three split the `T - 1` transitions into thirds, giving the
-remainder to the earliest periods (`build_data.windows_for`). Each period holds:
+remainder to the earliest periods (`neuroevo_vis.export.windows_for`). Each period holds:
 
 | Key | Type | Meaning |
 |---|---|---|
@@ -483,12 +486,12 @@ is listed; the tool uses these defaults unless the manifest overrides them.
 | `transport.cost` | `sqeuclidean` | `core.ot_pairs` |
 | `transport.space` | `umap` | transport between UMAP coordinates |
 | `transport.order` | `lexicographic_xy` | both sets sorted by x, then y, before matching |
-| `field.grid` | 22 | `build_data.GRID` |
+| `field.grid` | 22 | `neuroevo_vis.export.GRID` |
 | `field.anchor` | `midpoint` | `core.collect_transitions` |
 | `field.extent` | `umap_bounding_box` | grid over the extent of `z` |
 | `field.min_count` | 10 | `core.window_field` |
 | `field.min_transitions` | 5 | `core.window_field` |
-| `field.windows.rule` | `thirds_earliest_first` | `build_data.windows_for` |
+| `field.windows.rule` | `thirds_earliest_first` | `neuroevo_vis.export.windows_for` |
 | `field.windows.<period>` | `[0, 79]`, `[0, 27]`, `[27, 53]`, `[53, 79]` for `T` = 80 | half-open spans actually used |
 | `stability.method` | `circular_block_bootstrap` | `core.stable_cells` |
 | `stability.n_boot` | 500 | `core.stable_cells` |
@@ -508,7 +511,7 @@ is listed; the tool uses these defaults unless the manifest overrides them.
 | `flow.bandwidth_grid` | 22 | `core.smoothed_flow`: cells per side of the display grid that defines the cell side |
 | `flow.space` | `hex` | kernel over the decluttered coordinates |
 | `fitness_rank.scope` | `run` | rank over all individuals of the run |
-| `fitness_rank.ties` | `average` | `build_data.fitness_rank`; `data-v1` used `ordinal` |
+| `fitness_rank.ties` | `average` | `neuroevo_vis.export.fitness_rank`; `data-v1` used `ordinal` |
 | `decimals.<key>` | see below | the rounding of `build_data.build_one` and `export_extras` |
 
 `decimals` maps each exported array or value to the number of decimal places to which it is
@@ -548,8 +551,8 @@ property of these runs, not a guarantee for other inputs.
 | Key | Status | Meaning |
 |---|---|---|
 | `generator.name` | required | `neuroevo-vis` |
-| `generator.version` | required | version of the tool or of this repository |
-| `generator.commit` | optional | git commit of the generator, 7 to 40 hexadecimal digits |
+| `generator.version` | required | in a checkout of this repository, `git describe` of the latest `v*` tag, or `unknown` when no such tag is reachable; otherwise the version of the installed package, derived from the same tags (`0.0.0+unknown` when it was built without git metadata) |
+| `generator.commit` | optional | git commit of the generator, 7 to 40 hexadecimal digits; omitted when the tool does not run from a checkout |
 | `software` | required | versions of `python`, `numpy`, `scipy`, `umap-learn` and `numba`; further packages may be added |
 | `input.file` | required | file name of the recorded archive |
 | `input.sha256` | required | SHA-256 of the archive |
@@ -615,7 +618,7 @@ blocks. A complete synthetic file is
 ### 4.6 Invariants beyond the schema
 
 JSON Schema cannot relate lengths to `T`, `N` and `grid`. A valid file also satisfies the
-following rules, which `neuroevo_field.invariant_errors` checks for the tool's output and for
+following rules, which `neuroevo_vis.cli.invariant_errors` checks for the tool's output and for
 the published runs in `tests/test_run_schema.py`:
 
 - the lengths of Section 4.2, and `n × n` for the flow arrays;

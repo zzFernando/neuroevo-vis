@@ -3,8 +3,7 @@
 import numpy as np
 import pytest
 
-import build_data
-import core
+from neuroevo_vis import core, export
 
 T, N = 30, 50
 
@@ -95,12 +94,12 @@ def test_counts_add_up_to_every_segment():
 
 @pytest.mark.parametrize("name", ["early", "middle", "late"])
 def test_window_bounds_are_inside_an_80_generation_run(name):
-    lo, hi = build_data.WINDOWS[name]
+    lo, hi = export.WINDOWS[name]
     assert 0 <= lo < hi <= 79
 
 
 def test_windows_partition_the_79_transitions():
-    spans = [build_data.WINDOWS[k] for k in ("early", "middle", "late")]
+    spans = [export.WINDOWS[k] for k in ("early", "middle", "late")]
     covered = [t for lo, hi in spans for t in range(lo, hi)]
     assert covered == list(range(79))
     assert [hi - lo for lo, hi in spans] == [27, 26, 26]
@@ -109,7 +108,7 @@ def test_windows_partition_the_79_transitions():
 def test_field_json_has_one_value_per_cell():
     z = drifting_population()
     tr = core.collect_transitions(z, z, grid=22)
-    j = build_data.field_json(core.window_field(tr, list(range(T - 1)), grid=22))
+    j = export.field_json(core.window_field(tr, list(range(T - 1)), grid=22))
     assert {len(v) for v in j.values()} == {22 * 22}
 
 

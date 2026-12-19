@@ -76,7 +76,7 @@ Each page view is one recorded run (task, algorithm, seed):
   the format of [docs/run-format.md](docs/run-format.md) (version 1.0.0 or 1.1.0) together
   with its side files or a folder that holds them. The files are read in the browser with
   the File API and are not uploaded. The file is checked against
-  [schema/run.schema.json](schema/run.schema.json) and the array lengths of Section 4.6 of
+  [src/neuroevo_vis/run.schema.json](src/neuroevo_vis/run.schema.json) and the array lengths of Section 4.6 of
   the specification; a file of another major version is refused. Features whose block or
   side file is missing are hidden with a message naming the cause, and the best and worst
   individuals follow `run.fitness.direction`. Closing the local run returns to the
@@ -164,13 +164,16 @@ pixi run web-install && pixi run web-build                      # writes web/dis
 pixi run lint && pixi run test                                  # what CI runs for Python
 ```
 
-`core.py` holds the pipeline and `build_data.py` the list of runs. Each run is described by
-its manifest in `manifests/<id>.json`, and `build-data` builds it through the code of
-`neuroevo-field` (below). `pixi run build-data --write-manifests` regenerates the manifests
+The package `neuroevo_vis` in `src/` holds the pipeline (`core.py`), the export of the run
+JSON (`export.py`) and the command `neuroevo-vis` (`cli.py`); `build_data.py` holds the list
+of runs and imports the package. Each run is described by its manifest in
+`manifests/<id>.json`, and `build-data` builds it through the code of `neuroevo-vis`
+(below). `pixi run build-data --write-manifests` regenerates the manifests
 from the tables of `build_data.py` and the metadata of the archives. The format of the run JSON that the
 viewer reads, and of the recorded run from which it is computed, is specified in
 [docs/run-format.md](docs/run-format.md), with the JSON Schema
-[schema/run.schema.json](schema/run.schema.json). The MNIST runs also
+[src/neuroevo_vis/run.schema.json](src/neuroevo_vis/run.schema.json), which the package ships
+and the viewer imports. The MNIST runs also
 need `beyond-fitness-curves/src/mnist_raw.py`, found next to the `runs/` directory, to
 export the training subset. The browser only draws precomputed data; nothing is computed
 live except the MNIST evaluation of one selected individual. The front end is Svelte 5
@@ -195,25 +198,41 @@ exports to be present.
 
 ### Your own run
 
-`neuroevo-field` computes the field of a run recorded outside the dissertation with the same
-pipeline and the same output code as `build_data.py`. The run is a folder with a `run.json`
-manifest and an NPZ archive of the populations and fitnesses (docs/run-format.md, Section 2):
+`neuroevo-vis` computes the field of a run recorded outside the dissertation with the same
+pipeline and the same output code as `build_data.py`. It installs without a clone of this
+repository (Python 3.11 or 3.12; the package is not published on PyPI):
 
 ```bash
-# pixi runs tasks from the repository root: give paths relative to it, or absolute paths
-pixi run neuroevo-field validate path/to/run            # rules V1 to V23 and W1 to W5
-pixi run neuroevo-field build path/to/run --out out/    # writes out/<id>.json and its side files
+pip install git+https://github.com/zzFernando/neuroevo-vis
+neuroevo-vis validate path/to/run            # rules V1 to V23 and W1 to W5
+neuroevo-vis build path/to/run --out out/    # writes out/<id>.json and its side files
 ```
+
+or runs without an installation with
+`uvx --from git+https://github.com/zzFernando/neuroevo-vis neuroevo-vis validate path/to/run`.
+The run is a folder with a `run.json` manifest and an NPZ archive of the populations and
+fitnesses (docs/run-format.md, Section 2). In a checkout, `pixi run neuroevo-vis` runs the
+same command in the environment of `pixi.toml`; pixi runs tasks from the repository root, so
+give paths relative to it, or absolute paths.
 
 `--data-dir DIR` reads the files that the manifest names from `DIR` instead of the manifest's
 folder. With the manifests of this repository and the bundle's `runs/`, it builds a published
 2D run; an MNIST run also needs its subset archive, which `build_data.write_mnist_subset`
 writes (docs/run-format.md, Section 2.2).
 
-Outside pixi, `pip install -e .` in this checkout installs the same command from
-`pyproject.toml`. The installation must be editable, because the tool reads
-`schema/run.schema.json` and the git metadata of the provenance block from the checkout; the
-package is not published on PyPI. `validate` prints every error and warning and exits with
+The version of the package derives from the `v*` tags of this repository. The provenance
+block of the output names the generator `neuroevo-vis` with the `git describe` version and
+the commit when the tool runs from a checkout, and with the version of the installed package,
+without a commit, otherwise. A checkout in which no `v*` tag is reachable records the version
+`unknown` with the commit; a source tree without git metadata, such as a GitHub zip download,
+installs as version `0.0.0+unknown`. The dependencies of `pyproject.toml` pin numpy, scikit-learn
+and umap-learn to the exact versions under which the published data were computed, and give
+ranges for scipy (`>=1.17,<1.18`), numba (`>=0.60,<1`) and jsonschema. The published data are
+reproduced with the pixi environment (`pixi run build-data`), not with an installation of the
+package. On macOS arm64, the example run below, built by the package installed from PyPI wheels,
+had a different joint UMAP from the same run built with pixi, also after numba, llvmlite and
+pynndescent were set to the versions of the pixi environment; the cause of the difference has
+not been established. `validate` prints every error and warning and exits with
 status 1 when there is an error. `build` validates the run first, computes the field with the
 dissertation defaults unless the manifest overrides a parameter, checks its output against the
 schema and the invariants of the specification, and writes nothing if either check fails. The
@@ -228,8 +247,8 @@ commands and the viewer can be tried:
 
 ```bash
 pixi run python examples/make_example_run.py               # writes examples/toy-run/
-pixi run neuroevo-field validate examples/toy-run
-pixi run neuroevo-field build examples/toy-run --out examples/toy-run/out
+pixi run neuroevo-vis validate examples/toy-run
+pixi run neuroevo-vis build examples/toy-run --out examples/toy-run/out
 ```
 
 The three files written to `examples/toy-run/out` open in the viewer with the Open run control.

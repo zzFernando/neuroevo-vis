@@ -1,6 +1,6 @@
 """The synthetic example run of examples/make_example_run.py through the command line tool.
 
-The joint UMAP is replaced by a fixed projection of the weights, as in test_neuroevo_field.py,
+The joint UMAP is replaced by a fixed projection of the weights, as in test_cli.py,
 so the test needs no UMAP fit; the rest of the pipeline runs unchanged.
 """
 import importlib.util
@@ -10,8 +10,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-import build_data
-import neuroevo_field as nf
+from neuroevo_vis import cli as nf
+from neuroevo_vis import core
 
 ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("make_example_run", ROOT / "examples" / "make_example_run.py")
@@ -21,7 +21,7 @@ spec.loader.exec_module(example)
 
 @pytest.fixture(autouse=True)
 def _no_umap(monkeypatch):
-    monkeypatch.setattr(build_data.core, "joint_umap", lambda w, **kw: (w[..., :2] * 1.37).astype(np.float32))
+    monkeypatch.setattr(core, "joint_umap", lambda w, **kw: (w[..., :2] * 1.37).astype(np.float32))
 
 
 def test_the_script_writes_a_valid_run(tmp_path):

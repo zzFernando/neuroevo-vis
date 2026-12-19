@@ -22,6 +22,8 @@ To reproduce the posted reports, pass a checkout of commit `6116149`, the last c
 `main` before #106, as `WORKTREE`. Its `core.py` and `build_data.py` are identical to the ones
 the analyses ran on. The data directory must be the release pinned before the data rebuild
 (`data-v1`).
+The scripts import the top-level modules `core` and `build_data` of that commit, which
+predates the package `neuroevo_vis` (#134), so they do not run against the current tree.
 
 ```bash
 git worktree add --detach ../pre-v2 6116149

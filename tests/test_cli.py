@@ -4,16 +4,19 @@ The joint UMAP is replaced by a fixed projection of the weights, so the tests ne
 run bundle nor a UMAP fit.
 """
 import hashlib
+import importlib
 import json
+import subprocess
 import tomllib
 import warnings
+from importlib import resources
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-import build_data
-import neuroevo_field as nf
+from neuroevo_vis import cli as nf
+from neuroevo_vis import core, export
 
 pytestmark = pytest.mark.filterwarnings("error")
 ROOT = Path(__file__).resolve().parent.parent
@@ -25,7 +28,7 @@ def _projection(w, **kw):
 
 @pytest.fixture(autouse=True)
 def _no_umap(monkeypatch):
-    monkeypatch.setattr(build_data.core, "joint_umap", _projection)
+    monkeypatch.setattr(core, "joint_umap", _projection)
 
 
 def _arrays(T=16, N=12, d=48, seed=5):
@@ -307,10 +310,10 @@ def test_build_writes_a_valid_file_with_its_side_files(tmp_path):
     assert sorted(p.name for p in out.iterdir()) == ["synthetic_ga_7.data.json", "synthetic_ga_7.json",
                                                      "synthetic_ga_7.w.bin"]
     arrays = _arrays()
-    data, scale = build_data.int16_weights(arrays["populations"])
+    data, scale = export.int16_weights(arrays["populations"])
     assert (out / "synthetic_ga_7.w.bin").read_bytes() == data and d["wscale"] == scale
     assert d["parent"] == arrays["parent_index"].ravel().tolist()
-    assert d["fitness"] == build_data.nn(arrays["fitnesses"], 4)
+    assert d["fitness"] == export.nn(arrays["fitnesses"], 4)
     run = d["run"]
     assert run["id"] == "synthetic_ga_7" and run["dataset"] == {"kind": "points2d"} and "data" not in run
     sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
@@ -322,9 +325,9 @@ def test_build_with_default_parameters_equals_build_data(tmp_path):
     """The tool and build_data.py share the output code: same arrays, same field."""
     d, folder, _ = _build(tmp_path)
     arrays = _arrays()
-    ref = build_data.build_run(arrays["populations"].astype(float), arrays["fitnesses"].astype(float),
+    ref = export.build_run(arrays["populations"].astype(float), arrays["fitnesses"].astype(float),
                                task="moons", algo="simple_ga", seed=7, source=folder / "run.npz",
-                               params=build_data.parameters(15, 7))
+                               params=export.parameters(15, 7))
     ref = json.loads(json.dumps(ref))
     for key in ref:
         if key != "provenance":
@@ -338,14 +341,14 @@ def test_build_records_and_uses_every_override(tmp_path, monkeypatch):
         calls["umap"] = kw
         return _projection(w)
 
-    window_field = build_data.core.window_field
+    window_field = core.window_field
 
     def spy(tr, ts, grid, **kw):
         calls.setdefault("window_field", []).append((grid, kw))
         return window_field(tr, ts, grid, **kw)
 
-    monkeypatch.setattr(build_data.core, "joint_umap", umap)
-    monkeypatch.setattr(build_data.core, "window_field", spy)
+    monkeypatch.setattr(core, "joint_umap", umap)
+    monkeypatch.setattr(core, "window_field", spy)
     overrides = {
         "umap": {"n_neighbors": 8, "min_dist": 0.3, "metric": "manhattan", "random_state": 3},
         "field": {"grid": 12, "min_count": 4, "min_transitions": 3},
@@ -375,7 +378,7 @@ def test_build_of_a_minimized_fitness(tmp_path):
     manifest = _manifest(fitness={"name": "loss", "direction": "minimize"})
     d, *_ = _build(tmp_path, manifest)
     fit = _arrays()["fitnesses"]
-    assert d["best_fitness"] == build_data.nn(fit.min(1), 4)
+    assert d["best_fitness"] == export.nn(fit.min(1), 4)
     assert d["fitness_rank"][int(np.argmin(fit))] == 1.0
     assert d["run"]["fitness"]["direction"] == "minimize"
 
@@ -393,9 +396,9 @@ def test_build_of_an_mnist_run(tmp_path):
     d, _, out = _build(tmp_path, manifest, {k: a[k] for k in ("populations", "fitnesses")}, dataset)
     assert d["task"] == "digits" and d["hid"] == 4 and "wscale" not in d and "parent" not in d
     assert d["files"] == {"weights_int8": "digits.w8.bin", "mnist": "digits.mnist.bin"}
-    data, wq = build_data.int8_weights(a["populations"], 4)
+    data, wq = export.int8_weights(a["populations"], 4)
     assert (out / "digits.w8.bin").read_bytes() == data and d["wq"] == wq
-    assert (out / "digits.mnist.bin").read_bytes() == build_data.mnist_bytes(dataset["X"], dataset["y"])
+    assert (out / "digits.mnist.bin").read_bytes() == export.mnist_bytes(dataset["X"], dataset["y"])
 
 
 def test_build_writes_no_side_file_without_a_rendered_network(tmp_path):
@@ -407,14 +410,14 @@ def test_build_writes_no_side_file_without_a_rendered_network(tmp_path):
 
 
 def test_build_writes_nothing_when_its_output_is_invalid(tmp_path, monkeypatch, capsys):
-    build_run = build_data.build_run
+    build_run = export.build_run
 
     def broken(*args, **kwargs):
         out = build_run(*args, **kwargs)
         out["summary"]["stable_cells"] += 1
         return out
 
-    monkeypatch.setattr(build_data, "build_run", broken)
+    monkeypatch.setattr(export, "build_run", broken)
     folder = _write(tmp_path / "run")
     assert nf.main(["build", str(folder), "--out", str(tmp_path / "out")]) == 1
     assert not (tmp_path / "out").exists()
@@ -427,7 +430,7 @@ def test_build_silences_the_seeded_umap_warning(tmp_path, monkeypatch):
                       UserWarning, stacklevel=1)
         return _projection(w)
 
-    monkeypatch.setattr(build_data.core, "joint_umap", seeded)
+    monkeypatch.setattr(core, "joint_umap", seeded)
     folder = _write(tmp_path / "run")
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -441,11 +444,26 @@ def test_build_stops_on_validation_errors(tmp_path):
     assert not (tmp_path / "out").exists()
 
 
-def test_pyproject_declares_the_entry_point():
+def test_pyproject_declares_the_entry_point_and_the_package():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())
-    module, _, attr = project["project"]["scripts"]["neuroevo-field"].partition(":")
-    assert getattr(__import__(module), attr) is nf.main
-    assert set(project["tool"]["setuptools"]["py-modules"]) == {"core", "build_data", "neuroevo_field"}
+    assert project["project"]["scripts"] == {"neuroevo-vis": "neuroevo_vis.cli:main"}
+    module, _, attr = project["project"]["scripts"]["neuroevo-vis"].partition(":")
+    assert getattr(importlib.import_module(module), attr) is nf.main
+    assert project["tool"]["setuptools"]["packages"]["find"]["where"] == ["src"]
+    assert project["tool"]["setuptools"]["package-data"]["neuroevo_vis"] == [nf.SCHEMA]
+
+
+def test_the_schema_has_a_single_source():
+    """The schema shipped with the package is the file the viewer imports, and the repository
+    holds no other copy of it."""
+    packaged = resources.files("neuroevo_vis").joinpath(nf.SCHEMA)
+    tracked = subprocess.run(["git", "ls-files", "*run.schema.json"], cwd=ROOT, capture_output=True, text=True,
+                             check=True).stdout.split()
+    assert tracked == ["src/neuroevo_vis/run.schema.json"]
+    assert Path(str(packaged)).resolve() == (ROOT / tracked[0]).resolve()
+    for name in ("web/src/App.svelte", "web/tests/runfile.test.js"):
+        assert '"../../src/neuroevo_vis/run.schema.json"' in (ROOT / name).read_text(encoding="utf-8")
+    assert json.loads(packaged.read_text(encoding="utf-8")) == nf._schema()
 
 
 def test_data_dir_replaces_the_folder_of_the_manifest(tmp_path, capsys):

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/zzFernando/neuroevo-vis/blob/main/schema/run.schema.json",
+  "$id": "https://github.com/zzFernando/neuroevo-vis/blob/main/src/neuroevo_vis/run.schema.json",
   "title": "neuroevo-vis run JSON",
   "description": "One run as read by the viewer (site/data/<id>.json). Specified in docs/run-format.md. A file without schema_version is version 1.0.0; from 1.1.0, schema_version, parameters, provenance and summary.by_window are required. Lengths that depend on T, N, grid and flow.n are checked by tests/test_run_schema.py, since JSON Schema cannot relate them.",
   "type": "object",

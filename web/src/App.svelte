@@ -23,7 +23,7 @@
   import { cellsCsv, cellsName, download, figureName, periodsCsv, periodsName, runStem } from "./lib/export.js";
   import { figureLayout, paintFigure } from "./lib/figure.js";
   import { svgContext } from "./lib/svgctx.js";
-  import schema from "../../schema/run.schema.json";
+  import schema from "../../src/neuroevo_vis/run.schema.json";
   const WB = import.meta.env.VITE_WEIGHTS_BASE || "weights/";
   // fetch that rejects on HTTP errors, so a missing file reaches .catch instead of being parsed
   const get = (url, opts) => fetch(url, opts).then((r) => { if (!r.ok) throw new Error(`${r.status} ${url}`); return r; });

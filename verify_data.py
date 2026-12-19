@@ -8,7 +8,8 @@ from zipfile import BadZipFile
 
 import numpy as np
 
-from build_data import GRID, OUT, RUNS, WEIGHTS, run_file, run_index, windows_for
+from build_data import OUT, RUNS, WEIGHTS, run_file, run_index
+from neuroevo_vis.export import GRID, windows_for
 
 T, N = 80, 50
 MOONS_GA_SUPPORT = {42: 208, 7: 196, 123: 198}

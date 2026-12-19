@@ -5,12 +5,16 @@ shows and docs/deploy.md for releases.
 
 ## Layout
 
-- `core.py`: the field pipeline (joint UMAP, optimal transport, cell field, bootstrap
-  stability, streamlines, decluttering). It must stay faithful to the dissertation; any
-  deliberate difference is listed in the README.
+- `src/neuroevo_vis/`: the installable package and command `neuroevo-vis`. `core.py` holds
+  the field pipeline (joint UMAP, optimal transport, cell field, bootstrap stability,
+  streamlines, decluttering); it must stay faithful to the dissertation, and any deliberate
+  difference is listed in the README. `export.py` builds the run JSON and its provenance,
+  `cli.py` holds `validate` and `build`, and `run.schema.json` is the only copy of the
+  schema, imported by the viewer as well. The version derives from the `v*` tags.
 - `build_data.py`: the list of runs and the export to `site/data/` and `weights/`. Each run
-  is built from its manifest in `manifests/<id>.json` through `neuroevo_field.py`;
-  `build_data.py --write-manifests` regenerates the manifests from the bundle.
+  is built from its manifest in `manifests/<id>.json` through `neuroevo_vis.cli`;
+  `build_data.py --write-manifests` regenerates the manifests from the bundle. It imports
+  the package from `src/`, which the pixi tasks and `pytest.ini` put on the Python path.
 - `web/`: Svelte 5, Vite and Tailwind front end. `src/App.svelte` holds the state,
   `src/lib/draw.js` the canvas rendering, `src/lib/mnist.js` the in-browser MNIST
   evaluation, `src/lib/i18n.js` every user-facing string in Portuguese and English.
@@ -31,11 +35,15 @@ pixi run web-install              # npm ci in web/
 (cd web && npm run test:smoke:update-desktop) # Replace the desktop screenshot intentionally
 pixi run web-dev                  # dev server; serves ../site and ../weights if present
 pixi run web-build                # web/dist
+pixi run neuroevo-vis validate examples/toy-run   # the command, run from src/
 ```
 
-CI runs actionlint, `pixi run lint` and `pixi run test`. Its web check installs npm
-dependencies, builds with the data pinned in `data.lock`, and runs the unit and browser
-tests. To run the browser tests locally, install Playwright's pinned Chromium and build
+CI runs actionlint, `pixi run lint` and `pixi run test`. Its package check builds the sdist
+and the wheel, installs the wheel into a fresh virtual environment outside the checkout and
+runs `neuroevo-vis validate` and `neuroevo-vis build` on the example run of
+`examples/make_example_run.py`, checking the output against the schema. Its web check
+installs npm dependencies, builds with the data pinned in `data.lock`, and runs the unit and
+browser tests. To run the browser tests locally, install Playwright's pinned Chromium and build
 with recorded data in `site/data`. The smoke suite exercises desktop, iPhone 13 and Pixel 7
 viewports in one browser. Set the same `VITE_WEIGHTS_BASE` for the build and smoke command to
 include MNIST. Use `weights/` for local weights or the pinned Hugging Face base URL.
@@ -62,12 +70,12 @@ from that artifact; review the image before committing it.
 - Regenerating data needs the Zenodo run bundle and `beyond-fitness-curves/src`. Do not
   attempt it in CI or without being asked. `build_data.py` skips runs whose JSON already
   exists (issue #10).
-- A change to `core.py` that alters results changes the published data: say so in the
-  pull request, and expect a new data release and a new `data.lock`.
+- A change to `core.py` or `export.py` that alters results changes the published data: say
+  so in the pull request, and expect a new data release and a new `data.lock`.
 
 ## Workflow
 
-- `main` is protected: branch, open a pull request, wait for both CI checks. No force
+- `main` is protected: branch, open a pull request, wait for the CI checks. No force
   pushes, no direct pushes, no rewriting of `v*` tags.
 - One topic per pull request; reference the issue (`Fixes #n`).
 - **Merging into `main` deploys to staging, not to production.** A merge that touches

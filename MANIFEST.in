@@ -1,0 +1,7 @@
+# The source distribution holds the package, its tests and documentation, not the viewer.
+prune web
+prune staging
+prune analysis
+prune .github
+prune .vscode
+exclude pixi.lock data.lock CLAUDE.md

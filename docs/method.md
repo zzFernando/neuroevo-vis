@@ -1,7 +1,7 @@
 # Method: what the field of a run computes
 
 This page describes, for a researcher who builds the field of a run of their own with
-`neuroevo-field`, what the pipeline of `core.py` computes, which parameters it uses, what
+`neuroevo-vis`, what the pipeline of `core.py` computes, which parameters it uses, what
 the exported values mean and within which limits they may be read. The input and output
 formats, the validation rules and the complete list of parameters are specified in
 [run-format.md](run-format.md); this page refers to its sections instead of repeating them.
@@ -47,7 +47,7 @@ direction.
 
 **Periods.** The field is computed for the whole run (`all`) and for three consecutive
 periods, `early`, `middle` and `late`, which split the `T - 1` transitions into thirds and
-give the remainder to the earliest periods (`build_data.windows_for`). With 80 generations
+give the remainder to the earliest periods (`neuroevo_vis.export.windows_for`). With 80 generations
 the periods have 27, 26 and 26 transitions.
 
 **Evidence tiers.** Each cell of a period receives one of four tiers, each contained in the
@@ -106,7 +106,7 @@ midpoints, so the two measure different things.
 The defaults above are those of the dissertation. The tool uses them unless the manifest
 overrides a parameter in its `parameters` block, with the names of run-format.md,
 Section 4.5, where every parameter is listed with its default and the function that uses
-it. An override must lie within the range of [schema/run.schema.json](../schema/run.schema.json),
+it. An override must lie within the range of [run.schema.json](../src/neuroevo_vis/run.schema.json),
 otherwise rule V23 rejects the manifest (run-format.md, Section 3). The numeric parameters
 can be changed: the UMAP settings, the grid size, `min_count` and `min_transitions`, the
 number of resamples, the block length and the four stability thresholds, the decluttering
@@ -131,7 +131,7 @@ eligible or stable (W2).
 
 ## 4. Outputs
 
-`neuroevo-field build` writes the run JSON `<id>.json` and, for a network the viewer renders,
+`neuroevo-vis build` writes the run JSON `<id>.json` and, for a network the viewer renders,
 its side files (run-format.md, Sections 3.1 and 4.4). The main keys are:
 
 - `z`, the joint UMAP coordinates, and `hex`, the decluttered display positions, one pair
@@ -187,8 +187,8 @@ map, can be tried end to end. From the root of the repository:
 
 ```bash
 pixi run python examples/make_example_run.py               # writes examples/toy-run/{run.json,run.npz,data.npz}
-pixi run neuroevo-field validate examples/toy-run          # valid, 0 warnings
-pixi run neuroevo-field build examples/toy-run --out examples/toy-run/out
+pixi run neuroevo-vis validate examples/toy-run            # valid, 0 warnings
+pixi run neuroevo-vis build examples/toy-run --out examples/toy-run/out
 pixi run web-dev                                           # then Open run and select the files of examples/toy-run/out
 ```
 
