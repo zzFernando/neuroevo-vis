@@ -8,9 +8,23 @@ export function readMnist(buf) {
   return { n, y: new Uint8Array(buf, 784 * 8, n), raw: new Uint8Array(buf, 784 * 8 + n, n * 784) };
 }
 export function parseMnist(buf) {
-  const { n, y, raw } = readMnist(buf), mean = new Float32Array(buf.slice(0, 784 * 4)), std = new Float32Array(buf.slice(784 * 4, 784 * 8));
+  const { n, y, raw } = readMnist(buf);
+  const view = new DataView(buf);
+  const mean = new Float32Array(784), std = new Float32Array(784);
+  for (let p = 0; p < 784; p++) {
+    mean[p] = view.getFloat32(p * 4, true);
+    std[p] = view.getFloat32((784 + p) * 4, true);
+    if (!Number.isFinite(mean[p]) || !Number.isFinite(std[p]) || std[p] <= 0) {
+      throw new Error("invalid MNIST normalisation");
+    }
+  }
+  if (y.some((label) => label > 9)) throw new Error("invalid MNIST label");
   const X = new Float32Array(n * 784);
-  for (let k = 0; k < n; k++) for (let p = 0; p < 784; p++) X[k * 784 + p] = (raw[k * 784 + p] - mean[p]) / std[p];
+  for (let k = 0; k < n; k++) for (let p = 0; p < 784; p++) {
+    const i = k * 784 + p;
+    X[i] = (raw[i] - mean[p]) / std[p];
+    if (!Number.isFinite(X[i])) throw new Error("non-finite MNIST input");
+  }
   return { n, X, raw, y };
 }
 
@@ -37,9 +51,18 @@ export function evaluate(w, data, hid) {
       const xv = X[xo + p]; if (xv === 0) continue;
       const wo = p * hid; for (let j = 0; j < hid; j++) h[j] += xv * w[wo + j];
     }
-    for (let j = 0; j < hid; j++) h[j] = Math.tanh(h[j] * s1);
+    for (let j = 0; j < hid; j++) {
+      if (!Number.isFinite(h[j])) throw new Error("non-finite MNIST hidden activation");
+      h[j] = Math.tanh(h[j] * s1);
+    }
     const o2 = 784 * hid; let mx = -Infinity;
-    for (let c = 0; c < 10; c++) { let a = 0; for (let j = 0; j < hid; j++) a += h[j] * w[o2 + j * 10 + c]; z[c] = a * s2; if (z[c] > mx) mx = z[c]; }
+    for (let c = 0; c < 10; c++) {
+      let a = 0;
+      for (let j = 0; j < hid; j++) a += h[j] * w[o2 + j * 10 + c];
+      z[c] = a * s2;
+      if (!Number.isFinite(z[c])) throw new Error("non-finite MNIST logit");
+      if (z[c] > mx) mx = z[c];
+    }
     let sum = 0; for (let c = 0; c < 10; c++) { z[c] = Math.exp(z[c] - mx); sum += z[c]; }
     let best = 0; for (let c = 0; c < 10; c++) { probs[k * 10 + c] = z[c] / sum; if (z[c] > z[best]) best = c; }
     pred[k] = best; conf[y[k] * 10 + best]++; if (best === y[k]) ok++;
