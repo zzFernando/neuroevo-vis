@@ -83,7 +83,7 @@ of at least 5 transitions; in a shorter period no cell is stable.
 
 **Decluttering.** The projected points often overlap. For display only, every individual is
 moved to its own site of a regular hexagonal lattice (`core.hex_declutter`). The lattice
-spacing is 0.0105 times the larger side of the bounding box of the points. Points are
+spacing is 0.0105 times the larger side of the bounding box of the points (for runs with more than 4000 points, scaled by the square root of 4000 divided by the number of points, and recorded in `parameters.declutter`). Points are
 processed in order of the density of their neighbourhood, measured by the distance to the
 twelfth nearest point (counting the point itself), densest first; each takes the free
 lattice site nearest to it. The assignment is greedy and does not consult generation,

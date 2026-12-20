@@ -28,3 +28,11 @@ test("the margin stays smaller than the lg margin on phones and is 18 px from lg
   assert.equal(mapPad(390, 390, true), 18);
   assert.equal(mapPad(700, 700, true), 18);
 });
+
+test("the hex marker radius follows the recorded marker_frac and defaults to 0.0105", () => {
+  const b = { x0: 0, x1: 10, y0: 0, y1: 8 }, m = mapper(800, 800, b);
+  assert.equal(markerRadius(m, b, 800, 800, true), markerRadius(m, b, 800, 800, true, undefined));
+  assert.equal(markerRadius(m, b, 800, 800, true), markerRadius(m, b, 800, 800, true, 0.0105));
+  assert.ok(markerRadius(m, b, 800, 800, true, 0.005) < markerRadius(m, b, 800, 800, true));
+  assert.equal(markerRadius(m, b, 800, 800, false, 0.005), markerRadius(m, b, 800, 800, false));
+});

@@ -268,6 +268,11 @@ does not exceed it, which would make the recorded parameter false.
 | W3 | warning | the archive holds arrays that version 1 does not read | `{file}: arrays {names} are not used by version 1 and are ignored` |
 | W4 | warning | the `network` block describes an architecture that the viewer does not render | `run.json: the viewer renders the networks [2, 16, 1] and [784, h, 10] only; the network block is kept, but no network feature is shown` |
 | W5 | warning | a `dataset` block is present without a matching `network` block, and V19 does not apply | `run.json: the dataset block needs a network block of a matching architecture to enable a feature` |
+| W6 | warning | raised by `build` only: the decluttering lattice was padded beyond 0.25 of the extent on each side (the lattice starts at 0.12 and grows until it has three sites per point) | `run.json: the decluttering lattice was padded to {pad} of the extent on each side (0.12 by default; threshold 0.25), so the hexagon positions are displaced from the UMAP positions by {mean} of the extent on average; a smaller parameters.declutter.marker_frac (now {value}) reduces it` |
+
+W6 depends on the computed layout, so `validate` does not report it. `build` prints, for every run,
+the mean and the maximum distance between `z` and `hex` as fractions of the extent of `z` (the larger
+side of its bounding box) and the lattice padding, computed from the exported values.
 
 The thresholds 4, 5, 6 and 16 assume the default parameters (`min_transitions` 5 and
 `min_window_transitions` 5); with overrides, the tool computes them from the values used.
@@ -505,7 +510,7 @@ is listed; the tool uses these defaults unless the manifest overrides them.
 | `stability.angle_percentile` | 95 | `core.stable_cells` |
 | `stability.max_angle_deg` | 45 | `core.stable_cells` |
 | `declutter.method` | `hex_lattice_densest_first` | `core.hex_declutter` |
-| `declutter.marker_frac` | 0.0105 | `core.hex_declutter` (each anchor takes the exact nearest free lattice site) |
+| `declutter.marker_frac` | 0.0105 for `T × N` ≤ 4000; above it `0.0105 · sqrt(4000 / (T × N))`, rounded to 6 decimals, unless the manifest sets it | `core.hex_declutter` (each anchor takes the exact nearest free lattice site, found with a k-d tree); the scaling is `export.parameters` and keeps the number of lattice sites per point of the calibrated size |
 | `declutter.density_neighbours` | 12 | `core.hex_declutter` |
 | `flow.n` | 32 | `build_data.build_one` |
 | `flow.bandwidth_cells` | 1.35 | `core.smoothed_flow`: bandwidth in mean cell sides |

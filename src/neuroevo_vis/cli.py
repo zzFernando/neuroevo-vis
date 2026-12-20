@@ -3,7 +3,7 @@
     neuroevo-vis validate RUN          # RUN is a run.json manifest or the folder that holds it
     neuroevo-vis build RUN --out DIR   # writes DIR/<id>.json and its side files
 
-The input format, the validation rules V1 to V23 and W1 to W5, the output format (version
+The input format, the validation rules V1 to V23 and W1 to W6, the output format (version
 1.1.0) and its invariants are specified in docs/run-format.md. The field is computed with
 core.py through export.build_run, the code that builds the published runs, with the
 dissertation defaults of every parameter unless the manifest overrides them.
@@ -33,7 +33,7 @@ MNIST_EXAMPLES = 3000
 # ------------------------------------------------------------------------- issues
 @dataclass
 class Issue:
-    rule: str  # V1 to V23 (errors) or W1 to W5 (warnings)
+    rule: str  # V1 to V23 (errors) or W1 to W6 (warnings)
     message: str
 
     @property
@@ -431,7 +431,7 @@ def manifest_file(path):
 
 
 def validate(path, data_dir=None) -> Checked:
-    """Apply rules V1 to V23 and W1 to W5 of docs/run-format.md to a recorded run. The paths of
+    """Apply rules V1 to V23 and W1 to W6 of docs/run-format.md to a recorded run. The paths of
     the manifest are read from data_dir when it is given, otherwise from the manifest's folder."""
     mpath = manifest_file(path)
     out = Checked(mpath)
@@ -600,7 +600,8 @@ def build(checked: Checked, algo=None, names=None):
     pops32 = np.asarray(arrays["populations"], dtype=np.float32)
     pops, fit = arrays["populations"].astype(float), arrays["fitnesses"].astype(float)
     run, record = export.run_block(manifest)
-    params = export.parameters(pops.shape[0] - 1, manifest["seed"], manifest.get("parameters"))
+    params = export.parameters(pops.shape[0] - 1, manifest["seed"], manifest.get("parameters"),
+                               points=pops.shape[0] * pops.shape[1])
     with warnings.catch_warnings():
         # umap-learn warns on every seeded fit that it runs single-threaded; the seed is required.
         warnings.filterwarnings("ignore", message=r"n_jobs value .* overridden to 1 by setting random_state",
@@ -642,6 +643,29 @@ def build(checked: Checked, algo=None, names=None):
 
 
 # ----------------------------------------------------------------------------- CLI
+# W6 applies when the decluttering lattice extends beyond the bounding box of the points by more
+# than this fraction of the extent on each side (the lattice starts at 0.12 and grows when it has
+# fewer than three sites per point).
+PADDING_WARN = 0.25
+
+
+def declutter_report(out):
+    """Displacement statistics of the decluttering of a built run: (mean, maximum, padding,
+    issue), the first three as fractions of the extent of z and issue a W6 Issue or None."""
+    z = np.asarray(out["z"], dtype=float).reshape(-1, 2)
+    hexpos = np.asarray(out["hex"], dtype=float).reshape(-1, 2)
+    frac = out["parameters"]["declutter"]["marker_frac"]
+    mean, peak = core.declutter_displacement(z, hexpos)
+    pad = core.lattice_padding(z, frac)
+    issue = None
+    if pad > PADDING_WARN:
+        issue = Issue("W6", f"run.json: the decluttering lattice was padded to {pad:.2f} of the extent on each "
+                            f"side (0.12 by default; threshold {PADDING_WARN}), so the hexagon positions are "
+                            f"displaced from the UMAP positions by {mean:.3f} of the extent on average; "
+                            f"a smaller parameters.declutter.marker_frac (now {frac}) reduces it")
+    return mean, peak, pad, issue
+
+
 def _report(checked, stream):
     for issue in checked.issues:
         print(f"{issue}", file=stream)
@@ -673,6 +697,11 @@ def main(argv=None):
     except ValueError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
+    mean, peak, pad, issue = declutter_report(out)
+    print(f"decluttering: mean displacement {mean:.4f} and maximum {peak:.4f} of the extent, lattice padding "
+          f"{pad:.3f} of the extent, marker_frac {out['parameters']['declutter']['marker_frac']}")
+    if issue:
+        print(issue, file=sys.stderr)
     args.out.mkdir(parents=True, exist_ok=True)
     path = args.out / f"{checked.manifest['id']}.json"
     path.write_text(json.dumps(out, separators=(",", ":")))

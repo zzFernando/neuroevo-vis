@@ -25,6 +25,9 @@ FLOW_N = 32
 MIN_COUNT, MIN_TRANSITIONS = 10, 5
 N_BOOT, BLOCK = 500, 5
 MARKER_FRAC = 0.0105
+# Largest T * N for which MARKER_FRAC applies unchanged (the 63 published runs have T * N = 4000);
+# above it, parameters() scales marker_frac by sqrt(CALIBRATED_POINTS / (T * N)) unless it is overridden.
+CALIBRATED_POINTS = 4000
 # Decimal places of every exported array or value (parameters.decimals). z carries 6 decimals
 # so that the counts and tiers of all four periods of the 63 published runs are reproduced when
 # the field is recomputed from the exported z; with 3 decimals, 181 of their 252 periods were not.
@@ -98,12 +101,18 @@ def _merge(base, overrides):
             base[key] = value
 
 
-def parameters(n_transitions, seed, overrides=None):
+def parameters(n_transitions, seed, overrides=None, points=None):
     """Every pipeline parameter used for a run (docs/run-format.md, section 4.5): the defaults,
     replaced by the overrides of a manifest where it gives them, and the values derived from
-    the run (window spans and bootstrap seed). The overrides are assumed to be validated."""
+    the run (window spans and bootstrap seed). The overrides are assumed to be validated.
+
+    points is T * N. Above CALIBRATED_POINTS, and unless the overrides give declutter.marker_frac,
+    marker_frac becomes MARKER_FRAC * sqrt(CALIBRATED_POINTS / points), rounded to 6 decimals, which
+    keeps the number of lattice sites per point of the calibrated size; the value used is recorded."""
     params = default_parameters()
     _merge(params, json.loads(json.dumps(overrides or {})))
+    if points and points > CALIBRATED_POINTS and "marker_frac" not in (overrides or {}).get("declutter", {}):
+        params["declutter"]["marker_frac"] = round(MARKER_FRAC * (CALIBRATED_POINTS / points) ** 0.5, 6)
     spans = {name: [0, n_transitions] if span is None else list(span)
              for name, span in windows_for(n_transitions).items()}
     params["field"]["windows"] = {"rule": params["field"]["windows"]["rule"], **spans}

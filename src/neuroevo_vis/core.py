@@ -46,27 +46,106 @@ def ot_pairs(src: np.ndarray, tgt: np.ndarray):
 
 
 # ---------------------------------------------------------------- decluttering
+def _lattice_axes(pts: np.ndarray, marker_frac: float):
+    """Column and row coordinates of the lattice, its step and its padding a (absolute, on
+    every side of the bounding box). The padding starts at 0.12 of the extent and grows by a
+    factor 1.25 until the lattice has at least three sites per point."""
+    lo, hi = pts.min(0), pts.max(0)
+    extent = float((hi - lo).max())
+    step = marker_frac * extent
+    a = 0.12 * extent
+    while True:
+        xs = np.arange(lo[0] - a, hi[0] + a, step)
+        ys = np.arange(lo[1] - a, hi[1] + a, step * 0.8660254)
+        if len(xs) * len(ys) >= 3 * len(pts):
+            return xs, ys, step, a
+        a *= 1.25
+
+
+def lattice_padding(z: np.ndarray, marker_frac: float) -> float:
+    """Padding of the decluttering lattice on each side of the bounding box of z, as a
+    fraction of the extent (the larger side). It is 0.12 unless the lattice had to grow."""
+    pts = z.reshape(-1, 2)
+    extent = float((pts.max(0) - pts.min(0)).max())
+    if extent == 0:
+        return 0.0
+    return _lattice_axes(pts, marker_frac)[3] / extent
+
+
+def declutter_displacement(z: np.ndarray, hexpos: np.ndarray):
+    """Mean and maximum distance between each point and its decluttered position, as
+    fractions of the extent (the larger side of the bounding box of z)."""
+    pts = z.reshape(-1, 2)
+    extent = float((pts.max(0) - pts.min(0)).max())
+    if extent == 0:
+        return 0.0, 0.0
+    d = np.hypot(*(hexpos.reshape(-1, 2) - pts).T) / extent
+    return float(d.mean()), float(d.max())
+
+
 def _hex_lattice(pts: np.ndarray, marker_frac: float, density_neighbours: int = 12):
     """Sites of the decluttering lattice (x, y in row-major order) and the processing
     order of the anchors (densest neighbourhood first, coordinate tie-break)."""
     from scipy.spatial import cKDTree
 
-    lo, hi = pts.min(0), pts.max(0)
-    extent = float((hi - lo).max())
-    step = marker_frac * extent
-    a = 0.12 * extent  # absolute padding on every side; grown until the lattice has room to spare
-    while True:
-        xs = np.arange(lo[0] - a, hi[0] + a, step)
-        ys = np.arange(lo[1] - a, hi[1] + a, step * 0.8660254)
-        if len(xs) * len(ys) >= 3 * len(pts):
-            break
-        a *= 1.25
+    xs, ys, step, _ = _lattice_axes(pts, marker_frac)
     nx, ny = len(xs), len(ys)
     fx = (xs[None, :] + (np.arange(ny)[:, None] % 2) * step / 2).ravel()
     fy = np.repeat(ys[:, None], nx, axis=1).ravel()
     radius = cKDTree(pts).query(pts, k=min(density_neighbours, len(pts)))[0][:, -1]
     order = np.lexsort((pts[:, 1], pts[:, 0], radius))
     return fx, fy, order
+
+
+def _assign_sites(anchors: np.ndarray, fx: np.ndarray, fy: np.ndarray, k0: int = 24):
+    """Greedy assignment: the anchors, in the given order, each take the free site nearest to
+    them, ties going to the lowest site index. Exact, as a search over all free sites would be.
+
+    A k-d tree over the sites returns the k nearest candidates. Their squared distances are
+    recomputed with the expression (fx - x)**2 + (fy - y)**2, so that ties are decided by the
+    same floating-point values as in an exhaustive search. The best free candidate is accepted
+    only when the k-th candidate lies beyond it by a relative margin that covers the rounding
+    of the tree's own distances; otherwise k doubles. The tree is rebuilt over the free sites
+    after max(512, live / 32) sites have been taken since the last build, which keeps k small.
+    """
+    from scipy.spatial import cKDTree
+
+    sites = np.column_stack((fx, fy))
+    ids = np.arange(len(fx))  # tree row -> site index, ascending
+    tree = cKDTree(sites)
+    live = len(ids)
+    dead = 0  # taken sites still inside the tree
+    taken = np.zeros(len(fx), dtype=bool)
+    chosen = np.empty(len(anchors), dtype=np.int64)
+    k_hint = k0
+    for j, (x, y) in enumerate(anchors):
+        k = k_hint
+        while True:
+            kk = min(k, live)
+            dist, rows = tree.query((x, y), k=kk)
+            dist, rows = np.atleast_1d(dist), np.atleast_1d(rows)
+            cand = ids[rows]
+            ok = ~taken[cand]
+            if ok.any():
+                cand = cand[ok]
+                d = (fx[cand] - x) ** 2 + (fy[cand] - y) ** 2
+                best = d.min()
+                reach = dist[-1]
+                if kk == live or reach * reach * (1 - 1e-9) > best * (1 + 1e-9):
+                    q = int(cand[d == best].min())
+                    break
+            if kk == live:
+                raise RuntimeError('hexagonal lattice exhausted')
+            k *= 2
+        taken[q] = True
+        chosen[j] = q
+        k_hint = max(k0, k // 2)
+        dead += 1
+        if dead >= max(512, live // 32):
+            ids = ids[~taken[ids]]
+            tree = cKDTree(sites[ids])
+            live, dead = len(ids), 0
+    return chosen
 
 
 def hex_declutter(z: np.ndarray, marker_frac: float = 0.0105, density_neighbours: int = 12):
@@ -87,16 +166,8 @@ def hex_declutter(z: np.ndarray, marker_frac: float = 0.0105, density_neighbours
     if float((pts.max(0) - pts.min(0)).max()) == 0:
         return z.copy()
     fx, fy, order = _hex_lattice(pts, marker_frac, density_neighbours)
-    free = np.ones(fx.size, dtype=bool)
     out = np.zeros_like(pts)
-    for idx in order:
-        p = pts[idx]
-        d = (fx - p[0]) ** 2 + (fy - p[1]) ** 2
-        d[~free] = np.inf
-        q = int(np.argmin(d))  # exact nearest free site; ties go to the first site in row-major order
-        if not free[q]:
-            raise RuntimeError('hexagonal lattice exhausted')
-        free[q] = False
+    for idx, q in zip(order, _assign_sites(pts[order], fx, fy), strict=True):
         out[idx] = (fx[q], fy[q])
     return out.reshape(T, N, 2)
 

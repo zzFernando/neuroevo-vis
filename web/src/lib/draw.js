@@ -36,10 +36,11 @@ export function bounds(arr) {
   }
   return { x0, x1, y0, y1 };
 }
-// Marker radius of the joint map in px: hex markers follow the lattice spacing (1.05% of the longer
-// span of the points), the original positions scale with the canvas.
-export function markerRadius(m, b, w, h, hexMode) {
-  return hexMode ? Math.max(1.6, 0.0105 * Math.max(b.x1 - b.x0, b.y1 - b.y0) * m.s * 0.58) : Math.max(1.6, Math.min(w, h) / 220);
+// Marker radius of the joint map in px: hex markers follow the lattice spacing (marker_frac of the longer
+// span of the points, 1.05% unless the run records another value), the original positions scale with the canvas.
+export const MARKER_FRAC = 0.0105;
+export function markerRadius(m, b, w, h, hexMode, frac = MARKER_FRAC) {
+  return hexMode ? Math.max(1.6, frac * Math.max(b.x1 - b.x0, b.y1 - b.y0) * m.s * 0.58) : Math.max(1.6, Math.min(w, h) / 220);
 }
 // How far the selection ring reaches from a marker centre: radius 1.4 rad + 5 px, plus half its 3 px stroke.
 export const ringReach = (rad) => rad * 1.4 + 5 + 1.5;
@@ -193,7 +194,7 @@ export function paintMap(ctx, w, h, D, o, pad = 18, layers = null) {
   const P = hexMode ? D.hex : D.z;
   const b = layers ? layers.bounds : bounds(P), m = mapper(w, h, b, pad);
   const byFit = o.color === "fit";
-  const rad = markerRadius(m, b, w, h, hexMode);
+  const rad = markerRadius(m, b, w, h, hexMode, D.parameters?.declutter?.marker_frac);
   function drawGeneration(target, k, active) {
     target.globalAlpha = active ? 1 : hexMode ? 0.5 : 0.14;
     const generationColor = byFit ? null : viridis(k / (T - 1));
