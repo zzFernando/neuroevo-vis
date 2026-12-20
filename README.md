@@ -29,7 +29,8 @@ Each page view is one recorded run (task, algorithm, seed):
   more of these cells along the shorter axis than along the longer one. This
   display-coordinate grid is not the field grid below, which is laid over the UMAP
   coordinates.
-- **Displacement field:** consecutive generations are paired by uniform optimal transport
+- **Displacement field (computed, not displayed):** the viewer no longer draws the cell grid with
+  arrows, but the pipeline still computes it and the run JSON still carries it. Consecutive generations are paired by uniform optimal transport
   in the 2D map; each displacement is anchored at its midpoint and averaged per cell of a
   22 x 22 grid over the extent of the UMAP coordinates. Evidence tiers, each contained in
   the previous one: supported cells (at least one displacement; `supported_cells` in the
@@ -49,20 +50,16 @@ Each page view is one recorded run (task, algorithm, seed):
   a mean vector shorter than 1e-15 as zero; no non-empty resample of the 63 runs, in any
   period, has a mean vector shorter than 1e-15. The dissertation applies the bootstrap to
   the whole run only; the viewer applies the same test, with the same seed, to the early,
-  middle and late periods. Hovering a cell shows its counts, disagreement of the arrows
-  and tier. The displacement count, the number of transitions and the mean
+  middle and late periods. The displacement count, the number of transitions and the mean
   vector of a cell use all its displacements; the disagreement, 1 minus the mean resultant
   length of the unit directions, uses only the displacements of non-zero length, since a
   zero displacement has no direction.
-- **Periods:** the whole run, or the early, middle and late transitions (27, 26, 26).
-  The arrows of each period are scaled to the longest eligible arrow of that period, so
-  arrow lengths are comparable within a period but not across periods. The summary above
-  the maps describes the whole run, whichever period is shown; the supported, eligible
-  and stable cells of the selected period are shown below the period selector.
-- **Summary:** mean displacement, spread, map occupied and stable cells. Map occupied is
-  the fraction of the 484 field cells that contain at least one projected individual, so
-  it counts positions, whereas supported cells count displacement midpoints. For Make
-  Moons SimpleGA seed 42, 107 of 484 cells are occupied (0.221) and 208 are supported.
+- **Periods:** the whole run, or the early, middle and late transitions (27, 26, 26). The
+  streamlines of the map are those of the selected period. The summary above the map
+  describes the whole run, whichever period is shown.
+- **Summary:** mean displacement and spread. The run JSON also carries the fraction of the
+  field cells that contain a projected individual (map occupied) and the numbers of
+  supported, eligible and stable cells, which the viewer does not show.
 - **Colour:** generation (viridis) or fitness rank over the whole run (top 30% in greens,
   the rest in reds). Equal fitness values share the mean of the ranks they occupy.
 - **Selected individual:** clicking a marker shows its fitness, its rank in the generation
@@ -82,32 +79,26 @@ Each page view is one recorded run (task, algorithm, seed):
   individuals follow `run.fitness.direction`. Closing the local run returns to the
   published runs.
 - **Link to a view:** the fragment of the URL records the run, the generation, the period,
-  the colour, the markers, the field background, the streamlines, the arrow scale, the
-  panel shown below lg, the selected individual and the pinned cell, for example
-  `#run=moons_ga_7&gen=12&period=early&ind=10.4&cell=5.9` (individuals, columns and rows
-  numbered from 1, generations from 0). Opening the link restores that view; a value that
-  is invalid or outside the run is ignored and its default is used. The URL is replaced
+  the colour, the markers, the streamlines and the selected individual, for example
+  `#run=moons_ga_7&gen=12&period=early&ind=10.4` (individuals numbered from 1, generations
+  from 0). Opening the link restores that view; a value that is invalid or outside the run
+  is ignored and its default is used. Links made while the viewer had a displacement field
+  panel may carry the keys `bg`, `panel`, `scale` and `cell`; they are ignored. The URL is replaced
   as the view changes, without new history entries, and the Copy link control copies it.
   The language and the theme are not part of the link. A run opened from disk cannot be
   linked: its link carries `run=local` and the rest of the view, which is applied when a
   run is next opened from disk.
 - **Export:** the Export controls, in the sidebar from lg up and in the controls sheet
-  below it, download the joint map or the displacement field as SVG or as PNG at 3 times
-  the resolution, and the numbers as CSV. A figure is drawn by the same paint functions as
-  the canvas (`web/src/lib/svgctx.js` records them as SVG elements), in the current theme,
-  with a header naming the run, the period and the generation, the legend of the panel and
-  a note on the reading limits; the selected individual and the pinned cell are drawn, the
-  pointer is not. The cell table has one row per cell with data in the current period:
-  column and row (from 1, row 1 at the lowest y), cell centre, displacements, transitions,
-  mean displacement vector and its length (map units), disagreement and evidence tier. The
-  period table gives, for each period, its transitions and generations and its supported,
-  eligible and stable cells. File names start with the run id (`<task>_<algo>_<seed>`, or
-  for a run opened from disk `run.id`, else the file name), followed by the period and, for
-  figures, the generation: `moons_ga_42_late_g79_field.svg`, `moons_ga_42_late_cells.csv`,
-  `moons_ga_42_periods.csv`.
+  below it, download the joint map as SVG or as PNG at 3 times the resolution. A figure is
+  drawn by the same paint function as the canvas (`web/src/lib/svgctx.js` records it as SVG
+  elements), in the current theme, with a header naming the run, the period and the
+  generation, the legend and a note on the reading limits; the selected individual is
+  drawn, the pointer is not. File names start with the run id (`<task>_<algo>_<seed>`, or
+  for a run opened from disk `run.id`, else the file name), followed by the period and the
+  generation: `moons_ga_42_late_g79_map.svg`.
 
-Reading limits: the field is a regional, retrospective summary under the chosen
-projection and cost. It does not say who descends from whom, and arrows are not
+Reading limits: the streamlines are a regional, retrospective summary under the chosen
+projection and cost. They do not say who descends from whom, and they are not
 individual trajectories. Each run has its own joint UMAP, so positions, distances and
 directions in the maps of different runs are not comparable.
 

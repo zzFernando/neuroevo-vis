@@ -1,19 +1,18 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { cellValues } from "../src/lib/cellpin.js";
-import { bounds, mapper, paintField, paintMap, viridis } from "../src/lib/draw.js";
-import { cellsCsv, cellsName, figureName, periodsCsv, periodsName, runStem } from "../src/lib/export.js";
+import { bounds, mapper, paintMap, viridis } from "../src/lib/draw.js";
+import { figureName, runStem } from "../src/lib/export.js";
 import { figureLayout, paintFigure } from "../src/lib/figure.js";
 import { T } from "../src/lib/i18n.js";
-import { periodCounts, periodSpan } from "../src/lib/periodcounts.js";
+import { periodSpan } from "../src/lib/period.js";
 import { svgColor, svgContext } from "../src/lib/svgctx.js";
 
 const fixture = JSON.parse(readFileSync(new URL("../../tests/fixtures/run_v1_1.json", import.meta.url)));
 const t = T.en;
 
-// The fixture with a 3 x 3 grid in which the period "all" has one stable, one eligible and one
-// supported cell, an empty cell and a cell without a direction, so that every branch is drawn.
+// The fixture with a 3 x 3 grid in which every period has one stable, one eligible and one
+// supported cell, so that the period table counts them from the tiers.
 function richRun() {
   const D = structuredClone(fixture);
   D.grid = 3;
@@ -74,83 +73,31 @@ test("the SVG of the joint map has one marker per individual, the outlines of th
   }
 });
 
-test("the SVG of the field has one shaded rectangle per cell with data and one arrow per eligible cell", () => {
-  const D = richRun(), W = D.windows.all;
-  for (const shade of ["occ", "disp"]) {
-    const ctx = svgContext(600, 600);
-    const drawn = paintField(ctx, 600, 600, D, { gen: 0, win: "all", shade, dark: false, bg: "#fbfaf7", sel: null, pin: { ix: 2, iy: 0 }, arrowMaximum: Math.hypot(0.5, 0.25) });
-    const svg = String(ctx), rects = elements(svg, "rect").slice(1);  // the first is the background
-    const shaded = rects.filter((r) => attr(r, "fill") && attr(r, "fill") !== "none");
-    const withData = W.count.filter((c) => c > 0).length, withDirection = W.count.filter((c, k) => c > 0 && W.disp[k] != null).length;
-    assert.equal(shaded.length, shade === "occ" ? withData : withDirection, shade);
-    // the pinned cell: one dashed outline
-    assert.equal(rects.filter((r) => attr(r, "stroke-dasharray")).length, 1);
-    const heads = elements(svg, "path").filter((p) => attr(p, "fill") !== "none");
-    assert.equal(heads.length, W.tier.filter((tier) => tier >= 2).length);
-    // the longest eligible arrow has the reference length
-    assert.ok(Math.abs(drawn.referenceLength - 0.95 * drawn.cw * drawn.m.s) < 1e-9);
-  }
-});
-
 test("the figure names the run, the period, the generation and the legend, and its layout fits the text", () => {
   const D = richRun();
   for (const lang of ["en", "pt"]) {
     const tl = T[lang];
-    for (const kind of ["map", "field"]) {
-      const o = { gen: 3, color: "fit", win: "middle", markers: "hex", flow: true, shade: "occ", dark: true, bg: "#0c1016", sel: { g: 3, i: 1 }, pin: { ix: 0, iy: 0 }, arrowMaximum: 0.6, commonArrowScale: false };
-      const spec = { kind, D, o, t: tl, runLabel: "A <run> & co (x_1)" };
+    {
+      const o = { gen: 3, color: "fit", win: "middle", markers: "hex", flow: true, dark: true, bg: "#0c1016", sel: { g: 3, i: 1 } };
+      const spec = { D, o, t: tl, runLabel: "A <run> & co (x_1)" };
       const layout = figureLayout(spec), ctx = svgContext(layout.width, layout.height);
       paintFigure(ctx, spec);
       const svg = String(ctx);
       assert.match(svg, new RegExp(`width="${layout.width}" height="${layout.height}"`));
       const texts = elements(svg, "text").length;
-      assert.ok(texts >= 6, `${lang} ${kind}: ${texts} texts`);
+      assert.ok(texts >= 6, `${lang}: ${texts} texts`);
       assert.ok(svg.includes("A &lt;run&gt; &amp; co (x_1)"));
       assert.ok(svg.includes(tl.windows.middle) && svg.includes(tl.windowHelp.span(...periodSpan(D.T - 1, "middle"))));
       assert.ok(svg.includes(tl.generation(3)));
       assert.ok(svg.includes(tl.sel.individual(1, 3)));
-      assert.ok(svg.includes(kind === "map" ? tl.legendFitGreen : tl.tier3));
-      if (kind === "field") assert.ok(svg.includes(tl.pin.title(0, 0)));
+      assert.ok(svg.includes(tl.legendFitGreen));
       assert.ok(layout.notes.length >= 2);
       assert.ok(layout.height > layout.notesTop);
     }
   }
 });
 
-test("the cell CSV has one row per cell with data in the period, with the values of the run", () => {
-  const D = richRun(), W = D.windows.all, h = t.exp.cells;
-  const rows = parseCsv(cellsCsv(D, "all", h));
-  assert.deepEqual(rows[0], h.columns);
-  const cells = W.count.map((c, k) => [c, k]).filter(([c]) => c > 0).map(([, k]) => k);
-  assert.equal(rows.length - 1, cells.length);
-  cells.forEach((k, r) => {
-    const row = rows[r + 1], ix = k % D.grid, iy = Math.floor(k / D.grid), c = cellValues(W, k);
-    assert.deepEqual(row.slice(0, 2).map(Number), [ix + 1, iy + 1]);
-    assert.ok(Math.abs(Number(row[2]) - D.xc[ix]) < 1e-6 && Math.abs(Number(row[3]) - D.yc[iy]) < 1e-6);
-    assert.equal(Number(row[4]), W.count[k]);
-    assert.equal(Number(row[5]), W.n_trans[k]);
-    assert.equal(Number(row[6]), W.u[k]);
-    assert.equal(Number(row[7]), W.v[k]);
-    assert.ok(Math.abs(Number(row[8]) - c.mean) < 1e-6);
-    assert.equal(row[9], W.disp[k] == null ? "" : String(W.disp[k]));
-    assert.equal(Number(row[10]), W.tier[k]);
-    assert.equal(row[11].replace(/"/g, ""), h.tiers[W.tier[k]].split(",")[0]);
-  });
-  // a label with a comma is quoted
-  assert.match(cellsCsv(D, "all", h), /"supported, not eligible"/);
-});
-
-test("the period CSV gives the transitions and the cell counts of each period", () => {
-  for (const D of [fixture, richRun()]) {
-    const rows = parseCsv(periodsCsv(D, { columns: t.exp.periods.columns, names: t.windows }));
-    assert.deepEqual(rows[0], t.exp.periods.columns);
-    assert.deepEqual(rows.slice(1).map((r) => r[0]), ["all", "early", "middle", "late"]);
-    for (const row of rows.slice(1)) {
-      const [first, last] = periodSpan(D.T - 1, row[0]), c = periodCounts(D, row[0]);
-      assert.equal(row[1], t.windows[row[0]]);
-      assert.deepEqual(row.slice(2).map(Number), [first, last, first - 1, last, c.supported_cells, c.eligible_cells, c.stable_cells]);
-    }
-  }
+test("the transitions of each period are the thirds of the run", () => {
   // the thirds of the 79 transitions of a published run
   assert.deepEqual(["all", "early", "middle", "late"].map((p) => periodSpan(79, p)), [[1, 79], [1, 27], [28, 53], [54, 79]]);
 });
@@ -159,14 +106,12 @@ test("file names identify the run, the period and, for figures, the generation",
   assert.equal(runStem({ task: "moons", algo: "ga-low", seed: 42 }, null), "moons_ga-low_42");
   assert.equal(runStem(fixture, { name: "other.json" }), "synthetic_ga_0");
   assert.equal(runStem({}, { name: "my run (2).json" }), "my_run_2_");
-  assert.equal(figureName("moons_ga_42", "late", 79, "field", "svg"), "moons_ga_42_late_g79_field.svg");
-  assert.equal(cellsName("moons_ga_42", "early"), "moons_ga_42_early_cells.csv");
-  assert.equal(periodsName("moons_ga_42"), "moons_ga_42_periods.csv");
+  assert.equal(figureName("moons_ga_42", "late", 79, "svg"), "moons_ga_42_late_g79_map.svg");
 });
 
 test("a long run label is wrapped within the figure width and cut after three lines", () => {
-  const D = richRun(), o = { gen: 3, color: "fit", win: "middle", markers: "hex", flow: true, shade: "occ", dark: false, bg: "#fbfaf7", sel: null, pin: null, arrowMaximum: 0.6, commonArrowScale: false };
-  const short = figureLayout({ kind: "map", D, o, t, runLabel: "Moons · SimpleGA · seed 42" });
+  const D = richRun(), o = { gen: 3, color: "fit", win: "middle", markers: "hex", flow: true, dark: false, bg: "#fbfaf7", sel: null };
+  const short = figureLayout({ D, o, t, runLabel: "Moons · SimpleGA · seed 42" });
   // a short label keeps the layout of one line
   assert.deepEqual(short.run, ["Moons · SimpleGA · seed 42"]);
   assert.equal(short.detailsTop, 16 + 48);
@@ -178,8 +123,8 @@ test("a long run label is wrapped within the figure width and cut after three li
     ["One long word", `Title (${"run_".repeat(60)})`, 3, true],
   ];
   for (const [name, runLabel, n, cut] of cases) {
-    for (const kind of ["map", "field"]) {
-      const spec = { kind, D, o, t, runLabel }, layout = figureLayout(spec), ctx = svgContext(layout.width, layout.height);
+    {
+      const spec = { D, o, t, runLabel }, layout = figureLayout(spec), ctx = svgContext(layout.width, layout.height);
       paintFigure(ctx, spec);
       assert.equal(layout.run.length, n, name);
       assert.ok(layout.run.every((line) => line.length <= max), name);

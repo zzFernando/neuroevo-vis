@@ -24,7 +24,7 @@ body { margin: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0
 .uppercase { font-family: var(--font-mono); letter-spacing: .1em; }
 .brand-h1 { letter-spacing: -.03em; }
 .dark .brand-h1 { background: linear-gradient(180deg, #fff, #9fb0c6); -webkit-background-clip: text; background-clip: text; color: transparent; }
-a:focus-visible, button:focus-visible, input:focus-visible, .field-keys:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 input[type="range"].slim { appearance: none; height: 6px; border-radius: 999px; background: var(--line); outline: none; }
 /* focus for controls whose native element is hidden or restyled */
 input[type="range"].slim:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
@@ -96,18 +96,15 @@ input[type="range"].touch-range::-moz-range-thumb { width: 18px; height: 18px; b
 
 @media (width < 1024px) {
   .card.p-4, .card.p-5 { padding: .75rem; }
-  /* the map and the field panels run edge to edge: no card frame, no canvas border (App.svelte) */
+  /* the map runs edge to edge: no card frame, no canvas border (App.svelte) */
   .view > section.card { --bleed: 1rem; margin-inline: calc(-1 * var(--bleed)); padding: 0; background: none; border: 0; border-radius: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .view > section.card > :not(.view-canvas, .field-keys) { margin-inline: var(--bleed); }
-  .view .view-canvas, .view .field-keys, .view .field-keys > canvas { border: 0 !important; border-radius: 0; }
-  .view .field-keys:focus-visible { outline-offset: -2px; }
-  /* no panel taller than the viewport above the generation bar (a landscape phone); phones in
+  .view > section.card > :not(.view-canvas) { margin-inline: var(--bleed); }
+  .view .view-canvas { border: 0 !important; border-radius: 0; }
+  /* no map taller than the viewport above the generation bar (a landscape phone); phones in
      portrait reserve the detail peek as well (below) */
-  .view > section > .view-canvas, .view > section > .field-keys {
+  .view > section > .view-canvas {
     width: min(100%, 100svh - var(--genbar, 3.5rem) - 1rem); margin-inline: auto;
   }
-  .panel-switch > .seg { display: flex; width: 100%; }
-  .panel-switch .seg-opt { flex: 1 1 auto; text-align: center; }
   .summary-cards > .card { padding: .625rem .75rem; }
   .text-\[11px\] { font-size: .75rem; }
 }
@@ -117,9 +114,9 @@ input[type="range"].touch-range::-moz-range-thumb { width: 18px; height: 18px; b
 }
 
 @media (width < 640px) {
-  /* Phones in portrait: the panel is as wide as the screen, but no taller than the space left above
+  /* Phones in portrait: the map is as wide as the screen, but no taller than the space left above
      the generation bar and the detail peek, so that the whole map stays in view at peek height. */
-  .view > section > .view-canvas, .view > section > .field-keys {
+  .view > section > .view-canvas {
     width: min(100%, 100svh - var(--genbar, 3.5rem) - var(--peek, 36svh) - 1.25rem); margin-inline: auto;
   }
   .network-diagram text { font-size: 20px; }
@@ -127,11 +124,11 @@ input[type="range"].touch-range::-moz-range-thumb { width: 18px; height: 18px; b
 }
 
 @media (width >= 1024px) {
-  /* The map and the field share one row and are as large as the viewport height allows above the
-     generation bar: --panel-chrome is the height of the header, the summary strip and the card
-     titles, legends and selector around a canvas. */
-  .view > section > .view-canvas, .view > section > .field-keys {
-    width: min(100%, 100dvh - var(--genbar, 3.5rem) - var(--panel-chrome, 268px)); margin-inline: auto;
+  /* The map takes the width of the main column and the viewport height left above the generation
+     bar: --panel-chrome is the height of the header, the summary strip and the card title, legend
+     and selector around the canvas. */
+  .view > section > .view-canvas {
+    width: 100%; aspect-ratio: auto; height: max(20rem, calc(100dvh - var(--genbar, 3.5rem) - var(--panel-chrome, 268px)));
   }
   /* the run controls stay in view beside the panels and scroll on their own when taller */
   /* .card sets position: relative outside the Tailwind layers, so sticky is set here */
@@ -143,7 +140,7 @@ input[type="range"].touch-range::-moz-range-thumb { width: 18px; height: 18px; b
   /* the detail of a selected individual: a side panel on the right, above the generation bar (Sheet.svelte, side) */
   :root { --side-w: clamp(300px, 25vw, 520px); }
   dialog.sheet.side { inset: 4rem .75rem auto auto; width: var(--side-w); height: auto; }
-  /* while the side panel is open the panels make room for it, so the map, the field and the detail are seen together */
+  /* while the side panel is open the map makes room for it, so the map and the detail are seen together */
   .with-side { padding-right: calc(var(--side-w) + .75rem); }
   dialog.sheet.side .sheet-panel { height: 100%; max-height: none; border-radius: 20px; border-bottom: 1px solid var(--line); animation-name: side-in; }
   dialog.sheet.side .sheet-head { padding-top: .75rem; }

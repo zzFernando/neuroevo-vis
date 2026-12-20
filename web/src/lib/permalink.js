@@ -1,9 +1,10 @@
 // Permalink of the view state, kept in the fragment of the URL (#run=moons_ga_42&gen=120&...).
 // The fragment is never sent to the server, so the link survives the redirects and URL rules of
 // the hosting and the <base> element that index.html adds under /population-field.
-// Individuals and cells are written as the viewer numbers them (from 1); generations from 0.
+// Individuals are written as the viewer numbers them (from 1); generations from 0.
 // Every value is checked: an unknown key, an invalid value or one out of range is dropped, and the
-// viewer keeps its default for it.
+// viewer keeps its default for it. Links made while the viewer had a displacement field panel may
+// carry the keys bg, panel, scale and cell; they are unknown now and are ignored.
 
 export const TASKS = ["moons", "blobs", "circles", "mnist", "mnist-h4"];
 export const ALGOS = ["ga", "ga-low", "ga-high", "openes", "cma", "sepcma"];
@@ -12,11 +13,9 @@ const CHOICES = {
   color: ["gen", "fit"],
   win: ["all", "early", "middle", "late"],
   markers: ["hex", "orig"],
-  shade: ["occ", "disp"],
-  panel: ["map", "field"],
 };
 // key in the URL for each piece of state
-const KEYS = { color: "color", win: "period", markers: "markers", shade: "bg", panel: "panel" };
+const KEYS = { color: "color", win: "period", markers: "markers" };
 export const LOCAL = "local";
 
 // the published runs: SimpleGA with low and high mutation exists only for Make Moons, and full
@@ -28,11 +27,11 @@ export function publishedRun(task, algo, seed) {
 }
 
 const natural = (s) => (/^\d{1,6}$/.test(s) ? Number(s) : null);
-// "a.b": two whole numbers, the first counted from first and the second from 1; returned from 0
-function pair(s, first) {
+// "a.b": two whole numbers, the first counted from 0 and the second from 1; returned from 0
+function pair(s) {
   const m = /^(\d{1,6})\.(\d{1,6})$/.exec(s ?? "");
-  if (!m || +m[1] < first || +m[2] < 1) return null;
-  return [+m[1] - first, +m[2] - 1];
+  if (!m || +m[2] < 1) return null;
+  return [+m[1], +m[2] - 1];
 }
 
 // The state as a fragment without "#". `run` is null for a run opened from disk, which cannot be
@@ -43,13 +42,11 @@ export function encodeView(s) {
   if (Number.isInteger(s.gen)) q.set("gen", String(s.gen));
   for (const k of Object.keys(KEYS)) q.set(KEYS[k], s[k]);
   q.set("flow", s.flow ? "1" : "0");
-  q.set("scale", s.commonArrowScale ? "common" : "period");
   if (s.sel) q.set("ind", `${s.sel.g}.${s.sel.i + 1}`);
-  if (s.pin) q.set("cell", `${s.pin.ix + 1}.${s.pin.iy + 1}`);
   return q.toString();
 }
 
-// The fields that the fragment sets validly. The run-dependent fields (gen, sel, pin) are only
+// The fields that the fragment sets validly. The run-dependent fields (gen, sel) are only
 // checked for their form here; checkAgainstRun checks their range once the run is loaded.
 export function decodeView(fragment) {
   const q = new URLSearchParams(String(fragment ?? "").replace(/^#/, ""));
@@ -66,30 +63,22 @@ export function decodeView(fragment) {
   }
   const flow = q.get("flow");
   if (flow === "1" || flow === "0") out.flow = flow === "1";
-  const scale = q.get("scale");
-  if (scale === "common" || scale === "period") out.commonArrowScale = scale === "common";
-  // the generation, individual and cell belong to the run of the link: without a valid run they
+  // the generation and the individual belong to the run of the link: without a valid run they
   // are dropped
   if (!out.run && !out.local) return out;
   const gen = natural(q.get("gen"));
   if (gen !== null) out.gen = gen;
   // the selected individual: its generation (from 0) and its number in it (from 1)
-  const ind = pair(q.get("ind"), 0);
+  const ind = pair(q.get("ind"));
   if (ind) out.sel = { g: ind[0], i: ind[1] };
-  // the pinned cell: its column and row (from 1)
-  const cell = pair(q.get("cell"), 1);
-  if (cell) out.pin = { ix: cell[0], iy: cell[1] };
   return out;
 }
 
 // The run-dependent fields of a decoded link that fit the loaded run (T generations of N
-// individuals on a grid × grid field); the others are dropped. A cell is kept only where the run
-// has displacements in some period, as a cell can be pinned only there.
-export function checkAgainstRun(link, { T, N, grid, windows }) {
+// individuals); the others are dropped.
+export function checkAgainstRun(link, { T, N }) {
   const out = {};
   if (link.gen !== undefined && link.gen < T) out.gen = link.gen;
   if (link.sel && link.sel.g < T && link.sel.i < N) out.sel = link.sel;
-  const p = link.pin;
-  if (p && p.ix < grid && p.iy < grid && windows?.all?.count?.[p.iy * grid + p.ix] > 0) out.pin = p;
   return out;
 }

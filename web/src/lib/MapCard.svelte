@@ -12,7 +12,7 @@
 </script>
 
 <!-- Below lg the canvas comes first, so the whole map fits above the generation bar; the heading is
-     kept for screen readers only, since the panel switch above names the map. -->
+     kept for screen readers only. -->
 <section class="card p-4 max-lg:flex max-lg:flex-col lg:px-3 lg:pt-2 lg:pb-3">
   <div class="flex items-center gap-1 lg:mb-1">
     <h2 class="font-semibold max-lg:sr-only">{t.map}</h2>

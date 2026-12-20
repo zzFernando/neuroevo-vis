@@ -2,7 +2,7 @@
   // The run and display control groups; the enclosing container belongs to App.svelte. With
   // `grouped` (the sidebar from lg up) each group has a heading; below lg a rule separates them.
   import Field from "./Field.svelte";
-  import { periodCounts, periodSpan } from "./periodcounts.js";
+  import { periodSpan } from "./period.js";
   import Seg from "./Seg.svelte";
   import { hiddenNotes, runVersion } from "./runfile.js";
 
@@ -10,13 +10,13 @@
   // it is closed; openError: why the last files could not be opened; copyMsg: the result of the
   // last copy of the link, announced politely; linkedLocal: the page was opened from a link made
   // with a run opened from disk; copy: the Copy link control is here (below lg; from lg up it is in
-  // the header); onexport(what): download a figure or a table of the view (App.svelte), whose
+  // the header); onexport(what): download the figure of the map (App.svelte), whose
   // result exportMsg announces
   let {
     t, D, grouped = false, local = null, opening = false, openError = null, onopenfiles, oncloselocal,
     copy = true, oncopylink, copyMsg = "", linkedLocal = false, onexport, exportMsg = "",
     task = $bindable(), algo = $bindable(), seed = $bindable(),
-    color = $bindable(), win = $bindable(), markers = $bindable(), shade = $bindable(), flow = $bindable(), commonArrowScale = $bindable(),
+    color = $bindable(), win = $bindable(), markers = $bindable(), flow = $bindable(),
   } = $props();
 
   const moons = $derived(task === "moons");
@@ -26,7 +26,6 @@
     if (win === "all") return t.windowHelp.all(lastGen);
     return t.windowHelp.span(...periodSpan(lastGen, win));
   });
-  const counts = $derived(D ? periodCounts(D, win) : null);
   let fileInput = $state(), folderInput = $state();
   function chosen(e) {
     const files = [...e.currentTarget.files];
@@ -83,20 +82,12 @@
 <Field label={t.color}><Seg small bind:value={color} options={Object.keys(t.colors).map((k) => ({ v: k, label: t.colors[k] }))} /></Field>
 <Field label={t.window} hint={windowHint}>
   <Seg small wrap bind:value={win} options={Object.keys(t.windows).map((k) => ({ v: k, label: t.windows[k] }))} />
-  {#if counts}<div class="period-counts text-xs leading-snug">{t.periodCounts(counts)}</div>{/if}
 </Field>
 <Field label={t.markers}><Seg small bind:value={markers} options={Object.keys(t.markersOpt).map((k) => ({ v: k, label: t.markersOpt[k] }))} /></Field>
-<Field label={t.shade}><Seg small bind:value={shade} options={Object.keys(t.shades).map((k) => ({ v: k, label: t.shades[k] }))} /></Field>
 <label class="switch flex items-center justify-between gap-3 text-sm font-medium cursor-pointer select-none">
   <span>{t.flow}{#if markers !== "hex"}<span class="muted text-xs"> ({t.markersOpt.hex})</span>{/if}</span>
   <input type="checkbox" bind:checked={flow} class="peer sr-only" />
   <span class="track relative h-6 w-11 rounded-full transition" style="background:{flow ? 'var(--color-teal)' : 'var(--line)'}"><i class="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition" style="transform:translateX({flow ? 20 : 0}px)"></i></span>
-</label>
-
-<label class="switch flex min-h-11 items-center justify-between gap-3 text-sm font-medium cursor-pointer select-none">
-  <span>{t.commonArrowScale}</span>
-  <input type="checkbox" bind:checked={commonArrowScale} class="peer sr-only" />
-  <span class="track relative h-6 w-11 shrink-0 rounded-full transition" style="background:{commonArrowScale ? 'var(--color-teal)' : 'var(--line)'}"><i class="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition" style="transform:translateX({commonArrowScale ? 20 : 0}px)"></i></span>
 </label>
 
 <div class="copy-link space-y-1.5">
@@ -113,11 +104,7 @@
       aria-label={t.exp.names[what] === t.exp.buttons[what] ? null : t.exp.names[what]} onclick={() => onexport(what)}>{t.exp.buttons[what]}</button>
   {/snippet}
   <div class="grid grid-cols-2 gap-2 text-sm">
-    {#each ["mapSvg", "mapPng", "fieldSvg", "fieldPng"] as what}{@render exportButton(what)}{/each}
-  </div>
-  <p class="text-xs muted">{t.exp.tables}</p>
-  <div class="grid grid-cols-2 gap-2 text-sm">
-    {#each ["cells", "periods"] as what}{@render exportButton(what)}{/each}
+    {#each ["mapSvg", "mapPng"] as what}{@render exportButton(what)}{/each}
   </div>
   <p class="text-xs muted leading-snug">{t.exp.hint}</p>
   <p class="text-xs leading-snug" role="status" aria-live="polite">{exportMsg}</p>
