@@ -385,12 +385,18 @@ if (!updateDesktop) {
       await controls.locator('input[data-open="folder"]').setInputFiles(fileURLToPath(localRun));
       await local.getByText(fixture.run.title, { exact: true }).waitFor();
       assert.equal(await alert.count(), 0, "Clear the message of the refused file");
+      const guide = page.locator("details").filter({ hasText: labels.reading });
+      await guide.getByText(labels.local.about(fixture.T, fixture.N, fixture.run.genome.dimension), { exact: true }).waitFor();
+      await guide.getByText(labels.local.aboutUmap(fixture.parameters.umap), { exact: true }).waitFor();
+      await guide.getByText(labels.local.aboutFlow(fixture.parameters.flow), { exact: true }).waitFor();
+      assert.equal(await guide.getByText(labels.about, { exact: true }).count(), 0);
       await selectMarker(page, fixture, "click");
       await waitForPaint(canvasAfterHeading(page, labels.sel.task));
       await page.getByTitle(labels.sel.fitnessDir(fixture.run.fitness.name, true), { exact: true })
         .getByText(labels.sel.fitnessDir(fixture.run.fitness.name, true), { exact: true }).waitFor();
       await local.getByRole("button", { name: labels.local.close, exact: true }).click();
       await local.waitFor({ state: "detached" });
+      await guide.getByText(labels.about, { exact: true }).waitFor();
 
       // a published run, written back in version 1.0.0 (without the keys of 1.1.0, so that its side
       // files are found by the names derived from task, algo and seed), dropped with its side files
@@ -412,6 +418,8 @@ if (!updateDesktop) {
       await local.getByText(`moons_ga_42.json · ${labels.local.version("1.0.0")}`, { exact: true }).waitFor();
       await page.locator(".drop-target").waitFor({ state: "detached" });
       const run = JSON.parse(contents[0]);
+      await guide.getByText(labels.local.about(run.T, run.N), { exact: true }).waitFor();
+      assert.equal(await guide.getByText(labels.about, { exact: true }).count(), 0);
       await selectMarker(page, run, "click");
       await waitForPaint(canvasAfterHeading(page, labels.sel.task));
     }),

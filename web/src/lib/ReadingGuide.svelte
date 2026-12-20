@@ -1,7 +1,7 @@
 <script>
   // Reading guide and the about text; open at lg, collapsed below it. The page subtitle is shown
   // here at every width, and below lg the full title too, since the compact header leaves them out.
-  let { t, open = true, local = false } = $props();
+  let { t, open = true, run } = $props();
 </script>
 
 <details class="card p-5" {open}>
@@ -12,6 +12,14 @@
     {#each t.read as r}<li>{r}</li>{/each}
   </ul>
   <p class="text-sm mt-3 leading-relaxed">{t.exp.about}</p>
-  <p class="text-xs muted mt-4 leading-relaxed">{t.about}</p>
-  {#if local}<p class="text-xs muted mt-2 leading-relaxed">{t.local.about}</p>{/if}
+  {#if run}
+    <p class="text-xs muted mt-4 leading-relaxed">{t.local.about(run.T, run.N, run.run?.genome?.dimension)}</p>
+    {#if run.parameters}
+      <p class="text-xs muted mt-2 leading-relaxed">{t.local.aboutUmap(run.parameters.umap)}</p>
+      <p class="text-xs muted mt-2 leading-relaxed">{t.local.aboutFlow(run.parameters.flow)}</p>
+      <p class="text-xs muted mt-2 leading-relaxed">{t.local.aboutDeclutter(run.parameters.declutter)}</p>
+    {/if}
+  {:else}
+    <p class="text-xs muted mt-4 leading-relaxed">{t.about}</p>
+  {/if}
 </details>

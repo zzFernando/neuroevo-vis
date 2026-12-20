@@ -522,7 +522,7 @@
       <PlayerCard {t} bind:speed bind:curveEl onseek={seekCurve} />
 
       <!-- reading guide -->
-      <ReadingGuide {t} open={wide} local={!!local} />
+      <ReadingGuide {t} open={wide} run={local?.data} />
 
       <footer class="text-xs muted pb-6">
         {t.links}:
