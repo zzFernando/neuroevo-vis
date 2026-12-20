@@ -89,7 +89,10 @@ export const T = {
         parent: (p) => `${p}: a geração 0 deve ter -1 e as demais valores em [0, N)`,
       },
       unreadable: (files) => `${files.length > 1 ? "Os arquivos auxiliares" : "O arquivo auxiliar"} ${files.join(", ")} não ${files.length > 1 ? "puderam" : "pôde"} ser ${files.length > 1 ? "lidos" : "lido"} ou não ${files.length > 1 ? "têm" : "tem"} o formato esperado (docs/run-format.md, seção 4.4). A fitness, a posição e o pai registrado continuam disponíveis.`,
-      about: "A execução aberta do disco não é uma das execuções descritas acima; seus parâmetros são os registrados no próprio arquivo.",
+      about: (generations, individuals, dimension) => `Execução aberta do disco com ${generations} gerações e ${individuals} indivíduos por geração${dimension === undefined ? "." : `, com ${dimension} pesos por indivíduo.`}`,
+      aboutUmap: (p) => `UMAP conjunto sobre os pesos brutos, com ${p.n_neighbors} vizinhos, min_dist ${String(p.min_dist).replace(".", ",")}, métrica ${p.metric} e seed ${p.random_state}.`,
+      aboutFlow: (p) => `Linhas de fluxo nas coordenadas de exibição, com resolução ${p.n} × ${p.n} e largura de banda de ${String(p.bandwidth_cells).replace(".", ",")} vezes o comprimento médio dos lados dos retângulos de uma grade de referência ${p.bandwidth_grid} × ${p.bandwidth_grid}.`,
+      aboutDeclutter: (p) => `Declutter em malha hexagonal a partir das regiões mais densas, com fração de espaçamento ${String(p.marker_frac).replace(".", ",")} e ${p.density_neighbours} vizinhos para estimar a densidade.`,
     },
     link: {
       copy: "Copiar link",
@@ -214,7 +217,10 @@ export const T = {
         parent: (p) => `${p}: generation 0 must be -1 and later generations in [0, N)`,
       },
       unreadable: (files) => `${files.length > 1 ? "The side files" : "The side file"} ${files.join(", ")} could not be read or ${files.length > 1 ? "do" : "does"} not have the expected layout (docs/run-format.md, Section 4.4). Fitness, rank and the recorded parent are still available.`,
-      about: "The run opened from disk is not one of the runs described above; its parameters are those recorded in its own file.",
+      about: (generations, individuals, dimension) => `Run opened from disk with ${generations} generations and ${individuals} individuals per generation${dimension === undefined ? "." : `, with ${dimension} weights per individual.`}`,
+      aboutUmap: (p) => `Joint UMAP on the raw weights with ${p.n_neighbors} neighbours, min_dist ${p.min_dist}, metric ${p.metric} and seed ${p.random_state}.`,
+      aboutFlow: (p) => `Streamlines in display coordinates, with a ${p.n} × ${p.n} resolution and a bandwidth of ${p.bandwidth_cells} times the mean side length of the rectangles in a ${p.bandwidth_grid} × ${p.bandwidth_grid} reference grid.`,
+      aboutDeclutter: (p) => `Hexagonal decluttering starts in the densest regions, with a spacing fraction of ${p.marker_frac} and ${p.density_neighbours} neighbours to estimate density.`,
     },
     link: {
       copy: "Copy link",
