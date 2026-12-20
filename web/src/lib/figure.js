@@ -1,4 +1,4 @@
-// An exported figure: a header with the panel, the run, the period and the generation; the joint
+// An exported figure: a header with the run, the period and the generation; the joint
 // map as drawn by paintMap; its legend; and the reading limits. paintFigure draws on any context with the subset of the Canvas 2D API of svgctx.js, so
 // the SVG export (svgctx.js) and the PNG export (a canvas scaled by 3) share every coordinate.
 // The layout does not measure text, which the SVG context cannot do: lines are wrapped by an

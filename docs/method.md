@@ -71,7 +71,14 @@ vector and is left out of all three statistics. A resample whose mean vector is 
 zero has a projection of zero, which counts as a failure in the 95% fraction and enters the
 2.5th percentile, but it has no angle and is left out of the angular percentile. The
 generator is `numpy.random.default_rng(20260714 + seed)`, where `seed` is the seed of the
-manifest, so the result is reproducible for a given run. The test is run only in periods
+manifest, so the result is reproducible for a given run. Both zero-vector rules are those of
+`bootstrap_cell_uncertainty` in `src/visualizations/field_postmatching_audit.py` of
+beyond-fitness-curves, which treats a mean vector shorter than 1e-15 as zero. No non-empty
+resample of the 63 published runs, in any period, has a mean vector shorter than 1e-15. The
+displacement count, the number of transitions and the mean vector of a cell use all its
+displacements; the disagreement (`disp`), 1 minus the mean resultant length of the unit
+directions, uses only the displacements of non-zero length, since a zero displacement has
+no direction. The test is run only in periods
 of at least 5 transitions; in a shorter period no cell is stable.
 
 **Decluttering.** The projected points often overlap. For display only, every individual is
@@ -98,7 +105,8 @@ displacements (`mean_displacement`), the mean over generations of the root mean 
 distance of the points to their generation centroid (`spread`), the fraction of the
 `22 × 22` cells that contain at least one projected individual (`occupied`), and the
 numbers of supported, eligible and stable cells. `summary.by_window` gives the three counts
-for each period. `occupied` counts positions, whereas supported cells count displacement
+for each period. The viewer does not display the cell field, the tiers or the summary; they
+remain part of the method and of the run JSON. `occupied` counts positions, whereas supported cells count displacement
 midpoints, so the two measure different things.
 
 ## 3. Parameters
