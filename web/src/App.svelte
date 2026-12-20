@@ -3,6 +3,7 @@
   import { compactRendering, wideLayout } from "./lib/device.js";
   import { T } from "./lib/i18n.js";
   import { drawMap, drawCurve } from "./lib/draw.js";
+  import { startFlow } from "./lib/flow.js";
   import Backdrop from "./lib/Backdrop.svelte";
   import Header from "./lib/Header.svelte";
   import RunControls from "./lib/RunControls.svelte";
@@ -126,7 +127,8 @@
   const runName = $derived(local ? local.title : `${t.tasks[task] ?? task} · ${t.algos[algo] ?? algo}`);
   const runSettings = $derived(local ? ` · ${t.windows[win]}` : ` · ${t.seed} ${seed} · ${t.windows[win]}`);
 
-  let mapEl = $state(), curveEl = $state();
+  let mapEl = $state(), flowEl = $state(), curveEl = $state();
+  let flowCtl = null;
   const t = $derived(T[lang]);
   const moons = $derived(task === "moons");
   const lastGen = $derived(D ? D.T - 1 : 0);
@@ -382,7 +384,16 @@
     const run = D, canvas = mapEl;
     const options = { gen, color, win, markers, flow, dark, bg, sel };
     if (run && canvas?.clientWidth) mapGeo = untrack(() => drawMap(canvas, run, options));
+    flowCtl?.update();
   }
+  // animated flow on its own canvas, above the map; the map is not redrawn per frame
+  $effect(() => {
+    if (!mapEl || !flowEl) return;
+    const ctl = startFlow(flowEl, mapEl, () => ({ D, geo: mapGeo, win, dark, on: flow && markers === "hex" }));
+    flowCtl = ctl;
+    return () => { ctl.stop(); flowCtl = null; };
+  });
+  $effect(() => { D; win; dark; flow; markers; flowCtl?.update(); });
   function renderCurve() { if (D && curveEl) drawCurve(curveEl, D, { gen, line: dark ? "rgba(255,255,255,.1)" : "#d8d4ca", muted: dark ? "#8a919c" : "#6f6b60", fg: dark ? "#eef1f5" : "#14130f" }); }
   $effect(renderMap);
   $effect(renderCurve);
@@ -532,7 +543,7 @@
           <div class="absolute inset-0 z-10 grid place-items-center rounded-2xl text-sm muted" style="background:color-mix(in srgb,var(--bg) 70%,transparent)">{status === "error" ? t.error : t.loading}</div>
         {/if}
         <div class="view contents">
-          <MapCard {t} {D} {gen} {color} flowShown={flow && markers === "hex"} {lastGen} bind:mapEl bind:pickNo onmapclick={onMapClick} onpickindex={pickIndex} onpickextreme={pickExtreme} />
+          <MapCard {t} {D} {gen} {color} flowShown={flow && markers === "hex"} {lastGen} bind:mapEl bind:flowEl bind:pickNo onmapclick={onMapClick} onpickindex={pickIndex} onpickextreme={pickExtreme} />
         </div>
       </div>
 
