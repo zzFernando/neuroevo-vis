@@ -732,7 +732,7 @@ if (!updateDesktop) {
           await info.tap();
           await subtitle.waitFor({ state: "hidden", timeout });
           await waitForPaint(map);
-          assert.equal(await page.locator("details").evaluate((el) => el.open), false, "Collapse the reading guide");
+          assert.equal(await page.locator("details").first().evaluate((el) => el.open), false, "Collapse the reading guide");
           const opener = page.getByRole("button", { name: new RegExp(`^${labels.controls}`) });
           await opener.tap();
           const sheet = controlsSheet(page);

@@ -14,11 +14,17 @@ import jsonschema
 import pytest
 
 from neuroevo_vis.cli import validate_output as _validate
+from neuroevo_vis.export import default_parameters
 
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA = json.loads((ROOT / "src" / "neuroevo_vis" / "run.schema.json").read_text())
+DEFAULT_PARAMETERS = json.loads((ROOT / "src" / "neuroevo_vis" / "default_parameters.json").read_text())
 FIXTURE = json.loads((ROOT / "tests" / "fixtures" / "run_v1_1.json").read_text())
 DATA = ROOT / "site" / "data"
+
+
+def test_default_parameters_json_matches_python():
+    assert DEFAULT_PARAMETERS == default_parameters()
 
 
 def test_schema_is_a_valid_draft_2020_12_schema():

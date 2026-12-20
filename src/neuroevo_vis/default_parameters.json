@@ -1,0 +1,74 @@
+{
+  "umap": {
+    "n_neighbors": 15,
+    "min_dist": 0.1,
+    "metric": "euclidean",
+    "random_state": 42,
+    "input": "raw_weights"
+  },
+  "transport": {
+    "coupling": "uniform_assignment",
+    "cost": "sqeuclidean",
+    "space": "umap",
+    "order": "lexicographic_xy"
+  },
+  "field": {
+    "grid": 22,
+    "anchor": "midpoint",
+    "extent": "umap_bounding_box",
+    "min_count": 10,
+    "min_transitions": 5,
+    "windows": {
+      "rule": "thirds_earliest_first"
+    }
+  },
+  "stability": {
+    "method": "circular_block_bootstrap",
+    "n_boot": 500,
+    "block": 5,
+    "seed_base": 20260714,
+    "seed": null,
+    "min_window_transitions": 5,
+    "lower_percentile": 2.5,
+    "same_sign_fraction": 0.95,
+    "angle_percentile": 95,
+    "max_angle_deg": 45
+  },
+  "declutter": {
+    "method": "hex_lattice_densest_first",
+    "marker_frac": 0.0105,
+    "density_neighbours": 12
+  },
+  "flow": {
+    "n": 32,
+    "bandwidth_cells": 1.35,
+    "bandwidth_grid": 22,
+    "space": "hex"
+  },
+  "fitness_rank": {
+    "scope": "run",
+    "ties": "average"
+  },
+  "decimals": {
+    "z": 6,
+    "hex": 3,
+    "fitness_rank": 3,
+    "best_fitness": 4,
+    "mean_fitness": 4,
+    "fitness": 4,
+    "xc": 3,
+    "yc": 3,
+    "edges_x": 3,
+    "edges_y": 3,
+    "windows.u": 4,
+    "windows.v": 4,
+    "windows.disp": 3,
+    "flow.gx": 3,
+    "flow.gy": 3,
+    "flow.bandwidth": 3,
+    "flow.fields.u": 4,
+    "flow.fields.v": 4,
+    "flow.fields.s": 3,
+    "summary": 3
+  }
+}

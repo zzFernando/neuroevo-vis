@@ -5,6 +5,7 @@
 // estimate of the character width, and labels are placed at fixed positions.
 import { fitColor, paintMap, viridis } from "./draw.js";
 import { periodSpan } from "./period.js";
+import { formatProvenanceLine } from "./provenance.js";
 
 export const PANEL = 600, MARGIN = 16, WIDTH = PANEL + 2 * MARGIN;
 const FONT = "Inter, sans-serif";
@@ -48,7 +49,9 @@ export function figureLayout({ D, o, t, runLabel }) {
   const details = wrap(parts.join(" · "), 12);
   if (o.sel) details.push(t.exp.selected(t.sel.individual(o.sel.i, o.sel.g)));
   const flowNote = o.markers === "hex" && o.flow ? wrap(t.legendFlow, 11) : [];
-  const notes = [...flowNote, ...wrap(t.exp.limits, 11)], run = runLines(runLabel);
+  const provLine = formatProvenanceLine(D, t);
+  const provNote = provLine ? wrap(provLine, 11) : [];
+  const notes = [...flowNote, ...wrap(t.exp.limits, 11), ...provNote], run = runLines(runLabel);
   const detailsTop = MARGIN + 48 + 16 * (run.length - 1);
   const header = detailsTop - 14 + 16 * details.length;
   const panelTop = header + 10, legendTop = panelTop + PANEL + 16;

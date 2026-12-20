@@ -11,6 +11,7 @@
   import MapCard from "./lib/MapCard.svelte";
   import PlayerCard from "./lib/PlayerCard.svelte";
   import ReadingGuide from "./lib/ReadingGuide.svelte";
+  import AboutRun from "./lib/AboutRun.svelte";
   import Sheet from "./lib/Sheet.svelte";
   import GenerationBar from "./lib/GenerationBar.svelte";
   import Detail from "./lib/Detail.svelte";
@@ -574,6 +575,9 @@
 
       <!-- reading guide -->
       <ReadingGuide {t} open={wide} run={local?.data} />
+
+      <!-- about this run -->
+      <AboutRun {D} {t} />
 
       <footer class="text-xs muted pb-6">
         {t.links}:

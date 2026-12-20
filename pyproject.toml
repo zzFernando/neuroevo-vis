@@ -32,7 +32,7 @@ neuroevo-vis = "neuroevo_vis.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-neuroevo_vis = ["run.schema.json"]
+neuroevo_vis = ["run.schema.json", "default_parameters.json"]
 
 [tool.setuptools_scm]
 # A source tree without git metadata or PKG-INFO (a GitHub zip download) builds with this
