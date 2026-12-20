@@ -491,3 +491,19 @@ def test_build_takes_the_algo_and_the_side_file_names_of_the_caller(tmp_path):
         {k: v for k, v in ref.items() if k not in ("algo", "files")}
     # the key order of the published runs (data-v2), with run after provenance
     assert list(d)[-7:] == ["parameters", "provenance", "run", "fitness", "wscale", "parent", "files"]
+
+
+def test_w6_is_reported_for_a_padded_lattice_only():
+    rng = np.random.default_rng(0)
+
+    def report(points, frac):
+        z = rng.normal(0, 1, (points, 2)).reshape(-1, 2)
+        h = core.hex_declutter(z.reshape(1, -1, 2), frac)
+        out = {"z": z.ravel().tolist(), "hex": h.ravel().tolist(), "parameters": {"declutter": {"marker_frac": frac}}}
+        return nf.declutter_report(out)
+
+    mean, peak, pad, issue = report(1000, 0.0105)
+    assert issue is None and pad == pytest.approx(0.12, abs=1e-3) and 0 < mean <= peak
+    mean, peak, pad, issue = report(12000, 0.0105)
+    assert issue is not None and issue.rule == "W6" and pad > 0.25 and "marker_frac" in issue.message
+    assert report(12000, export.MARKER_FRAC * (4000 / 12000) ** 0.5)[3] is None

@@ -244,3 +244,102 @@ def test_ot_pairs_ties():
 def test_ot_pairs_rejects_mismatched_shapes():
     with pytest.raises(ValueError, match="must have the same shape"):
         core.ot_pairs(np.zeros((2, 2)), np.zeros((3, 2)))
+
+
+# ------------------------------------------------- k-d tree placement versus the exhaustive search
+def _reference_hex_lattice(pts, marker_frac, density_neighbours=12):
+    """Copy of core._hex_lattice before the k-d tree search of issue #158."""
+    from scipy.spatial import cKDTree
+
+    lo, hi = pts.min(0), pts.max(0)
+    extent = float((hi - lo).max())
+    step = marker_frac * extent
+    a = 0.12 * extent
+    while True:
+        xs = np.arange(lo[0] - a, hi[0] + a, step)
+        ys = np.arange(lo[1] - a, hi[1] + a, step * 0.8660254)
+        if len(xs) * len(ys) >= 3 * len(pts):
+            break
+        a *= 1.25
+    nx, ny = len(xs), len(ys)
+    fx = (xs[None, :] + (np.arange(ny)[:, None] % 2) * step / 2).ravel()
+    fy = np.repeat(ys[:, None], nx, axis=1).ravel()
+    radius = cKDTree(pts).query(pts, k=min(density_neighbours, len(pts)))[0][:, -1]
+    order = np.lexsort((pts[:, 1], pts[:, 0], radius))
+    return fx, fy, order
+
+
+def reference_hex_declutter(z, marker_frac=0.0105, density_neighbours=12):
+    """Copy of core.hex_declutter before #158: distances to every site, exact argmin."""
+    T_, N_, _ = z.shape
+    pts = z.reshape(-1, 2)
+    if float((pts.max(0) - pts.min(0)).max()) == 0:
+        return z.copy()
+    fx, fy, order = _reference_hex_lattice(pts, marker_frac, density_neighbours)
+    free = np.ones(fx.size, dtype=bool)
+    out = np.zeros_like(pts)
+    for idx in order:
+        p = pts[idx]
+        d = (fx - p[0]) ** 2 + (fy - p[1]) ** 2
+        d[~free] = np.inf
+        q = int(np.argmin(d))
+        free[q] = False
+        out[idx] = (fx[q], fy[q])
+    return out.reshape(T_, N_, 2)
+
+
+def _synthetic(kind, n, seed):
+    rng = np.random.default_rng(seed)
+    if kind == "uniform":
+        pts = rng.uniform(-1, 1, (n, 2))
+    elif kind == "clusters":
+        c = rng.normal(0, 3, (5, 2))
+        pts = c[rng.integers(0, 5, n)] + rng.normal(0, 0.3, (n, 2))
+    elif kind == "dense":  # a tight core that exhausts many rings of sites
+        pts = np.concatenate([rng.normal(0, 0.005, (n - n // 20, 2)), rng.uniform(-1, 1, (n // 20, 2))])
+    elif kind == "grid":  # coordinates on a coarse grid: many equal distances to several sites
+        pts = rng.integers(0, 12, (n, 2)).astype(float) / 4
+    elif kind == "duplicates":  # identical points compete for the same sites
+        pts = np.repeat(rng.uniform(-1, 1, (max(n // 10, 2), 2)), 10, axis=0)[:n]
+    else:  # lattice: points exactly on sites of the lattice of the same set, equidistant from neighbours
+        pts = np.array([(i * 0.0105 * 2, j * 0.0105 * 2 * 0.8660254) for i in range(20) for j in range(20)])[:n]
+        pts = np.concatenate([pts, pts[:n - len(pts)]]) if len(pts) < n else pts
+    return pts
+
+
+@pytest.mark.parametrize("kind", ["uniform", "clusters", "dense", "grid", "duplicates", "lattice"])
+@pytest.mark.parametrize("n", [37, 400, 1500, 4000, 6000])
+def test_hex_declutter_equals_the_exhaustive_search(kind, n):
+    pts = _synthetic(kind, n, seed=n)
+    n = len(pts)
+    z = pts.reshape(1, n, 2) if n % 2 else pts.reshape(2, n // 2, 2)
+    if float((pts.max(0) - pts.min(0)).max()) == 0:
+        pytest.skip("degenerate")
+    for frac in (0.0105, 0.004):
+        new, old = core.hex_declutter(z, frac), reference_hex_declutter(z, frac)
+        assert new.dtype == old.dtype and np.array_equal(new, old)
+
+
+def test_hex_declutter_equals_the_exhaustive_search_with_a_padded_lattice():
+    # 20000 points at the default marker_frac: the lattice grows far beyond the points (#158).
+    z = _synthetic("clusters", 12000, 3).reshape(60, 200, 2)
+    new, old = core.hex_declutter(z), reference_hex_declutter(z)
+    assert new.dtype == old.dtype and np.array_equal(new, old)
+    assert core.lattice_padding(z, 0.0105) > 0.25
+
+
+def test_displacement_and_padding_statistics():
+    z = _synthetic("uniform", 1000, 0).reshape(10, 100, 2)
+    h = core.hex_declutter(z)
+    mean, peak = core.declutter_displacement(z, h)
+    assert 0 < mean <= peak < 0.1
+    assert core.lattice_padding(z, 0.0105) == pytest.approx(0.12)
+    assert core.declutter_displacement(np.zeros((2, 3, 2)), np.zeros((2, 3, 2))) == (0.0, 0.0)
+
+
+def test_marker_frac_scales_only_above_the_calibrated_size():
+    assert export.parameters(79, 1, points=4000)["declutter"]["marker_frac"] == 0.0105
+    assert export.parameters(79, 1)["declutter"]["marker_frac"] == 0.0105
+    assert export.parameters(79, 1, points=20000)["declutter"]["marker_frac"] == round(0.0105 * 0.2 ** 0.5, 6)
+    over = {"declutter": {"marker_frac": 0.02}}
+    assert export.parameters(79, 1, over, points=20000)["declutter"]["marker_frac"] == 0.02

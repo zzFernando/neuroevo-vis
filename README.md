@@ -171,7 +171,7 @@ repository (Python 3.11 or 3.12; the package is not published on PyPI):
 
 ```bash
 pip install git+https://github.com/zzFernando/neuroevo-vis
-neuroevo-vis validate path/to/run            # rules V1 to V23 and W1 to W5
+neuroevo-vis validate path/to/run            # rules V1 to V23 and W1 to W5 (build adds W6)
 neuroevo-vis build path/to/run --out out/    # writes out/<id>.json and its side files
 ```
 
