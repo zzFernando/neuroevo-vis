@@ -4,6 +4,7 @@
   import { T } from "./lib/i18n.js";
   import { drawMap, drawCurve } from "./lib/draw.js";
   import { startFlow } from "./lib/flow.js";
+  import { curveAxisName } from "./lib/curveaxis.js";
   import Backdrop from "./lib/Backdrop.svelte";
   import Header from "./lib/Header.svelte";
   import RunControls from "./lib/RunControls.svelte";
@@ -41,7 +42,7 @@
   let color = $state("gen"), win = $state("all"), markers = $state("hex"), flow = $state(true);
   let gen = $state(0), playing = $state(false), speed = $state("1");
   let D = $state(null), status = $state("loading");
-  let sel = $state(null), wbuf = $state(null), dataset = $state(null), mapGeo = null, wmn = $state(null), wmnFor = $state(""), wfail = $state(false);
+  let sel = $state(null), wbuf = $state(null), dataset = $state(null), mapGeo = null, curveGeo = null, wmn = $state(null), wmnFor = $state(""), wfail = $state(false);
   // dfail: the 2D dataset could not be read or is malformed; only the decision map is then hidden
   let dfail = $state(false);
   const wcache = new Map(), dcache = new Map();
@@ -393,7 +394,7 @@
     return () => { ctl.stop(); flowCtl = null; };
   });
   $effect(() => { D; win; dark; flow; markers; flowCtl?.update(); });
-  function renderCurve() { if (D && curveEl) drawCurve(curveEl, D, { gen, line: dark ? "rgba(255,255,255,.1)" : "#d8d4ca", muted: dark ? "#8a919c" : "#6f6b60", fg: dark ? "#eef1f5" : "#14130f" }); }
+  function renderCurve() { if (D && curveEl) curveGeo = drawCurve(curveEl, D, { gen, axisName: curveAxisName(D, t), line: dark ? "rgba(255,255,255,.1)" : "#d8d4ca", muted: dark ? "#8a919c" : "#6f6b60", fg: dark ? "#eef1f5" : "#14130f" }); }
   $effect(renderMap);
   $effect(renderCurve);
   onMount(() => {
@@ -493,7 +494,7 @@
 
   function seekCurve(e) {
     if (!D) return;
-    const r = curveEl.getBoundingClientRect(), padL = 40, padR = 12;
+    const r = curveEl.getBoundingClientRect(), padL = curveGeo?.padL ?? 40, padR = curveGeo?.padR ?? 12;
     const f = (e.clientX - r.left - padL) / (r.width - padL - padR);
     gen = Math.max(0, Math.min(D.T - 1, Math.round(f * (D.T - 1))));
   }

@@ -1,4 +1,5 @@
 // Canvas rendering of the joint map with its streamlines, and of the fitness curve.
+import { CURVE_PAD, curveAxis } from "./curveaxis.js";
 import { compactRendering, wideLayout } from "./device.js";
 
 const VIR = ["#440154", "#3b528b", "#21918c", "#5ec962", "#fde725"];
@@ -228,13 +229,15 @@ export function drawCurve(canvas, D, o) {
   const { ctx, w, h } = fit(canvas), T = D.T;
   ctx.clearRect(0, 0, w, h);
   const all = D.best_fitness.concat(D.mean_fitness), lo = Math.min(...all), hi = Math.max(...all);
-  const padL = 40, padR = 12, padT = 10, padB = 20;
+  ctx.font = `${wideLayout?.matches === false ? 12 : 11}px Inter, sans-serif`;
+  const axis = curveAxis(ctx, lo, hi), { padL } = axis, { r: padR, t: padT, b: padB } = CURVE_PAD;
   const X = (k) => padL + (k / (T - 1)) * (w - padL - padR), Y = (v) => h - padB - ((v - lo) / (hi - lo || 1)) * (h - padT - padB);
-  ctx.strokeStyle = o.line; ctx.lineWidth = 1; ctx.fillStyle = o.muted; ctx.font = `${wideLayout?.matches === false ? 12 : 11}px Inter, sans-serif`; ctx.textAlign = "right";
-  for (let q = 0; q <= 3; q++) {
-    const v = lo + ((hi - lo) * q) / 3, y = Y(v);
-    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke(); ctx.fillText(v.toFixed(2), padL - 6, y + 4);
-  }
+  ctx.strokeStyle = o.line; ctx.lineWidth = 1; ctx.fillStyle = o.muted; ctx.textAlign = "right";
+  axis.ticks.forEach((v, q) => {
+    const y = Y(v);
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke(); ctx.fillText(axis.labels[q], padL - CURVE_PAD.gap, y + 4);
+  });
+  if (o.axisName) { ctx.textAlign = "left"; ctx.fillText(o.axisName, padL, 11); }
   ctx.textAlign = "center";
   const tickStep = Math.ceil((T - 1) / 4);
   for (let k = 0; k < T - 1; k += tickStep) ctx.fillText(String(k), X(k), h - 4);
