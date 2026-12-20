@@ -3,7 +3,7 @@
   // App.svelte draws the canvas and handles the clicks and picks.
   import { viridis, fitColor } from "./draw.js";
 
-  let { t, D, gen, color, lastGen, mapEl = $bindable(), pickNo = $bindable(), onmapclick, onpickindex, onpickextreme } = $props();
+  let { t, D, gen, color, flowShown = false, lastGen, mapEl = $bindable(), pickNo = $bindable(), onmapclick, onpickindex, onpickextreme } = $props();
 
   const stops = (f, n = 8) => Array.from({ length: n }, (_, i) => f(i / (n - 1))).join(",");
   const subId = $props.id();
@@ -30,6 +30,7 @@
     <button type="button" class="lg:hidden h-11 w-11 -mr-2 shrink-0 grid place-items-center rounded-full text-base" style="color:{info ? 'var(--accent)' : 'var(--muted)'}"
       aria-expanded={info} aria-controls={subId} aria-label={t.mapInfo} onclick={() => (info = !info)}>ⓘ</button>
   </div>
+  {#if flowShown}<p class="mt-1 text-xs muted max-lg:order-1">{t.legendFlow}</p>{/if}
   <form class="mt-3 lg:mt-2 flex flex-wrap items-center gap-2 text-sm max-lg:order-3" onsubmit={onpickindex}>
     <label class="inline-flex items-center gap-2">{t.pickLabel}
       <input type="number" min="1" max={D ? D.N : 50} step="1" bind:value={pickNo} aria-describedby="pick-hint"
