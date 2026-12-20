@@ -13,7 +13,7 @@
   import GenerationBar from "./lib/GenerationBar.svelte";
   import Detail from "./lib/Detail.svelte";
   import { readMnist, dequantize } from "./lib/mnist.js";
-  import { checkAgainstRun, decodeView, encodeView } from "./lib/permalink.js";
+  import { checkAgainstRun, decodeView, encodeView, indexedRuns } from "./lib/permalink.js";
   import { detectFeatures, droppedFiles, extremeOf, MNIST_BYTES, openRunFiles, sideFileNames, validDataset } from "./lib/runfile.js";
   import { download, figureName, runStem } from "./lib/export.js";
   import { figureLayout, paintFigure } from "./lib/figure.js";
@@ -33,17 +33,11 @@
 
   let lang = $state(initialLanguage());
   let dark = $state(document.documentElement.classList.contains("dark"));
-  // A link to a view (permalink.js) sets the run and the display options at once; its generation
-  // and individual wait for the run (`linked`), against which they are checked. The language
-  // and the theme are preferences of the reader and are not part of the link.
-  const link = decodeView(location.hash);
-  // the run-dependent part of the link, applied to the first run loaded: the published run of the
-  // link, or for a link made with a run opened from disk (run=local) the first run opened from disk
-  let linked = link.local || link.gen !== undefined || link.sel ? link : null;
-  // shown in the run controls until a run is opened from disk
-  let linkedLocal = $state(!!link.local);
-  let task = $state(link.run?.task ?? "moons"), algo = $state(link.run?.algo ?? "ga"), seed = $state(link.run?.seed ?? "42");
-  let color = $state(link.color ?? "gen"), win = $state(link.win ?? "all"), markers = $state(link.markers ?? "hex"), flow = $state(link.flow ?? true);
+  const defaultRun = { task: "moons", algo: "ga", seed: "42" };
+  let runs, indexReady = $state(false);
+  let linked = $state.raw(null), linkedLocal = $state(false);
+  let task = $state(defaultRun.task), algo = $state(defaultRun.algo), seed = $state(defaultRun.seed);
+  let color = $state("gen"), win = $state("all"), markers = $state("hex"), flow = $state(true);
   let gen = $state(0), playing = $state(false), speed = $state("1");
   let D = $state(null), status = $state("loading");
   let sel = $state(null), wbuf = $state(null), dataset = $state(null), mapGeo = null, wmn = $state(null), wmnFor = $state(""), wfail = $state(false);
@@ -129,7 +123,7 @@
   }
   // the task and the algorithm may be truncated on a narrow screen; the seed and the period, on which
   // the map depends, stay visible
-  const runName = $derived(local ? local.title : `${t.tasks[task]} · ${t.algos[algo]}`);
+  const runName = $derived(local ? local.title : `${t.tasks[task] ?? task} · ${t.algos[algo] ?? algo}`);
   const runSettings = $derived(local ? ` · ${t.windows[win]}` : ` · ${t.seed} ${seed} · ${t.windows[win]}`);
 
   let mapEl = $state(), curveEl = $state();
@@ -146,7 +140,10 @@
     document.documentElement.classList.toggle("dark", dark);
     try { localStorage.theme = dark ? "dark" : "light"; } catch {}
   });
-  $effect(() => { if ((!moons && algo.startsWith("ga-")) || (task === "mnist" && algo === "cma")) algo = "ga"; });
+  $effect(() => {
+    if (runs?.has(`${task}_${algo}_${seed}`)) return;
+    if ((!moons && algo.startsWith("ga-")) || (task === "mnist" && algo === "cma")) algo = "ga";
+  });
 
   $effect(() => { runKey; sel = null; wbuf = null; dataset = null; wmn = null; wfail = false; dfail = false; });  // a new run clears the selection
 
@@ -239,6 +236,7 @@
       untrack(() => { gen = D ? Math.min(gen, d.T - 1) : d.T - 1; D = d; status = "ok"; restoreLinked(d, true); });
       return;
     }
+    if (!indexReady) return;
     const id = `${task}_${algo}_${seed}`;
     status = "loading";
     const request = new AbortController(), { signal } = request;
@@ -253,10 +251,14 @@
   // run; a link made with a run opened from disk waits for the first run opened from disk.
   function restoreLinked(run, fromDisk) {
     if (!linked || !!linked.local !== fromDisk) return;
-    const fit = checkAgainstRun(linked, run);
+    const fitRun = linked.run, fit = checkAgainstRun(linked, run);
     linked = null; linkedLocal = false;
-    if (fit.sel) sel = fit.sel;
-    gen = fit.gen ?? fit.sel?.g ?? gen;
+    if (!fromDisk && !samePublishedRun(fitRun, run)) return;
+    sel = fit.sel ?? null;
+    gen = fit.gen ?? fit.sel?.g ?? run.T - 1;
+  }
+  function samePublishedRun(a, b) {
+    return a && b && a.task === b.task && a.algo === b.algo && String(a.seed) === String(b.seed);
   }
   // A link made with a run opened from disk waits for such a run; choosing another published run
   // gives it up, with its note.
@@ -277,15 +279,53 @@
   const linkUrl = () => { if (linked) return location.href; const u = new URL(location.href); u.hash = viewHash; return u.href; };
   $effect(() => {
     viewHash; linkedLocal;
-    if (playing || !D || status !== "ok" || linked) return;
-    const id = setTimeout(() => { try { history.replaceState(history.state, "", linkUrl()); } catch {} }, 300);
+    if (!indexReady || playing || !D || status !== "ok" || linked) return;
+    const currentHash = location.hash;
+    const id = setTimeout(() => {
+      if (location.hash !== currentHash) return;
+      try { history.replaceState(history.state, "", linkUrl()); } catch {}
+    }, 300);
     return () => clearTimeout(id);
   });
-  // a fragment edited by hand in the address bar is a new link
+  function applyHash() {
+    const view = decodeView(location.hash, runs);
+    playing = false;
+    color = view.color ?? "gen";
+    win = view.win ?? "all";
+    markers = view.markers ?? "hex";
+    flow = view.flow ?? true;
+    linked = view.local || view.run ? view : null;
+    linkedLocal = !!view.local && !local;
+    if (local && !view.run) {
+      if (view.local) restoreLinked(local.data, true);
+      return;
+    }
+    if (view.local) return;
+    const target = view.run ?? defaultRun;
+    if (!local && status === "ok" && samePublishedRun(target, D)) {
+      if (view.run) restoreLinked(D, false);
+      else { sel = null; gen = D.T - 1; }
+    } else {
+      linked ??= { run: target };
+      local = null;
+      ({ task, algo, seed } = target);
+    }
+  }
   onMount(() => {
-    const reload = () => location.reload();
-    addEventListener("hashchange", reload);
-    return () => removeEventListener("hashchange", reload);
+    const request = new AbortController();
+    const change = () => { if (indexReady) applyHash(); };
+    addEventListener("hashchange", change);
+    get("data/index.json", { signal: request.signal }).then((r) => r.json()).then((index) => {
+      runs = indexedRuns(index);
+    }).catch(() => {}).then(() => {
+      if (request.signal.aborted) return;
+      applyHash();
+      indexReady = true;
+    });
+    return () => {
+      request.abort();
+      removeEventListener("hashchange", change);
+    };
   });
   let copyMsg = $state("");
   async function copyLink() {
@@ -492,7 +532,7 @@
           <div class="absolute inset-0 z-10 grid place-items-center rounded-2xl text-sm muted" style="background:color-mix(in srgb,var(--bg) 70%,transparent)">{status === "error" ? t.error : t.loading}</div>
         {/if}
         <div class="view contents">
-          <MapCard {t} {D} {gen} {color} {lastGen} bind:mapEl bind:pickNo onmapclick={onMapClick} onpickindex={pickIndex} onpickextreme={pickExtreme} />
+          <MapCard {t} {D} {gen} {color} flowShown={flow && markers === "hex"} {lastGen} bind:mapEl bind:pickNo onmapclick={onMapClick} onpickindex={pickIndex} onpickextreme={pickExtreme} />
         </div>
       </div>
 

@@ -26,6 +26,20 @@ export function publishedRun(task, algo, seed) {
   return !(task === "mnist" && algo === "cma");
 }
 
+// The release index is authoritative when available. Reject entries that cannot name a run file.
+export function indexedRuns(entries) {
+  if (!Array.isArray(entries)) return undefined;
+  const runs = new Map();
+  for (const entry of entries) {
+    if (!entry) continue;
+    const { id, task, algo } = entry, seed = String(entry.seed);
+    const validPart = (part) => typeof part === "string" && /^[a-z0-9-]+$/.test(part);
+    if (!validPart(task) || !validPart(algo) || !/^\d+$/.test(seed) || id !== `${task}_${algo}_${seed}`) continue;
+    runs.set(id, { task, algo, seed });
+  }
+  return runs.size ? runs : undefined;
+}
+
 const natural = (s) => (/^\d{1,6}$/.test(s) ? Number(s) : null);
 // "a.b": two whole numbers, the first counted from 0 and the second from 1; returned from 0
 function pair(s) {
@@ -48,12 +62,13 @@ export function encodeView(s) {
 
 // The fields that the fragment sets validly. The run-dependent fields (gen, sel) are only
 // checked for their form here; checkAgainstRun checks their range once the run is loaded.
-export function decodeView(fragment) {
+export function decodeView(fragment, runs) {
   const q = new URLSearchParams(String(fragment ?? "").replace(/^#/, ""));
   const out = {};
   const run = q.get("run");
   if (run === LOCAL) out.local = true;
-  else if (run) {
+  else if (runs?.has(run)) out.run = runs.get(run);
+  else if (run && !runs) {
     const [task, algo, seed, extra] = run.split("_");
     if (extra === undefined && publishedRun(task, algo, seed)) out.run = { task, algo, seed };
   }

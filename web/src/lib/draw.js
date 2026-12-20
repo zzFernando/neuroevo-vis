@@ -89,7 +89,8 @@ function traceStreamlines(D, win) {
         const c = cellOf(x, y); if (c < 0 || ++used[c] > 3) break;
         seg.push([x, y, d2[2]]);
       }
-      if (seg.length > 3) lines.push(seg);
+      // every line runs along the mean displacement, so that arrowheads can follow its order
+      if (seg.length > 3) lines.push(sign > 0 ? seg : seg.reverse());
     }
   }
   const store = cache.get(D) || {}; store[key] = lines; cache.set(D, store);
@@ -108,12 +109,44 @@ function mapLayer(canvas, dpr, paint) {
   return layer;
 }
 
+// Positions and unit directions, in px, of the chevrons along a line of the map: one every
+// `spacing` px of arc length, the first half a spacing from the start of the line.
+export function chevronMarks(line, m, spacing) {
+  const marks = [];
+  let run = spacing / 2;
+  for (let q = 1; q < line.length; q++) {
+    const x0 = m.X(line[q - 1][0]), y0 = m.Y(line[q - 1][1]), x1 = m.X(line[q][0]), y1 = m.Y(line[q][1]);
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    if (!len) continue;
+    while (run <= len) {
+      const f = run / len;
+      marks.push({ x: x0 + (x1 - x0) * f, y: y0 + (y1 - y0) * f, ux: (x1 - x0) / len, uy: (y1 - y0) / len, s: line[q][2] });
+      run += spacing;
+    }
+    run -= len;
+  }
+  return marks;
+}
+
 function drawStreamlines(ctx, D, m, win, dark) {
-  ctx.lineCap = "round"; ctx.lineWidth = 1.2;
-  for (const line of traceStreamlines(D, win)) {
+  ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.lineWidth = 1.2;
+  const rgb = dark ? "200,214,224" : "70,86,96", alpha = (s) => (dark ? 0.05 + 0.32 * s : 0.1 + 0.55 * s);
+  const lines = traceStreamlines(D, win);
+  for (const line of lines) {
     for (let q = 1; q < line.length; q++) {
-      ctx.strokeStyle = `rgba(${dark ? "200,214,224" : "70,86,96"},${dark ? 0.05 + 0.32 * line[q][2] : 0.1 + 0.55 * line[q][2]})`;
+      ctx.strokeStyle = `rgba(${rgb},${alpha(line[q][2])})`;
       ctx.beginPath(); ctx.moveTo(m.X(line[q - 1][0]), m.Y(line[q - 1][1])); ctx.lineTo(m.X(line[q][0]), m.Y(line[q][1])); ctx.stroke();
+    }
+  }
+  // direction: a chevron every 56 px along each line, pointing along the mean displacement
+  const size = 3.6;
+  for (const line of lines) {
+    for (const k of chevronMarks(line, m, 56)) {
+      ctx.strokeStyle = `rgba(${rgb},${Math.min(1, alpha(k.s) + 0.2)})`;
+      const tx = k.x + k.ux * size, ty = k.y + k.uy * size, bx = k.x - k.ux * size, by = k.y - k.uy * size;
+      ctx.beginPath();
+      ctx.moveTo(bx - k.uy * size, by + k.ux * size); ctx.lineTo(tx, ty); ctx.lineTo(bx + k.uy * size, by - k.ux * size);
+      ctx.stroke();
     }
   }
 }

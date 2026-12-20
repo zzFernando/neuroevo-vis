@@ -929,6 +929,27 @@ if (!updateDesktop) {
   }
 }
 
+test("desktop: fragment navigation restores the view of an open local run", async () => {
+  const page = await browser.newPage(profiles[0].options);
+  try {
+    await openViewer(page);
+    await page.locator('input[data-open="folder"]').setInputFiles(fileURLToPath(localRun));
+    await page.waitForFunction(() => location.hash.startsWith("#run=local"));
+    const original = new URL(page.url()).hash;
+    await page.evaluate(() => { location.hash = "run=local&gen=1&period=early&ind=1.1"; });
+    const detail = page.getByRole("heading", { name: labels.sel.individual(0, 1), exact: true });
+    await detail.waitFor();
+    await page.getByRole("region", { name: labels.local.label, exact: true }).waitFor();
+    await page.goBack();
+    await page.waitForFunction((hash) => location.hash === hash, original);
+    await detail.waitFor({ state: "detached" });
+    await page.goForward();
+    await detail.waitFor();
+  } finally {
+    await page.close();
+  }
+});
+
 test("desktop: the 1280px viewer matches the reference screenshot", {
   skip: process.platform !== "linux" && "The screenshot reference uses Ubuntu 24.04 fonts.",
 }, () => withProfile(profiles[0], async (page) => {
