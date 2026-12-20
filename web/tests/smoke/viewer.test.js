@@ -55,12 +55,6 @@ async function mapProjection(page, width, height, box) {
   return mapper(width, height, box, mapPad(width, height, wide));
 }
 
-// Below lg a switch shows either the joint map or the displacement field; from lg up both are shown.
-async function showPanel(page, title) {
-  const option = page.getByRole("radiogroup", { name: labels.panel, exact: true }).getByRole("radio", { name: title, exact: true });
-  if (await option.count()) await option.check();
-}
-
 function canvasAfterHeading(page, title) {
   return page.getByRole("heading", { name: title, exact: true }).locator("xpath=following::canvas[1]");
 }
@@ -151,37 +145,6 @@ async function checkPeek(page, run, wholeMap) {
   return sheet;
 }
 
-// Pixel position of the centre of field cell k (k = iy * grid + ix) on the field canvas.
-async function fieldCells(page, run) {
-  await showPanel(page, labels.field);
-  const canvas = canvasAfterHeading(page, labels.field);
-  await waitForPaint(canvas);
-  const { width, height } = await canvas.evaluate((el) => ({ width: el.clientWidth, height: el.clientHeight }));
-  const projection = mapper(width, height, bounds(run.z));
-  const position = (k) => ({ x: projection.X(run.xc[k % run.grid]), y: projection.Y(run.yc[Math.floor(k / run.grid)]) });
-  return { canvas, position };
-}
-
-// The pinned-cell table: its heading, the highlighted period and the values of each period.
-async function checkPinned(page, run, k, win) {
-  const region = page.getByRole("region", { name: labels.pin.region, exact: true });
-  const ix = k % run.grid, iy = Math.floor(k / run.grid);
-  await region.getByRole("heading", { name: labels.pin.title(ix, iy), exact: true }).waitFor({ timeout });
-  const current = region.locator('th[aria-current="true"]');
-  assert.equal(await current.count(), 1, "Highlight exactly one period");
-  assert.equal(await current.textContent(), `${labels.windows[win]} (${labels.pin.current})`);
-  const rows = await region.locator("tbody tr").evaluateAll((trs) => trs.map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent)));
-  const periods = ["all", "early", "middle", "late"];
-  assert.deepEqual(rows[0], periods.map((p) => String(run.windows[p].count[k])), "Displacements per period");
-  assert.deepEqual(rows[1], periods.map((p) => String(run.windows[p].n_trans[k])), "Transitions per period");
-  const tiers = [labels.pin.tier0, labels.tier1, labels.tier2, labels.tier3];
-  assert.deepEqual(rows[4], periods.map((p) => tiers[run.windows[p].tier[k]]), "Evidence per period");
-  const highlighted = await region.locator("td.current").evaluateAll((tds) => tds.map((td) => td.cellIndex));
-  assert.deepEqual(highlighted, Array(5).fill(periods.indexOf(win) + 1), "Highlight the column of the current period");
-  await region.getByText(labels.pin.note, { exact: true }).waitFor();
-  return region;
-}
-
 // Opens the viewer at a link to a view (permalink.js) and waits for the run of the link.
 async function openLink(page, id, fragment) {
   const [run, document] = await Promise.all([readRun(page, id), page.goto(`${origin}/#${fragment}`)]);
@@ -196,13 +159,6 @@ async function checkControls(controls, expected) {
     const control = typeof name === "string" ? controls.getByRole("radio", { name, exact: true }) : controls.getByRole("checkbox", { name });
     assert.equal(await control.isChecked(), checked, `${name} ${checked ? "checked" : "unchecked"}`);
   }
-}
-
-// a cell with data early and in the middle, with a different evidence tier in each; in the
-// recorded Make Moons run no cell has data both early and late, so late shows an empty period
-function comparableCell(run) {
-  const W = run.windows;
-  return W.all.count.findIndex((c, k) => W.early.count[k] > 0 && W.middle.count[k] > 0 && W.early.tier[k] !== W.middle.tier[k]);
 }
 
 async function checkPhoneWidth(page) {
@@ -243,9 +199,6 @@ async function exportFile(page, controls, what, action) {
   await controls.getByText(labels.exp.done(name), { exact: true }).waitFor();
   return { name, bytes: await readFile(await download.path()) };
 }
-const csvRows = (bytes) => bytes.toString("utf8").trimEnd().split("\r\n");
-const withData = (run, period) => run.windows[period].count.filter((c) => c > 0).length;
-
 async function withProfile(profile, run) {
   const page = await browser.newPage({ ...profile.options, locale: "en-US", reducedMotion: profile.motion ?? "reduce" });
   page.setDefaultTimeout(timeout);
@@ -264,54 +217,32 @@ async function withProfile(profile, run) {
 }
 
 if (!updateDesktop) {
-  test("1024px: the tooltip of the rightmost field cell stays inside the field", () =>
-    withProfile({ options: { viewport: { width: 1024, height: 800 }, deviceScaleFactor: 1 } }, async (page) => {
-      const run = await openViewer(page);
-      const { canvas, position } = await fieldCells(page, run);
-      const field = await canvas.elementHandle();
-      await page.getByRole("button", { name: labels.language, exact: true }).click();  // the longer Portuguese labels
-      const G = run.grid, count = run.windows.all.count;
-      let k = -1;
-      for (let q = 0; q < count.length; q++) if (count[q] && (k < 0 || q % G > k % G)) k = q;
-      await field.hover({ position: position(k) });
-      const tooltip = page.locator(".field-keys > div.absolute");
-      await tooltip.waitFor({ timeout });
-      const box = await page.locator(".field-keys").boundingBox(), tip = await tooltip.boundingBox();
-      assert.ok(tip.x >= box.x && tip.x + tip.width <= box.x + box.width + 0.5, `Keep the tooltip inside the field (${tip.x}..${tip.x + tip.width}, field ${box.x}..${box.x + box.width})`);
-      await checkPhoneWidth(page);
-    }),
-  );
-
-  // From lg up the map, the field and the generation slider are in view together at page load, and
-  // the detail of a selection opens in a side panel that leaves the panels where they are.
+  // From lg up the map and the generation slider are in view together at page load, the map takes the
+  // width of the main column, and the detail of a selection opens in a side panel beside it.
   for (const [width, height] of [[1280, 900], [1440, 900], [1920, 1080]]) {
-    test(`${width} × ${height}: the map, the field and the generation slider are in view at load`, () =>
+    test(`${width} × ${height}: the map and the generation slider are in view at load`, () =>
       withProfile({ options: { viewport: { width, height }, deviceScaleFactor: 1 } }, async (page) => {
         const run = await openViewer(page);
-        await waitForPaint(canvasAfterHeading(page, labels.field));
         const map = await canvasAfterHeading(page, labels.map).boundingBox();
-        const field = await canvasAfterHeading(page, labels.field).boundingBox();
         const slider = await page.getByRole("slider", { name: labels.generationLabel }).boundingBox();
         const bar = await page.getByRole("group", { name: labels.timeline, exact: true }).boundingBox();
-        for (const [name, box] of [["map", map], ["field", field], ["slider", slider]]) {
+        for (const [name, box] of [["map", map], ["slider", slider]]) {
           assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height,
             `Show the whole ${name} at load (${box.x},${box.y} ${box.width} × ${box.height})`);
         }
-        assert.ok(map.y + map.height <= bar.y && field.y + field.height <= bar.y, "Keep the panels above the generation bar");
-        assert.ok(Math.abs(map.y - field.y) <= 1 && map.x + map.width < field.x, "Show the map and the field side by side");
+        assert.ok(map.y + map.height <= bar.y, "Keep the map above the generation bar");
+        assert.ok(map.width > map.height, `Give the map the width of the main column (${map.width} × ${map.height})`);
         if (width !== 1280) return;
         await selectMarker(page, run, "click");
         const detail = page.getByRole("dialog", { name: labels.sel.individual(0, run.T - 1), exact: true });
         await detail.waitFor({ timeout });
-        // the panels make room for the detail: map, field and detail are seen together, with the selected marker
+        // the map makes room for the detail: map and detail are seen together, with the selected marker
         const panel = await detail.locator(".sheet-panel").boundingBox();
-        await page.waitForFunction((x) => document.querySelector(".field-keys").getBoundingClientRect().right <= x, panel.x, { timeout });
+        await page.waitForFunction((x) => document.querySelector(".view canvas").getBoundingClientRect().right <= x, panel.x, { timeout });
         const mapCanvas = canvasAfterHeading(page, labels.map);
         await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-        const shrunk = await mapCanvas.boundingBox(), shrunkField = await canvasAfterHeading(page, labels.field).boundingBox();
-        for (const [name, box] of [["map", shrunk], ["field", shrunkField]]) {
-          assert.ok(box.x + box.width <= panel.x && box.y >= 0 && box.y + box.height <= bar.y, `Keep the whole ${name} beside the detail (${box.x},${box.y} ${box.width} × ${box.height}, detail at ${panel.x})`);
-        }
+        const shrunk = await mapCanvas.boundingBox();
+        assert.ok(shrunk.x + shrunk.width <= panel.x && shrunk.y >= 0 && shrunk.y + shrunk.height <= bar.y, `Keep the whole map beside the detail (${shrunk.x},${shrunk.y} ${shrunk.width} × ${shrunk.height}, detail at ${panel.x})`);
         const projection = await mapProjection(page, shrunk.width, shrunk.height, bounds(run.hex));
         const index = 2 * (run.T - 1) * run.N, markerX = shrunk.x + projection.X(run.hex[index]);
         assert.ok(markerX > shrunk.x && markerX < panel.x, "Keep the selected marker in view");
@@ -348,16 +279,6 @@ if (!updateDesktop) {
       await page.evaluate(() => window.scrollTo(0, 700));
       const box = await sidebar.boundingBox();
       assert.ok(box.y >= 0 && box.y + box.height <= bar.y + 1, `Keep the sidebar in view after a scroll (${box.y}..${box.y + box.height})`);
-    }),
-  );
-
-  test("1280 × 900 in Portuguese: the map and the field start at the same height", () =>
-    withProfile({ options: { viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 } }, async (page) => {
-      await openViewer(page);
-      await page.getByRole("button", { name: labels.language, exact: true }).click();
-      await page.getByRole("heading", { name: T.pt.map, exact: true }).waitFor({ timeout });
-      const map = await canvasAfterHeading(page, T.pt.map).boundingBox(), field = await canvasAfterHeading(page, T.pt.field).boundingBox();
-      assert.ok(Math.abs(map.y - field.y) <= 1, `Align the panel tops (map ${map.y}, field ${field.y})`);
     }),
   );
 
@@ -411,46 +332,7 @@ if (!updateDesktop) {
     }),
   );
 
-  test("iPhone 13: the arrow scale line starts at the left edge of the field panel", () =>
-    withProfile(profiles.find(({ name }) => name === "iPhone 13"), async (page) => {
-      await openViewer(page);
-      await showPanel(page, labels.field);
-      await waitForPaint(canvasAfterHeading(page, labels.field));
-      const scale = await page.getByText(labels.arrowScalePeriod, { exact: false }).boundingBox();
-      const legend = await page.getByText(labels.tier3, { exact: true }).boundingBox();
-      assert.ok(Math.abs(scale.x - legend.x) <= 1, `Align the scale line with the legend (${scale.x}, legend ${legend.x})`);
-    }),
-  );
-
-  test("iPhone 13: a common arrow scale keeps the same reference across periods", () =>
-    withProfile(profiles.find(({ name }) => name === "iPhone 13"), async (page) => {
-      await openViewer(page);
-      await showPanel(page, labels.field);
-      const field = canvasAfterHeading(page, labels.field);
-      await waitForPaint(field);
-      const periodScale = page.getByText(labels.arrowScalePeriod, { exact: false });
-      const runScale = page.getByText(labels.arrowScaleRun, { exact: false });
-      const defaultReference = await periodScale.innerText();
-
-      await page.getByRole("button", { name: new RegExp(`^${labels.controls}`) }).tap();
-      const sheet = controlsSheet(page);
-      const toggle = sheet.getByText(labels.commonArrowScale, { exact: true });
-      const checkbox = sheet.getByRole("checkbox", { name: labels.commonArrowScale });
-      assert.equal(await checkbox.isChecked(), false);
-      const previousImage = await field.evaluate((canvas) => canvas.toDataURL());
-      await toggle.tap();
-      assert.equal(await checkbox.isChecked(), true);
-      await waitForPaint(field, previousImage);
-      const sharedReference = await runScale.innerText();
-
-      await sheet.getByRole("radio", { name: labels.windows.late, exact: true }).tap();
-      assert.equal(await runScale.innerText(), sharedReference);
-      await toggle.tap();
-      assert.notEqual(await periodScale.innerText(), defaultReference);
-    }),
-  );
-
-  test("desktop: the map, the field and the tables are exported from the sidebar", () =>
+  test("desktop: the map is exported from the sidebar", () =>
     withProfile(profiles[0], async (page) => {
       const run = await openViewer(page);
       const controls = await runControls(page, false, "click");
@@ -464,27 +346,10 @@ if (!updateDesktop) {
       for (const text of [labels.map, `${labels.tasks.moons} · ${labels.algos.ga} · ${labels.seed} 42`, labels.generation(gen)]) assert.ok(svg.includes(text), text);
 
       await controls.getByRole("radio", { name: labels.windows.late, exact: true }).click();
-      const field = await exportFile(page, controls, "fieldPng", "click");
-      assert.equal(field.name, `moons_ga_42_late_g${gen}_field.png`);
-      const png = PNG.sync.read(field.bytes);
+      const png = PNG.sync.read((await exportFile(page, controls, "mapPng", "click")).bytes);
       assert.equal(png.width, 3 * 632, "PNG at 3 times the figure width");
       assert.ok(png.height > png.width, "Header, panel and legend");
-      const fieldSvg = (await exportFile(page, controls, "fieldSvg", "click")).bytes.toString("utf8");
-      assert.ok(fieldSvg.includes(labels.windows.late) && fieldSvg.includes(labels.tier3));
-
-      const cells = await exportFile(page, controls, "cells", "click");
-      assert.equal(cells.name, "moons_ga_42_late_cells.csv");
-      const rows = csvRows(cells.bytes);
-      assert.equal(rows[0], labels.exp.cells.columns.join(","));
-      assert.equal(rows.length - 1, withData(run, "late"));
-      const periods = await exportFile(page, controls, "periods", "click");
-      assert.equal(periods.name, "moons_ga_42_periods.csv");
-      const summary = csvRows(periods.bytes).slice(1).map((r) => r.split(","));
-      assert.deepEqual(summary.map((r) => r[0]), ["all", "early", "middle", "late"]);
-      assert.deepEqual(summary.map((r) => r.slice(6).map(Number)), ["all", "early", "middle", "late"].map((p) => {
-        const c = run.summary.by_window[p];
-        return [c.supported_cells, c.eligible_cells, c.stable_cells];
-      }));
+      assert.equal(await controls.getByRole("button", { name: /CSV|Field|Cells/ }).count(), 0, "No table or field export");
 
       // a run opened from disk is named by its id
       await controls.locator('input[data-open="folder"]').setInputFiles(fileURLToPath(localRun));
@@ -493,23 +358,6 @@ if (!updateDesktop) {
       const local = await exportFile(page, controls, "mapSvg", "click");
       assert.equal(local.name, `${fixture.run.id}_late_g${fixture.T - 1}_map.svg`);
       assert.ok(local.bytes.toString("utf8").includes(fixture.run.title));
-    }),
-  );
-
-  test("iPhone 13: the field and the cell table are exported from the controls sheet", () =>
-    withProfile(profiles.find(({ name }) => name === "iPhone 13"), async (page) => {
-      const run = await openViewer(page);
-      const sheet = await runControls(page, true, "tap");
-      const field = await exportFile(page, sheet, "fieldSvg", "tap");
-      assert.equal(field.name, `moons_ga_42_all_g${run.T - 1}_field.svg`);
-      const svg = field.bytes.toString("utf8");
-      const arrows = run.windows.all.tier.filter((tier) => tier >= 2).length;
-      // one arrowhead per eligible cell, and the stable, eligible and scale reference arrows of the legend
-      assert.equal((svg.match(/<path [^>]*fill="(?!none)/g) ?? []).length, arrows + 3, "One arrowhead per eligible cell");
-      const map = await exportFile(page, sheet, "mapPng", "tap");
-      assert.equal(PNG.sync.read(map.bytes).width, 3 * 632);
-      const cells = await exportFile(page, sheet, "cells", "tap");
-      assert.equal(csvRows(cells.bytes).length - 1, withData(run, "all"));
     }),
   );
 
@@ -572,7 +420,7 @@ if (!updateDesktop) {
   test("desktop: a link made with a run opened from disk says so and applies its view to the run opened next", () =>
     withProfile(profiles[0], async (page) => {
       await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin });
-      const fragment = "run=local&gen=2&period=middle&ind=2.2&cell=1.1";
+      const fragment = "run=local&gen=2&period=middle&ind=2.2&cell=1.1&bg=disp&panel=field&scale=common";
       let published = await openLink(page, "moons_ga_42", fragment);
       const controls = await runControls(page, false, "click");
       await controls.getByText(labels.link.linkedLocal, { exact: true }).waitFor({ timeout });
@@ -616,8 +464,8 @@ if (!updateDesktop) {
       const [run] = await Promise.all([readRun(page, "moons_ga_7"), controls.getByRole("radio", { name: "7", exact: true }).click()]);
       await controls.getByText(labels.link.linkedLocal, { exact: true }).waitFor({ state: "detached", timeout });
       await page.waitForURL((url) => url.hash === `#${encodeView({
-        run: { task: "moons", algo: "ga", seed: "7" }, gen: run.T - 1, color: "fit", win: "all", markers: "hex", shade: "occ",
-        flow: true, commonArrowScale: false, panel: "map", sel: null, pin: null,
+        run: { task: "moons", algo: "ga", seed: "7" }, gen: run.T - 1, color: "fit", win: "all", markers: "hex",
+        flow: true, sel: null,
       })}`, { timeout });
       assert.equal(await page.locator("dialog.detail-sheet[open]").count(), 0, "The individual of the link is not applied");
     }),
@@ -702,27 +550,20 @@ if (!updateDesktop) {
 
     test(`${profile.name}: a link restores the view and the URL follows it without new history entries`, () =>
       withProfile(profile, async (page) => {
-        const run = JSON.parse(await readFile(new URL("../../../site/data/moons_ga_7.json", import.meta.url), "utf8"));
-        const k = comparableCell(run), cell = { ix: k % run.grid, iy: Math.floor(k / run.grid) };
-        const sel = { g: 10, i: 3 }, gen = 12;
+                const sel = { g: 10, i: 3 }, gen = 12;
         const view = {
-          run: { task: "moons", algo: "ga", seed: "7" }, gen, color: "fit", win: "early", markers: "orig", shade: "disp",
-          flow: false, commonArrowScale: true, panel: phone ? "field" : "map", sel, pin: cell,
+          run: { task: "moons", algo: "ga", seed: "7" }, gen, color: "fit", win: "early", markers: "orig",
+          flow: false, sel,
         };
         const fragment = encodeView(view);
         await openLink(page, "moons_ga_7", fragment);
         const slider = page.getByRole("slider", { name: labels.generationLabel });
         await page.waitForFunction((g) => document.querySelector('input[type="range"]')?.value === g, String(gen), { timeout });
         await page.locator("dialog.detail-sheet").getByRole("heading", { name: labels.sel.individual(sel.i, sel.g), exact: true }).waitFor({ state: "attached", timeout });
-        if (phone) {
-          const panel = page.getByRole("radiogroup", { name: labels.panel, exact: true });
-          assert.equal(await panel.getByRole("radio", { name: labels.field, exact: true }).isChecked(), true, "Show the field panel");
-        }
-        await checkPinned(page, run, k, "early");
         const controls = await runControls(page, phone, action);
         await checkControls(controls, [
           [labels.tasks.moons, true], [labels.algos.ga, true], ["7", true], [labels.colors.fit, true], [labels.windows.early, true],
-          [labels.markersOpt.orig, true], [labels.shades.disp, true], [new RegExp(`^${labels.flow}`), false], [new RegExp(`^${labels.commonArrowScale}`), true],
+          [labels.markersOpt.orig, true], [new RegExp(`^${labels.flow}`), false],
         ]);
         assert.equal(new URL(page.url()).hash, `#${fragment}`, "Keep the link of the view");
         // a change of the view replaces the URL: the history does not grow
@@ -766,15 +607,14 @@ if (!updateDesktop) {
 
     test(`${profile.name}: a link with invalid values falls back to the defaults`, () =>
       withProfile(profile, async (page) => {
-        const run = await openLink(page, "moons_ga_42", "run=moons_cma_9&gen=99999&period=nope&color=&flow=2&ind=9.999&cell=0.5&panel=both&markers=orig");
+        const run = await openLink(page, "moons_ga_42", "run=moons_cma_9&gen=99999&period=nope&color=&flow=2&ind=9.999&markers=orig");
         await waitForPaint(canvasAfterHeading(page, labels.map));
         await page.waitForFunction((g) => document.querySelector('input[type="range"]')?.value === g, String(run.T - 1), { timeout });
         assert.equal(await page.locator("dialog.detail-sheet[open]").count(), 0, "No individual selected");
-        assert.equal(await page.getByRole("region", { name: labels.pin.region, exact: true }).count(), 0, "No cell pinned");
         // the valid value of the link is kept
         await page.waitForURL((url) => url.hash === `#${encodeView({
-          run: { task: "moons", algo: "ga", seed: "42" }, gen: run.T - 1, color: "gen", win: "all", markers: "orig", shade: "occ",
-          flow: true, commonArrowScale: false, panel: "map", sel: null, pin: null,
+          run: { task: "moons", algo: "ga", seed: "42" }, gen: run.T - 1, color: "gen", win: "all", markers: "orig",
+          flow: true, sel: null,
         })}`, { timeout });
         const controls = await runControls(page, phone, action);
         await checkControls(controls, [["42", true], [labels.colors.gen, true], [labels.windows.all, true], [labels.markersOpt.orig, true]]);
@@ -783,123 +623,6 @@ if (!updateDesktop) {
     );
 
     if (phone) {
-      test(`${profile.name}: switching between the map and the field keeps the selection and the inspected cell`, () =>
-        withProfile(profile, async (page) => {
-          const run = await openViewer(page);
-          await selectMarker(page, run, "tap");
-          const detail = page.getByRole("dialog", { name: labels.sel.individual(0, run.T - 1), exact: true });
-          await detail.waitFor({ timeout });
-          const { canvas, position } = await fieldCells(page, run);
-          assert.ok(await detail.isVisible(), "Keep the selected individual when the field is shown");
-          await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-          const shown = await canvas.boundingBox(), peek = await page.locator("dialog.detail-sheet .sheet-panel").boundingBox();
-          assert.ok(shown.y >= 0 && shown.y + shown.height <= peek.y, `Show the whole field above the peek (field ${shown.y}..${shown.y + shown.height}, sheet ${peek.y})`);
-          const top = (await canvas.boundingBox()).y, sheetTop = (await page.locator("dialog.detail-sheet .sheet-panel").boundingBox()).y;
-          const counts = run.windows.all.count;
-          const k = counts.findIndex((count, q) => count > 0 && top + position(q).y < sheetTop - 24);
-          assert.ok(k >= 0, "A populated cell lies above the detail peek");
-          await canvas.tap({ position: position(k) });
-          const close = page.getByRole("button", { name: labels.closeCell });
-          await close.waitFor({ timeout });
-          await showPanel(page, labels.map);
-          await waitForPaint(canvasAfterHeading(page, labels.map));
-          await showPanel(page, labels.field);
-          await close.waitFor({ timeout });
-          assert.ok(await detail.isVisible(), "Keep the selected individual across both switches");
-        }),
-      );
-
-      test(`${profile.name}: tapping a field cell inspects and clears it`, () =>
-        withProfile(profile, async (page) => {
-          const run = await openViewer(page);
-          await showPanel(page, labels.field);
-          const canvas = canvasAfterHeading(page, labels.field);
-          await waitForPaint(canvas);
-          const { width, height } = await canvas.evaluate((el) => ({
-            width: el.clientWidth, height: el.clientHeight,
-          }));
-          const projection = mapper(width, height, bounds(run.z));
-          const counts = run.windows.all.count;
-          const populated = counts.findIndex((count) => count > 0);
-          const empty = counts.indexOf(0);
-          const cellPosition = (index) => ({
-            x: projection.X(run.xc[index % run.grid]),
-            y: projection.Y(run.yc[Math.floor(index / run.grid)]),
-          });
-          const tapCell = (index) => canvas.tap({ position: cellPosition(index) });
-          const close = page.getByRole("button", { name: labels.closeCell });
-          const info = page.getByRole("region", { name: labels.cell, exact: true });
-          await page.getByText(labels.sel.emptyTouch, { exact: true }).waitFor();
-          const original = await canvas.evaluate((el) => el.toDataURL());
-          await tapCell(populated);
-          await close.waitFor();
-          const target = await close.boundingBox();
-          assert.ok(target.width >= 44 && target.height >= 44, "Close has a 44px touch target");
-          await info.getByText(`${counts[populated]} ${labels.segments} · ${run.windows.all.n_trans[populated]} ${labels.transitions}`, { exact: true }).waitFor();
-          await waitForPaint(canvas, original);
-          await tapCell(populated);
-          await close.waitFor({ state: "hidden" });
-          await tapCell(populated);
-          await close.waitFor();
-          await tapCell(empty);
-          await close.waitFor({ state: "hidden" });
-          await tapCell(populated);
-          await close.tap();
-          await close.waitFor({ state: "hidden" });
-
-          // Replay the next real tap with the MouseEvent click shape used by older Safari.
-          await canvas.evaluate((el) => {
-            el.addEventListener("click", (event) => {
-              event.stopImmediatePropagation();
-              el.dispatchEvent(new MouseEvent("click", event));
-            }, { capture: true, once: true });
-          });
-          await tapCell(populated);
-          await close.waitFor();
-          await close.tap();
-          await close.waitFor({ state: "hidden" });
-
-          await canvas.evaluate((el, { x, y }) => {
-            const rect = el.getBoundingClientRect();
-            const options = {
-              bubbles: true, pointerType: "pen", detail: 1,
-              clientX: rect.left + el.clientLeft + x, clientY: rect.top + el.clientTop + y,
-            };
-            el.dispatchEvent(new PointerEvent("pointerup", options));
-            el.dispatchEvent(new PointerEvent("click", options));
-          }, cellPosition(populated));
-          await close.waitFor();
-        }),
-      );
-
-      test(`${profile.name}: a pinned field cell keeps its position when the period changes`, () =>
-        withProfile(profile, async (page) => {
-          const run = await openViewer(page);
-          const { canvas, position } = await fieldCells(page, run);
-          const k = comparableCell(run);
-          assert.ok(k >= 0, "The recorded run has a cell with data in two periods");
-          await canvas.tap({ position: position(k) });
-          await page.getByRole("button", { name: labels.pin.pinLabel, exact: true }).tap();
-          let region = await checkPinned(page, run, k, "all");
-          await page.getByText(labels.pin.pinned(k % run.grid, Math.floor(k / run.grid)), { exact: true }).waitFor();
-          await checkTouchTargets(page);
-          await checkPhoneWidth(page);
-
-          // the period is changed in the run-controls sheet; the cell card closes, the pin stays
-          await page.getByRole("button", { name: new RegExp(`^${labels.controls}`) }).tap();
-          await controlsSheet(page).getByRole("radio", { name: labels.windows.late, exact: true }).tap();
-          await controlsSheet(page).getByRole("button", { name: labels.close, exact: true }).tap();
-          await controlsSheet(page).waitFor({ state: "hidden", timeout });
-          region = await checkPinned(page, run, k, "late");
-          await page.getByText(labels.pin.period(labels.windows.late), { exact: true }).waitFor();
-          await checkPhoneWidth(page);
-
-          await region.getByRole("button", { name: labels.pin.unpinLabel, exact: true }).tap();
-          await region.waitFor({ state: "hidden", timeout });
-          await page.getByText(labels.pin.unpinned, { exact: true }).waitFor();
-        }),
-      );
-
       test(`${profile.name}: joint map taps prefer the highlighted generation and preserve selection on a miss`, () =>
         withProfile(profile, async (page) => {
           const run = await openViewer(page);
@@ -981,7 +704,7 @@ if (!updateDesktop) {
           const box = await map.boundingBox();
           const bar = await page.getByRole("group", { name: labels.timeline, exact: true }).boundingBox();
           assert.ok(box.y + box.height <= bar.y, "Show the whole joint map in the first screen, above the generation bar");
-          // issue #99: a compact header, a wide map, a one-row bar, and the field one tap away
+          // issue #99: a compact header, a wide map and a one-row bar
           const viewport = page.viewportSize();
           const summary = await page.getByRole("button", { name: new RegExp(`^${labels.controls}`) }).boundingBox();
           assert.ok(summary.y + summary.height <= 104, `Header and run summary end by about 100 px (${summary.y + summary.height})`);
@@ -1000,20 +723,6 @@ if (!updateDesktop) {
           assert.equal(await info.getAttribute("aria-expanded"), "true");
           await info.tap();
           await subtitle.waitFor({ state: "hidden", timeout });
-          await page.getByRole("radio", { name: labels.field, exact: true }).tap();
-          const fieldCanvas = canvasAfterHeading(page, labels.field);
-          await waitForPaint(fieldCanvas);
-          assert.equal(await map.isVisible(), false, "Show one panel at a time");
-          const fieldBox = await fieldCanvas.boundingBox();
-          assert.ok(Math.abs(fieldBox.y - box.y) <= 24 && fieldBox.width === box.width, `Give the field the place of the map (${fieldBox.y} vs ${box.y})`);
-          const fieldInfo = page.getByRole("button", { name: labels.fieldInfo, exact: true });
-          const fieldSubtitle = page.getByText(labels.fieldSub, { exact: true });
-          assert.equal(await fieldSubtitle.isVisible(), false, "Collapse the field subtitle");
-          await fieldInfo.tap();
-          await fieldSubtitle.waitFor({ timeout });
-          await fieldInfo.tap();
-          await fieldSubtitle.waitFor({ state: "hidden", timeout });
-          await page.getByRole("radio", { name: labels.map, exact: true }).tap();
           await waitForPaint(map);
           assert.equal(await page.locator("details").evaluate((el) => el.open), false, "Collapse the reading guide");
           const opener = page.getByRole("button", { name: new RegExp(`^${labels.controls}`) });
@@ -1162,70 +871,6 @@ if (!updateDesktop) {
     }
 
     if (!phone) {
-      test(`${profile.name}: a field cell is pinned by click or by Enter and kept across periods`, () =>
-        withProfile(profile, async (page) => {
-          const run = await openViewer(page);
-          const { canvas, position } = await fieldCells(page, run);
-          const k = comparableCell(run);
-          assert.ok(k >= 0, "The recorded run has a cell with data in two periods");
-          const original = await canvas.evaluate((el) => el.toDataURL());
-          await canvas.click({ position: position(k) });
-          let region = await checkPinned(page, run, k, "all");
-          await waitForPaint(canvas, original);
-          await page.getByRole("radio", { name: labels.windows.early, exact: true }).click();
-          region = await checkPinned(page, run, k, "early");
-          await page.getByText(labels.pin.period(labels.windows.early), { exact: true }).waitFor();
-          const counted = (level) => run.windows.early.tier.filter((tier) => tier >= level).length;
-          await page.getByText(labels.periodCounts({ supported_cells: counted(1), eligible_cells: counted(2), stable_cells: counted(3) }),
-            { exact: true }).waitFor({ timeout });
-
-          // keyboard: the first key starts at the centre, then Home goes to the first populated cell of
-          // the period, and Enter pins it in place of k
-          const field = page.getByRole("application", { name: labels.fieldKeys, exact: true });
-          await field.focus();
-          await page.keyboard.press("Home");
-          await page.keyboard.press("Home");
-          const W = run.windows.early, G = run.grid;
-          let first = -1;
-          for (let iy = G - 1; iy >= 0 && first < 0; iy--) for (let ix = 0; ix < G; ix++) if (W.count[iy * G + ix]) { first = iy * G + ix; break; }
-          const generation = await page.getByRole("slider", { name: labels.generationLabel }).inputValue();
-          await page.keyboard.press("Enter");
-          await checkPinned(page, run, first, "early");
-          assert.equal(await page.getByRole("slider", { name: labels.generationLabel }).inputValue(), generation, "Enter does not change the generation");
-          await page.keyboard.press("Enter");
-          await region.waitFor({ state: "hidden", timeout });
-          await page.getByText(labels.pin.unpinned, { exact: true }).waitFor();
-        }),
-      );
-
-      test(`${profile.name}: a pinned cell without data in the period is unpinned by a click, and a held Enter toggles once`, () =>
-        withProfile(profile, async (page) => {
-          const run = await openViewer(page);
-          const { canvas, position } = await fieldCells(page, run);
-          const W = run.windows, G = run.grid;
-          const k = W.all.count.findIndex((c, q) => c > 0 && W.late.count[q] === 0);
-          assert.ok(k >= 0, "The recorded run has a cell with data in All and none Late");
-          await canvas.click({ position: position(k) });
-          const region = await checkPinned(page, run, k, "all");
-          await page.getByRole("radio", { name: labels.windows.late, exact: true }).click();
-          await checkPinned(page, run, k, "late");
-          await canvas.click({ position: position(k) });
-          await region.waitFor({ state: "hidden", timeout });
-          await page.getByText(labels.pin.unpinned, { exact: true }).waitFor();
-
-          // a held Enter sends repeated keydown events; only the first one pins
-          const field = page.getByRole("application", { name: labels.fieldKeys, exact: true });
-          await field.focus();
-          await page.keyboard.press("Home");
-          await page.keyboard.press("Home");
-          let first = -1;
-          for (let iy = G - 1; iy >= 0 && first < 0; iy--) for (let ix = 0; ix < G; ix++) if (W.late.count[iy * G + ix]) { first = iy * G + ix; break; }
-          for (let i = 0; i < 4; i++) await page.keyboard.down("Enter");  // an even count: toggling on each would end unpinned
-          await page.keyboard.up("Enter");
-          await checkPinned(page, run, first, "late");
-          await page.getByText(labels.pin.pinned(first % G, Math.floor(first / G)), { exact: true }).waitFor();
-        }),
-      );
     }
 
     const task = phone ? "mnist" : "mnist-h4";
@@ -1290,7 +935,7 @@ test("desktop: the 1280px viewer matches the reference screenshot", {
   });
   await openViewer(page);
   await page.addStyleTag({ content: ':root { --font-sans: "DejaVu Sans", sans-serif; --font-mono: "DejaVu Sans Mono", monospace; }' });
-  await waitForPaint(canvasAfterHeading(page, labels.field));
+  await waitForPaint(canvasAfterHeading(page, labels.map));
   await page.evaluate(async () => {
     await document.fonts.ready;
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));

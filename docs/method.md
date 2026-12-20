@@ -164,8 +164,7 @@ its side files (run-format.md, Sections 3.1 and 4.4). The main keys are:
   metadata of the manifest.
 
 All lengths, vectors and summary distances are in the units of the run's own UMAP map. The
-viewer scales the arrows of each period to the longest eligible arrow of that period, so
-arrow lengths are comparable within a period but not between periods.
+viewer no longer displays the cell grid; it draws only the streamlines of the map.
 
 ## 5. Reading limits
 

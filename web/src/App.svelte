@@ -2,25 +2,21 @@
   import { onMount, untrack } from "svelte";
   import { compactRendering, wideLayout } from "./lib/device.js";
   import { T } from "./lib/i18n.js";
-  import { arrowScaleMaximum, drawMap, drawField, drawCurve } from "./lib/draw.js";
-  import { nextCell, NAV_KEYS } from "./lib/cellnav.js";
-  import { cellAcrossPeriods, clickTarget, togglesPin } from "./lib/cellpin.js";
+  import { drawMap, drawCurve } from "./lib/draw.js";
   import Backdrop from "./lib/Backdrop.svelte";
   import Header from "./lib/Header.svelte";
   import RunControls from "./lib/RunControls.svelte";
   import SummaryCards from "./lib/SummaryCards.svelte";
   import MapCard from "./lib/MapCard.svelte";
-  import FieldCard from "./lib/FieldCard.svelte";
   import PlayerCard from "./lib/PlayerCard.svelte";
   import ReadingGuide from "./lib/ReadingGuide.svelte";
   import Sheet from "./lib/Sheet.svelte";
   import GenerationBar from "./lib/GenerationBar.svelte";
   import Detail from "./lib/Detail.svelte";
-  import Seg from "./lib/Seg.svelte";
   import { readMnist, dequantize } from "./lib/mnist.js";
   import { checkAgainstRun, decodeView, encodeView } from "./lib/permalink.js";
   import { detectFeatures, droppedFiles, extremeOf, MNIST_BYTES, openRunFiles, sideFileNames, validDataset } from "./lib/runfile.js";
-  import { cellsCsv, cellsName, download, figureName, periodsCsv, periodsName, runStem } from "./lib/export.js";
+  import { download, figureName, runStem } from "./lib/export.js";
   import { figureLayout, paintFigure } from "./lib/figure.js";
   import { svgContext } from "./lib/svgctx.js";
   import schema from "../../src/neuroevo_vis/run.schema.json";
@@ -38,20 +34,19 @@
 
   let lang = $state(initialLanguage());
   let dark = $state(document.documentElement.classList.contains("dark"));
-  // A link to a view (permalink.js) sets the run and the display options at once; its generation,
-  // individual and cell wait for the run (`linked`), against which they are checked. The language
+  // A link to a view (permalink.js) sets the run and the display options at once; its generation
+  // and individual wait for the run (`linked`), against which they are checked. The language
   // and the theme are preferences of the reader and are not part of the link.
   const link = decodeView(location.hash);
   // the run-dependent part of the link, applied to the first run loaded: the published run of the
   // link, or for a link made with a run opened from disk (run=local) the first run opened from disk
-  let linked = link.local || link.gen !== undefined || link.sel || link.pin ? link : null;
+  let linked = link.local || link.gen !== undefined || link.sel ? link : null;
   // shown in the run controls until a run is opened from disk
   let linkedLocal = $state(!!link.local);
   let task = $state(link.run?.task ?? "moons"), algo = $state(link.run?.algo ?? "ga"), seed = $state(link.run?.seed ?? "42");
-  let commonArrowScale = $state(link.commonArrowScale ?? false), referenceLength = $state(0);
-  let color = $state(link.color ?? "gen"), win = $state(link.win ?? "all"), markers = $state(link.markers ?? "hex"), flow = $state(link.flow ?? true), shade = $state(link.shade ?? "occ");
+  let color = $state(link.color ?? "gen"), win = $state(link.win ?? "all"), markers = $state(link.markers ?? "hex"), flow = $state(link.flow ?? true);
   let gen = $state(0), playing = $state(false), speed = $state("1");
-  let D = $state(null), status = $state("loading"), hover = $state(null), tip = $state(null);
+  let D = $state(null), status = $state("loading");
   let sel = $state(null), wbuf = $state(null), dataset = $state(null), mapGeo = null, wmn = $state(null), wmnFor = $state(""), wfail = $state(false);
   // dfail: the 2D dataset could not be read or is malformed; only the decision map is then hidden
   let dfail = $state(false);
@@ -128,23 +123,17 @@
     wideLayout.addEventListener("change", update);
     return () => wideLayout.removeEventListener("change", update);
   });
-  // Below lg one panel, the joint map or the displacement field, takes the space under the run
-  // summary; a switch selects it. The selection and an inspected cell are kept across switches.
-  let panel = $state(link.panel ?? "map");
-  const shows = (p) => wide || panel === p;
-  // the panel shown is scrolled to the top so that it stays in view above the half-height sheet
+  // the map is scrolled to the top so that it stays in view above the half-height sheet
   function openControls() {
-    const view = panel === "map" ? mapEl : fieldEl;
-    if (view) scrollTo({ top: scrollY + view.getBoundingClientRect().top - 8, behavior: "instant" });
+    if (mapEl) scrollTo({ top: scrollY + mapEl.getBoundingClientRect().top - 8, behavior: "instant" });
     controlsOpen = true;
   }
   // the task and the algorithm may be truncated on a narrow screen; the seed and the period, on which
-  // the map and the field depend, stay visible
+  // the map depends, stay visible
   const runName = $derived(local ? local.title : `${t.tasks[task]} · ${t.algos[algo]}`);
   const runSettings = $derived(local ? ` · ${t.windows[win]}` : ` · ${t.seed} ${seed} · ${t.windows[win]}`);
 
-  let mapEl = $state(), fieldEl = $state(), curveEl = $state(), fieldGeo = null;
-  const arrowMaximum = $derived(D ? arrowScaleMaximum(D.windows, win, commonArrowScale) : 0);
+  let mapEl = $state(), curveEl = $state();
   const t = $derived(T[lang]);
   const moons = $derived(task === "moons");
   const lastGen = $derived(D ? D.T - 1 : 0);
@@ -160,7 +149,7 @@
   });
   $effect(() => { if ((!moons && algo.startsWith("ga-")) || (task === "mnist" && algo === "cma")) algo = "ga"; });
 
-  $effect(() => { runKey; sel = null; wbuf = null; dataset = null; wmn = null; wfail = false; dfail = false; pin = null; pinMsg = ""; });  // a new run clears the selection and the pinned cell
+  $effect(() => { runKey; sel = null; wbuf = null; dataset = null; wmn = null; wfail = false; dfail = false; });  // a new run clears the selection
 
   // weights (int16) and dataset are fetched only when an individual is selected
   $effect(() => {
@@ -260,7 +249,7 @@
     return () => request.abort();
   });
 
-  // The generation, individual and cell of the link, once its run is loaded: only those that fit
+  // The generation and individual of the link, once its run is loaded: only those that fit
   // the run are applied. A link to a published run applies to the first run loaded, which is that
   // run; a link made with a run opened from disk waits for the first run opened from disk.
   function restoreLinked(run, fromDisk) {
@@ -269,7 +258,6 @@
     linked = null; linkedLocal = false;
     if (fit.sel) sel = fit.sel;
     gen = fit.gen ?? fit.sel?.g ?? gen;
-    if (fit.pin) pin = fit.pin;
   }
   // A link made with a run opened from disk waits for such a run; choosing another published run
   // gives it up, with its note.
@@ -284,7 +272,7 @@
   // waits for its run, so that the link being opened stays in the address bar.
   const viewHash = $derived(encodeView({
     run: local ? null : { task, algo, seed }, gen: D ? gen : undefined,
-    color, win, markers, shade, flow, commonArrowScale, panel, sel, pin,
+    color, win, markers, flow, sel,
   }));
   // while part of the link waits for its run, the link is the one in the address bar
   const linkUrl = () => { if (linked) return location.href; const u = new URL(location.href); u.hash = viewHash; return u.href; };
@@ -312,9 +300,9 @@
   }
   $effect(() => { viewHash; untrack(() => { if (copyMsg) copyMsg = ""; }); });
 
-  // Export (export.js, figure.js): a figure of the joint map or of the field as SVG, drawn by the
-  // same paint functions as the canvas through svgctx.js, or as PNG at 3 times the resolution; and
-  // the cell table of the period or the summary of the periods as CSV. Hover is left out.
+  // Export (export.js, figure.js): a figure of the joint map as SVG, drawn by the same paint
+  // function as the canvas through svgctx.js, or as PNG at 3 times the resolution; and the summary
+  // of the periods as CSV.
   let exportMsg = $state("");
   const PNG_SCALE = 3;
   async function exportFile(what) {
@@ -323,29 +311,23 @@
     const run = D, stem = runStem(run, local);
     try {
       let name, blob;
-      if (what === "cells" || what === "periods") {
-        const text = what === "cells" ? cellsCsv(run, win, t.exp.cells) : periodsCsv(run, { columns: t.exp.periods.columns, names: t.windows });
-        name = what === "cells" ? cellsName(stem, win) : periodsName(stem);
-        blob = new Blob([text], { type: "text/csv;charset=utf-8" });
+      const format = what.endsWith("Svg") ? "svg" : "png";
+      const o = { gen, color, win, markers, flow, dark, bg, sel };
+      const runLabel = local ? `${local.title} (${stem})` : `${t.tasks[run.task] ?? run.task} · ${t.algos[run.algo] ?? run.algo} · ${t.seed} ${run.seed}`;
+      const spec = { D: run, o, t, runLabel }, layout = figureLayout(spec);
+      name = figureName(stem, win, gen, format);
+      if (format === "svg") {
+        const ctx = svgContext(layout.width, layout.height);
+        paintFigure(ctx, spec);
+        blob = new Blob([String(ctx)], { type: "image/svg+xml" });
       } else {
-        const kind = what.startsWith("map") ? "map" : "field", format = what.endsWith("Svg") ? "svg" : "png";
-        const o = kind === "map" ? { gen, color, win, markers, flow, dark, bg, sel } : { gen, win, shade, dark, bg, sel, pin, arrowMaximum, commonArrowScale };
-        const runLabel = local ? `${local.title} (${stem})` : `${t.tasks[run.task] ?? run.task} · ${t.algos[run.algo] ?? run.algo} · ${t.seed} ${run.seed}`;
-        const spec = { kind, D: run, o, t, runLabel }, layout = figureLayout(spec);
-        name = figureName(stem, win, gen, kind, format);
-        if (format === "svg") {
-          const ctx = svgContext(layout.width, layout.height);
-          paintFigure(ctx, spec);
-          blob = new Blob([String(ctx)], { type: "image/svg+xml" });
-        } else {
-          const canvas = document.createElement("canvas");
-          canvas.width = layout.width * PNG_SCALE; canvas.height = layout.height * PNG_SCALE;
-          const ctx = canvas.getContext("2d");
-          ctx.scale(PNG_SCALE, PNG_SCALE);
-          paintFigure(ctx, spec);
-          blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
-          if (!blob) throw new Error("PNG encoding failed");
-        }
+        const canvas = document.createElement("canvas");
+        canvas.width = layout.width * PNG_SCALE; canvas.height = layout.height * PNG_SCALE;
+        const ctx = canvas.getContext("2d");
+        ctx.scale(PNG_SCALE, PNG_SCALE);
+        paintFigure(ctx, spec);
+        blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+        if (!blob) throw new Error("PNG encoding failed");
       }
       download(name, blob);
       exportMsg = t.exp.done(name);
@@ -360,24 +342,13 @@
   function renderMap() {
     const run = D, canvas = mapEl;
     const options = { gen, color, win, markers, flow, dark, bg, sel };
-    // a panel hidden by the switch below lg has no size; it is drawn when it is shown (ResizeObserver)
     if (run && canvas?.clientWidth) mapGeo = untrack(() => drawMap(canvas, run, options));
   }
-  function renderField() {
-    // the options are read first, so that the effect keeps tracking them while the panel is hidden
-    const options = { gen, win, shade, dark, bg, hover, sel, pin, arrowMaximum };
-    if (!D || !fieldEl?.clientWidth) return;
-    fieldGeo = drawField(fieldEl, D, options);
-    referenceLength = fieldGeo.referenceLength;
-    if (hover?.key) tip = cellCentre(hover.ix, hover.iy);  // keeps a keyboard tooltip on its cell after a resize
-  }
-  const cellCentre = (ix, iy) => { const { m, cw, ch, b } = fieldGeo; return { px: m.X(b.x0 + (ix + 0.5) * cw), py: m.Y(b.y0 + (iy + 0.5) * ch) }; };
   function renderCurve() { if (D && curveEl) drawCurve(curveEl, D, { gen, line: dark ? "rgba(255,255,255,.1)" : "#d8d4ca", muted: dark ? "#8a919c" : "#6f6b60", fg: dark ? "#eef1f5" : "#14130f" }); }
   $effect(renderMap);
-  $effect(renderField);
   $effect(renderCurve);
   onMount(() => {
-    const draw = new Map([[mapEl, renderMap], [fieldEl, renderField], [curveEl, renderCurve]]);
+    const draw = new Map([[mapEl, renderMap], [curveEl, renderCurve]]);
     const ro = new ResizeObserver((es) => es.forEach((e) => draw.get(e.target)()));
     draw.forEach((_, el) => ro.observe(el));
     compactRendering.addEventListener("change", renderMap);
@@ -395,9 +366,6 @@
   });
   function togglePlay() { if (!D) return; if (!playing && gen >= D.T - 1) gen = 0; playing = !playing; }
   function onKey(e) {
-    // Escape first closes a field cell pinned by touch; this window listener is registered before
-    // the one of the detail sheet (Sheet.svelte), which then sees the key as handled
-    if (e.key === "Escape" && hover?.touch && shows("field") && !e.defaultPrevented && !e.target.closest?.("dialog")) { hover = null; e.preventDefault(); return; }
     if (!D || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
     // the page behind an open sheet is inert; the side panel from lg up is not, so the generation
     // keys still work there (except in its inputs, below)
@@ -464,19 +432,6 @@
     if (box.bottom > top - pad) return box.bottom - (top - pad);
     return 0;
   }
-  // The field takes the place of the map: when it is chosen with the peek open, it is scrolled into
-  // the space above the sheet, or its top to the top of the viewport where it does not fit there.
-  $effect(() => {
-    if (panel !== "field" || !detailOpen || detailExpanded) return;
-    requestAnimationFrame(() => {
-      const sheet = document.querySelector("dialog.detail-sheet");
-      if (!sheet?.open || !fieldEl?.clientWidth) return;
-      const top = sheet.getBoundingClientRect().top, field = fieldEl.getBoundingClientRect(), pad = 8;
-      const by = field.height <= top - 2 * pad ? shiftIntoView(field, top, pad) : field.top - pad;
-      if (by) scrollBy({ top: by, behavior: "instant" });
-    });
-  });
-
   // keyboard path to a selection: an index in the current generation, or its best or worst member
   let pickNo = $state(1);
   function pickExtreme(best) {
@@ -486,73 +441,6 @@
     e.preventDefault();
     if (D && Number.isInteger(pickNo) && pickNo >= 1 && pickNo <= D.N) pick(gen, pickNo - 1);
   }
-
-  $effect(() => {
-    D; win;
-    if (untrack(() => hover?.touch)) hover = null;
-  });
-
-  // the cell under a point of the canvas; with orPin, also the pinned cell where it has no data
-  function fieldCellAt(px, py, orPin = false) {
-    if (!fieldGeo || !D) return;
-    const { m, cw, ch, b } = fieldGeo;
-    const [x, y] = m.inv(px, py);
-    const ix = Math.floor((x - b.x0) / cw), iy = Math.floor((y - b.y0) / ch);
-    return clickTarget(D.windows[win].count, D.grid, ix, iy, orPin ? pin : null) ?? undefined;
-  }
-  function onFieldTap(e, pointerType) {
-    if (!pointerType) return;
-    const r = fieldEl.getBoundingClientRect();
-    const px = e.clientX - r.left - fieldEl.clientLeft, py = e.clientY - r.top - fieldEl.clientTop;
-    // a click pins, or unpins the pinned cell even where this period has no data there;
-    // a tap opens the cell card, which pins
-    if (pointerType === "mouse") { const cell = fieldCellAt(px, py, true); if (cell) togglePin(cell); return; }
-    const cell = fieldCellAt(px, py);
-    hover = !cell || (hover?.touch && hover.ix === cell.ix && hover.iy === cell.iy)
-      ? null : { ...cell, touch: true };
-  }
-  function onFieldMove(e) {
-    if (e.pointerType !== "mouse") return;
-    const r = fieldEl.getBoundingClientRect();
-    const px = e.clientX - r.left, py = e.clientY - r.top;
-    const cell = fieldCellAt(px - fieldEl.clientLeft, py - fieldEl.clientTop);
-    if (!cell) { hover = null; return; }
-    const { ix, iy } = cell;
-    // the field is redrawn only when the hovered cell changes; within a cell only the tooltip moves
-    if (hover?.key || hover?.touch || hover?.ix !== ix || hover?.iy !== iy) hover = { ix, iy };
-    tip = { px, py };
-  }
-  // keyboard inspection of the field (cellnav.js); the tooltip of a keyboard cell is anchored
-  // at the cell centre by renderField, so it follows the canvas when it is resized
-  function onFieldKey(e) {
-    if (!D || e.altKey || e.ctrlKey || e.metaKey) return;
-    if (e.key === "Escape") { if (hover) { hover = null; e.preventDefault(); } return; }
-    if (e.key === "Enter") { if (hover) { if (togglesPin(e)) togglePin(hover); e.preventDefault(); } return; }
-    if (!NAV_KEYS.includes(e.key)) return;
-    e.preventDefault();  // these keys inspect cells here instead of changing the generation
-    const W = D.windows[win], G = D.grid, has = (ix, iy) => W.count[iy * G + ix] > 0;
-    const n = nextCell(has, G, hover ? [hover.ix, hover.iy] : null, e.key);
-    if (n && fieldGeo) { tip = cellCentre(n[0], n[1]); hover = { ix: n[0], iy: n[1], key: true }; }
-  }
-  const cellInfo = $derived.by(() => {
-    if (!hover || !D) return null;
-    const W = D.windows[win], k = hover.iy * D.grid + hover.ix;
-    return { count: W.count[k], nt: W.n_trans[k], disp: W.disp[k], tier: W.tier[k] };
-  });
-  // A pinned cell keeps its grid position across periods (every period of a run shares the joint
-  // projection and the grid), so it is kept when the period changes and cleared with a new run.
-  let pin = $state(null), pinMsg = $state("");
-  function togglePin({ ix, iy }) {
-    const same = pin?.ix === ix && pin?.iy === iy;
-    pin = same ? null : { ix, iy };
-    pinMsg = same ? t.pin.unpinned : t.pin.pinned(ix, iy);
-  }
-  const pinRows = $derived(pin && D ? cellAcrossPeriods(D, pin.ix, pin.iy) : null);
-  let pinWin = untrack(() => win);
-  $effect(() => {
-    if (win !== pinWin && untrack(() => pin)) pinMsg = untrack(() => t.pin.period(t.windows[win]));
-    pinWin = win;
-  });
 
   function seekCurve(e) {
     if (!D) return;
@@ -582,7 +470,7 @@
     {#if wide}
       <!-- sidebar: kept in view above the generation bar; it scrolls on its own when taller -->
       <aside class="sidebar card p-4 space-y-4 h-fit overflow-y-auto" aria-label={t.controls}>
-        <RunControls {t} {D} grouped {local} {opening} {openError} onopenfiles={openFiles} oncloselocal={closeLocal} copy={false} {linkedLocal} onexport={exportFile} {exportMsg} bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:shade bind:flow bind:commonArrowScale />
+        <RunControls {t} {D} grouped {local} {opening} {openError} onopenfiles={openFiles} oncloselocal={closeLocal} copy={false} {linkedLocal} onexport={exportFile} {exportMsg} bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:flow />
       </aside>
     {:else}
       <!-- below lg: a button that summarises the run and opens the controls in a sheet -->
@@ -592,32 +480,23 @@
       </button>
       <Sheet bind:open={controlsOpen} opener={controlsButton} title={t.controls} closeLabel={t.close} height="50dvh">
         <div class="space-y-5">
-          <RunControls {t} {D} {local} {opening} {openError} onopenfiles={openFiles} oncloselocal={closeLocal} oncopylink={copyLink} {copyMsg} {linkedLocal} onexport={exportFile} {exportMsg} bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:shade bind:flow bind:commonArrowScale />
+          <RunControls {t} {D} {local} {opening} {openError} onopenfiles={openFiles} oncloselocal={closeLocal} oncopylink={copyLink} {copyMsg} {linkedLocal} onexport={exportFile} {exportMsg} bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:flow />
         </div>
       </Sheet>
     {/if}
 
     <!-- main -->
     <main class="space-y-3 min-w-0">
-      <!-- KPIs: a strip above the panels from lg up; below lg cards after the map and the field -->
+      <!-- KPIs: a strip above the map from lg up; below lg cards after the map -->
       {#if wide}<SummaryCards {t} {D} strip />{/if}
 
-      <!-- below lg: the switch between the two panels -->
-      {#if !wide}
-        <div class="panel-switch"><Seg bind:value={panel} label={t.panel} options={[{ v: "map", label: t.map }, { v: "field", label: t.field }]} /></div>
-      {/if}
-
-      <!-- canvases -->
-      <div class="grid gap-5 lg:gap-3 lg:grid-cols-2 relative">
+      <!-- the joint map -->
+      <div class="relative">
         {#if status !== "ok"}
           <div class="absolute inset-0 z-10 grid place-items-center rounded-2xl text-sm muted" style="background:color-mix(in srgb,var(--bg) 70%,transparent)">{status === "error" ? t.error : t.loading}</div>
         {/if}
-        <!-- the panel not shown stays mounted, so its canvas keeps its state and is redrawn when shown -->
-        <div class="view {shows('map') ? 'contents' : 'hidden'}">
+        <div class="view contents">
           <MapCard {t} {D} {gen} {color} {lastGen} bind:mapEl bind:pickNo onmapclick={onMapClick} onpickindex={pickIndex} onpickextreme={pickExtreme} />
-        </div>
-        <div class="view {shows('field') ? 'contents' : 'hidden'}">
-          <FieldCard {t} {dark} {wide} {commonArrowScale} {arrowMaximum} {referenceLength} bind:hover {tip} {cellInfo} {pin} {pinRows} {pinMsg} {win} ontogglepin={togglePin} bind:fieldEl onfieldmove={onFieldMove} onfieldtap={onFieldTap} onfieldkey={onFieldKey} />
         </div>
       </div>
 
@@ -632,7 +511,7 @@
           {#if sel}<Detail {D} {sel} {features} {dfail} local={!!local} w={wsel} data={dataset} {wfail} {t} {dark} embedded onpick={pick} ongoto={(g) => (gen = g)} onclear={() => (sel = null)} />{/if}
         </Sheet>
       {/if}
-      <!-- from lg up: a non-modal panel on the right, above the generation bar; the panels make room for it (.with-side) -->
+      <!-- from lg up: a non-modal panel on the right, above the generation bar; the map makes room for it (.with-side) -->
       {#if wide && D}
         <Sheet bind:open={() => !!sel, (v) => { if (!v) sel = null; }} modal={false} side offset={barHeight + 12}
           title={sel ? t.sel.individual(sel.i, sel.g) : ""} closeLabel={t.sel.clear} class="detail-sheet">
