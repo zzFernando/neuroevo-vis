@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import test from "node:test";
 import { T } from "../src/lib/i18n.js";
-import { ALGOS, SEEDS, TASKS, checkAgainstRun, decodeView, encodeView, publishedRun } from "../src/lib/permalink.js";
+import { ALGOS, SEEDS, TASKS, checkAgainstRun, decodeView, encodeView, indexedRuns, publishedRun } from "../src/lib/permalink.js";
 
 const view = {
   run: { task: "moons", algo: "ga-low", seed: "7" }, gen: 120,
@@ -59,6 +59,19 @@ test("a run that was not published is dropped with its generation and individual
   }
   // without a run the display options still apply
   assert.deepEqual(decodeView("gen=3&period=middle"), { win: "middle" });
+});
+
+test("the published index admits new runs and excludes entries absent from the index", () => {
+  const runs = indexedRuns([
+    { id: "moons_ga_99", task: "moons", algo: "ga", seed: 99 },
+    { id: "moons_ga_42", task: "moons", algo: "../ga", seed: 42 },
+  ]);
+  assert.deepEqual(decodeView("run=moons_ga_99&gen=1", runs), {
+    run: { task: "moons", algo: "ga", seed: "99" }, gen: 1,
+  });
+  assert.deepEqual(decodeView("run=moons_ga_42&gen=1", runs), {});
+  assert.equal(indexedRuns([]), undefined);
+  assert.equal(indexedRuns({}), undefined);
 });
 
 test("the published runs are the files of the data release", () => {
