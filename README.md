@@ -225,7 +225,7 @@ network on a generated two-moons dataset, not a run of the dissertation) on whic
 commands and the viewer can be tried:
 
 ```bash
-pixi run python examples/make_example_run.py               # writes examples/toy-run/
+PYTHONPATH=src pixi run python examples/make_example_run.py  # writes examples/toy-run/
 pixi run neuroevo-vis validate examples/toy-run
 pixi run neuroevo-vis build examples/toy-run --out examples/toy-run/out
 ```

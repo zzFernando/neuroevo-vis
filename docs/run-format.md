@@ -224,6 +224,80 @@ fitness names follow Eqs. (3.13) and (3.14) of the dissertation. No manifest has
 }
 ```
 
+### 2.3 Recording a run in Python
+
+`neuroevo_vis.record.RunRecorder` takes snapshots of complete evaluated
+generations. Pass a NumPy array or array-like of shape `N × d` and a vector of
+`N` scalar fitness values in the same order. The recorder holds the snapshots
+in memory until the caller saves the run.
+
+```python
+from neuroevo_vis.record import RunRecorder
+
+recorder = RunRecorder(
+    id="sphere_es_42",
+    title="Sphere objective, evolution strategy",
+    algorithm={"name": "example_es"},
+    seed=42,
+    fitness_name="sum of squared coordinates",
+    direction="minimize",
+)
+for _ in range(20):
+    population = optimizer.ask()
+    scores = [sum(value * value for value in individual) for individual in population]
+    recorder.log(population, scores)
+    optimizer.tell(population, scores)
+
+manifest = recorder.save("recorded-run")
+```
+
+For single-parent algorithms, pass `parents` with one index into the previous
+population per row in every generation after the first. For generation 0, omit
+the `parents` argument or pass a vector of `-1` values. Omit `parents` throughout
+for algorithms without recorded parents.
+
+Optional `network` and `dataset` arguments use the blocks in Section 2.2.
+Write the dataset archive in the output folder at the relative path named by
+`dataset["file"]` before calling `save`. The recorder writes `run.npz` and
+`run.json`, validates them and returns the manifest path. Validation errors
+raise `ValueError` containing the validator's error and warning messages. The
+written files remain available for inspection.
+Warning-only runs can be saved and inspected with `neuroevo-vis validate`.
+Use `neuroevo-vis build recorded-run --out out` to produce the viewer input.
+
+**Evosax sketch.** This example is untested. It assumes an initialized
+distribution-based strategy `es` with `state`, `params` and a JAX random key
+`key`. Configure the recorder for the strategy and the scalar objective. See
+the [evosax ask and tell example](https://github.com/RobertTLange/evosax#basic-evosax-api-usage-).
+
+```python
+from jax import random
+
+for _ in range(20):
+    key, ask_key, tell_key = random.split(key, 3)
+    population, state = es.ask(ask_key, state, params)
+    scores = (population ** 2).sum(axis=1)
+    recorder.log(population, scores)
+    state, _ = es.tell(tell_key, population, scores, state, params)
+recorder.save("evosax-run")
+```
+
+**Pycma sketch.** This example is untested. Set the recorder's fitness direction
+to `minimize` and its algorithm name to `cma_es`. See the
+[pycma strategy documentation](https://cma-es.github.io/apidocs-pycma/cma.evolution_strategy.CMAEvolutionStrategy.html).
+
+```python
+import cma
+
+es = cma.CMAEvolutionStrategy([1.0, 1.0, 1.0], 0.3, {"seed": 42})
+for _ in range(20):
+    population = es.ask()
+    scores = [sum(value * value for value in individual) for individual in population]
+    recorder.log(population, scores)
+    es.tell(population, scores)
+recorder.save("pycma-run")
+```
+
 ## 3. Validation rules
 
 The tool's `validate` command applies the rules below in order and reports every violation
