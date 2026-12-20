@@ -105,7 +105,6 @@ input[type="range"].touch-range::-moz-range-thumb { width: 18px; height: 18px; b
   .view > section > .view-canvas {
     width: min(100%, 100svh - var(--genbar, 3.5rem) - 1rem); margin-inline: auto;
   }
-  .summary-cards > .card { padding: .625rem .75rem; }
   .text-\[11px\] { font-size: .75rem; }
 }
 
@@ -125,7 +124,7 @@ input[type="range"].touch-range::-moz-range-thumb { width: 18px; height: 18px; b
 
 @media (width >= 1024px) {
   /* The map takes the width of the main column and the viewport height left above the generation
-     bar: --panel-chrome is the height of the header, the summary strip and the card title, legend
+     bar: --panel-chrome is the height of the header and the card title, legend
      and selector around the canvas. */
   .view > section > .view-canvas {
     width: 100%; aspect-ratio: auto; height: max(20rem, calc(100dvh - var(--genbar, 3.5rem) - var(--panel-chrome, 268px)));
@@ -136,7 +135,6 @@ input[type="range"].touch-range::-moz-range-thumb { width: 18px; height: 18px; b
   /* a control that takes focus, or a block scrolled into view, is kept clear of the generation bar */
   html { scroll-padding-bottom: 5rem; }
   .group-head { font-size: .8125rem; font-weight: 600; }
-  .summary-strip > div + div { border-left: 1px solid var(--line); }
   /* the detail of a selected individual: a side panel on the right, above the generation bar (Sheet.svelte, side) */
   :root { --side-w: clamp(300px, 25vw, 520px); }
   dialog.sheet.side { inset: 4rem .75rem auto auto; width: var(--side-w); height: auto; }

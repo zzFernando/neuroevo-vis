@@ -55,11 +55,10 @@ Each page view is one recorded run (task, algorithm, seed):
   length of the unit directions, uses only the displacements of non-zero length, since a
   zero displacement has no direction.
 - **Periods:** the whole run, or the early, middle and late transitions (27, 26, 26). The
-  streamlines of the map are those of the selected period. The summary above the map
-  describes the whole run, whichever period is shown.
-- **Summary:** mean displacement and spread. The run JSON also carries the fraction of the
-  field cells that contain a projected individual (map occupied) and the numbers of
-  supported, eligible and stable cells, which the viewer does not show.
+  streamlines of the map are those of the selected period.
+- **Summary (computed, not displayed):** the run JSON carries the mean displacement, the
+  spread, the fraction of the field cells that contain a projected individual (map occupied)
+  and the numbers of supported, eligible and stable cells. The viewer does not show them.
 - **Colour:** generation (viridis) or fitness rank over the whole run (top 30% in greens,
   the rest in reds). Equal fitness values share the mean of the ranks they occupy.
 - **Selected individual:** clicking a marker shows its fitness, its rank in the generation

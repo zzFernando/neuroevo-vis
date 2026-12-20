@@ -6,7 +6,6 @@
   import Backdrop from "./lib/Backdrop.svelte";
   import Header from "./lib/Header.svelte";
   import RunControls from "./lib/RunControls.svelte";
-  import SummaryCards from "./lib/SummaryCards.svelte";
   import MapCard from "./lib/MapCard.svelte";
   import PlayerCard from "./lib/PlayerCard.svelte";
   import ReadingGuide from "./lib/ReadingGuide.svelte";
@@ -487,9 +486,6 @@
 
     <!-- main -->
     <main class="space-y-3 min-w-0">
-      <!-- KPIs: a strip above the map from lg up; below lg cards after the map -->
-      {#if wide}<SummaryCards {t} {D} strip />{/if}
-
       <!-- the joint map -->
       <div class="relative">
         {#if status !== "ok"}
@@ -521,8 +517,6 @@
       {#if D && !sel && !wide}
         <div class="card px-5 py-4 text-sm muted flex items-center gap-3"><span class="text-lg">☝</span><span class="[@media(pointer:coarse)]:hidden">{t.sel.empty}</span><span class="hidden [@media(pointer:coarse)]:inline">{t.sel.emptyTouch}</span></div>
       {/if}
-
-      {#if !wide}<SummaryCards {t} {D} />{/if}
 
       <!-- timeline -->
       <PlayerCard {t} bind:speed bind:curveEl onseek={seekCurve} />
