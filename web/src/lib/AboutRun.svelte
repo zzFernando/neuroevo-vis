@@ -1,12 +1,16 @@
 <script>
-  import { diffParameters, doiUrl } from "./provenance.js";
+  import { diffParameters, doiUrl, formatAlgorithm } from "./provenance.js";
 
   let { D, t, open = false } = $props();
 
   const run = $derived(D?.run);
   const prov = $derived(D?.provenance);
-  const doi = $derived(run?.record_doi || prov?.input?.record || null);
-  const doiHref = $derived(doiUrl(doi));
+  const algorithm = $derived(formatAlgorithm(run?.algorithm ?? D?.algo));
+  const seed = $derived(run?.seed ?? D?.seed);
+  const task = $derived(run?.title ? null : D?.task);
+  const recordDoi = $derived(run?.record_doi ?? null);
+  const recordDoiHref = $derived(doiUrl(recordDoi));
+  const inputProv = $derived(prov?.input ?? null);
   const diffs = $derived(diffParameters(D?.parameters));
   const softwareEntries = $derived(prov?.software ? Object.entries(prov.software) : []);
 </script>
@@ -20,22 +24,33 @@
         {#if run?.title}
           <dt class="muted">{t.aboutRun.title}</dt>
           <dd>{run.title}</dd>
+        {:else if task}
+          <dt class="muted">{t.aboutRun.task}</dt>
+          <dd class="font-mono">{task}</dd>
         {/if}
-        {#if run?.algorithm}
+        {#if algorithm}
           <dt class="muted">{t.aboutRun.algorithm}</dt>
-          <dd>{run.algorithm}</dd>
+          <dd class="font-mono">{algorithm}</dd>
         {/if}
-        {#if run?.seed !== undefined && run?.seed !== null}
+        {#if seed !== undefined && seed !== null}
           <dt class="muted">{t.aboutRun.seed}</dt>
-          <dd class="font-mono">{run.seed}</dd>
+          <dd class="font-mono">{seed}</dd>
         {/if}
         {#if run?.fitness}
           <dt class="muted">{t.aboutRun.fitness}</dt>
           <dd>{run.fitness.name} ({run.fitness.direction === "minimize" ? t.aboutRun.minimize : t.aboutRun.maximize})</dd>
         {/if}
-        {#if doiHref}
+        {#if recordDoiHref}
           <dt class="muted">{t.aboutRun.recordDoi}</dt>
-          <dd><a class="underline font-mono break-all" href={doiHref} target="_blank" rel="noopener">{doi}</a></dd>
+          <dd><a class="underline font-mono break-all" href={recordDoiHref} target="_blank" rel="noopener">{recordDoi}</a></dd>
+        {/if}
+        {#if inputProv?.file || inputProv?.sha256 || inputProv?.record}
+          <dt class="muted">{t.aboutRun.input}</dt>
+          <dd class="font-mono break-all">
+            {#if inputProv.file}{inputProv.file}{/if}
+            {#if inputProv.sha256} <span class="muted">({inputProv.sha256.slice(0, 12)})</span>{/if}
+            {#if inputProv.record} · {inputProv.record}{/if}
+          </dd>
         {/if}
         <dt class="muted">{t.aboutRun.generations}</dt>
         <dd class="font-mono">{D.T}</dd>

@@ -41,6 +41,17 @@ export function doiUrl(doi) {
   return s.startsWith("http://") || s.startsWith("https://") ? s : `https://doi.org/${s}`;
 }
 
+export function formatAlgorithm(alg) {
+  if (!alg) return null;
+  if (typeof alg === "string") return alg;
+  const name = alg.name ?? "";
+  const rest = Object.entries(alg)
+    .filter(([k, v]) => k !== "name" && v !== undefined && v !== null)
+    .map(([k, v]) => `${k}=${typeof v === "object" ? JSON.stringify(v) : v}`);
+  if (!name) return rest.join(", ") || null;
+  return rest.length > 0 ? `${name} (${rest.join(", ")})` : name;
+}
+
 export function formatProvenanceLine(D, t, defaults = defaultParameters) {
   const gen = D?.provenance?.generator;
   const parts = [];

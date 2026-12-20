@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { diffParameters, doiUrl, formatProvenanceLine } from "../src/lib/provenance.js";
+import { readFileSync } from "node:fs";
+import { diffParameters, doiUrl, formatAlgorithm, formatProvenanceLine } from "../src/lib/provenance.js";
 import { T } from "../src/lib/i18n.js";
+
+const fixture = JSON.parse(readFileSync(new URL("../../tests/fixtures/run_v1_1.json", import.meta.url), "utf8"));
 
 test("diffParameters ignores run-derived window spans and stability.seed", () => {
   const params = {
@@ -34,6 +37,13 @@ test("doiUrl formats DOI strings and passes through URLs", () => {
   assert.equal(doiUrl("10.5281/zenodo.24443810"), "https://doi.org/10.5281/zenodo.24443810");
   assert.equal(doiUrl("https://doi.org/10.5281/zenodo.24443810"), "https://doi.org/10.5281/zenodo.24443810");
   assert.equal(doiUrl(null), null);
+});
+
+test("formatAlgorithm formats string and object algorithms from fixture", () => {
+  assert.equal(formatAlgorithm("SimpleGA"), "SimpleGA");
+  const formatted = formatAlgorithm(fixture.run.algorithm);
+  assert.ok(formatted.startsWith(fixture.run.algorithm.name));
+  assert.ok(!formatted.includes("[object Object]"));
 });
 
 test("formatProvenanceLine includes generator version and non-default parameters", () => {
