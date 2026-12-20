@@ -3,7 +3,7 @@
   // App.svelte draws the canvas and handles the clicks and picks.
   import { viridis, fitColor } from "./draw.js";
 
-  let { t, D, gen, color, flowShown = false, lastGen, mapEl = $bindable(), pickNo = $bindable(), onmapclick, onpickindex, onpickextreme } = $props();
+  let { t, D, gen, color, flowShown = false, lastGen, mapEl = $bindable(), flowEl = $bindable(), pickNo = $bindable(), onmapclick, onpickindex, onpickextreme } = $props();
 
   const stops = (f, n = 8) => Array.from({ length: n }, (_, i) => f(i / (n - 1))).join(",");
   const subId = $props.id();
@@ -21,6 +21,7 @@
   </div>
   <p id={subId} class="text-sm muted mb-2 max-lg:order-2 max-lg:mb-0 max-lg:mt-1 {info ? '' : 'hidden'}">{t.mapSub}</p>
   <canvas bind:this={mapEl} class="view-canvas w-full aspect-square rounded-xl cursor-crosshair" style="background:var(--canvas);border:1px solid var(--line)" onclick={onmapclick}></canvas>
+  <canvas bind:this={flowEl} aria-hidden="true" class="absolute pointer-events-none" style="margin:0"></canvas>
   <div class="mt-2 max-lg:mt-1 text-xs muted max-lg:order-1 flex items-center gap-2">
     {#if color === "gen"}
       <div class="flex flex-1 items-center gap-2"><span>{t.generation(0)}</span><span class="h-2.5 flex-1 rounded-full" style="background:linear-gradient(90deg,{stops((x) => viridis(x))})"></span><span>{t.generation(lastGen)}</span></div>

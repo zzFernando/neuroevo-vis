@@ -55,7 +55,7 @@ export function mapper(w, h, b, pad = 18) {
 
 // ---- streamlines: traced once per (run, period) and cached ------------------------------
 const cache = new WeakMap();
-function traceStreamlines(D, win) {
+export function traceStreamlines(D, win) {
   const key = win;
   const hit = cache.get(D)?.[key];
   if (hit) return hit;
@@ -128,6 +128,9 @@ export function chevronMarks(line, m, spacing) {
   return marks;
 }
 
+// Static direction cue, shared by the canvas and the exported figure.
+const CHEVRON = { size: 2.2, width: 0.9, spacing: 90, alpha: 0.8 };
+
 function drawStreamlines(ctx, D, m, win, dark) {
   ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.lineWidth = 1.2;
   const rgb = dark ? "200,214,224" : "70,86,96", alpha = (s) => (dark ? 0.05 + 0.32 * s : 0.1 + 0.55 * s);
@@ -138,11 +141,12 @@ function drawStreamlines(ctx, D, m, win, dark) {
       ctx.beginPath(); ctx.moveTo(m.X(line[q - 1][0]), m.Y(line[q - 1][1])); ctx.lineTo(m.X(line[q][0]), m.Y(line[q][1])); ctx.stroke();
     }
   }
-  // direction: a chevron every 56 px along each line, pointing along the mean displacement
-  const size = 3.6;
+  // direction: a small, faint chevron every 90 px along each line, pointing along the mean displacement
+  const size = CHEVRON.size;
+  ctx.lineWidth = CHEVRON.width;
   for (const line of lines) {
-    for (const k of chevronMarks(line, m, 56)) {
-      ctx.strokeStyle = `rgba(${rgb},${Math.min(1, alpha(k.s) + 0.2)})`;
+    for (const k of chevronMarks(line, m, CHEVRON.spacing)) {
+      ctx.strokeStyle = `rgba(${rgb},${alpha(k.s) * CHEVRON.alpha})`;
       const tx = k.x + k.ux * size, ty = k.y + k.uy * size, bx = k.x - k.ux * size, by = k.y - k.uy * size;
       ctx.beginPath();
       ctx.moveTo(bx - k.uy * size, by + k.ux * size); ctx.lineTo(tx, ty); ctx.lineTo(bx + k.uy * size, by - k.ux * size);

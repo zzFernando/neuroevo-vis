@@ -18,7 +18,7 @@ export const T = {
     timeline: "Linha do tempo", fitness: "Fitness ao longo das gerações", best: "melhor", mean: "média",
     generation: g => `Geração ${g}`, generationLabel: "Geração", of: "de",
     play: "Reproduzir", pause: "Pausar", speed: "Velocidade", spaceKey: "Espaço",
-    legendGen: "primeira → última geração", legendFlow: "Chevrons: sentido do deslocamento médio da população, das gerações iniciais para as finais.", legendFitRed: "70% restantes", legendFitGreen: "30% melhores",
+    legendGen: "primeira → última geração", legendFlow: "Chevrons: sentido do deslocamento médio da população, das gerações iniciais para as finais. Na tela, pontos de luz tênues percorrem as linhas nesse sentido (apenas apresentação).", legendFitRed: "70% restantes", legendFitGreen: "30% melhores",
     pickLabel: "Indivíduo nº", pickGo: "Selecionar", pickHint: (g, n) => `da geração ${g}, de 1 a ${n}`,
     sel: {
       title: "Indivíduo selecionado", empty: "Clique em um ponto do mapa conjunto para ver a rede e a tarefa que ele resolve.",
@@ -146,7 +146,7 @@ export const T = {
     timeline: "Timeline", fitness: "Fitness across generations", best: "best", mean: "mean",
     generation: g => `Generation ${g}`, generationLabel: "Generation", of: "of",
     play: "Play", pause: "Pause", speed: "Speed", spaceKey: "Space",
-    legendGen: "first → last generation", legendFlow: "Chevrons: direction of the mean displacement of the population, from earlier to later generations.", legendFitRed: "remaining 70%", legendFitGreen: "top 30%",
+    legendGen: "first → last generation", legendFlow: "Chevrons: direction of the mean displacement of the population, from earlier to later generations. On screen, faint highlights travel along the lines in that direction (presentation only).", legendFitRed: "remaining 70%", legendFitGreen: "top 30%",
     pickLabel: "Individual no.", pickGo: "Select", pickHint: (g, n) => `of generation ${g}, from 1 to ${n}`,
     sel: {
       title: "Selected individual", empty: "Click a point on the joint map to see its network and the task it solves.",

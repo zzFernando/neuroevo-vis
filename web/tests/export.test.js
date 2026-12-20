@@ -157,3 +157,22 @@ test("the exported figure carries chevrons and the direction legend", () => {
   const off = figureLayout({ ...spec, o: { ...o, flow: false } });
   assert.ok(!off.notes.join(" ").includes("Chevrons"));
 });
+
+test("flow highlights move forward along a pixel line", async () => {
+  const { pixelLine, pointAt, paintFlow } = await import("../src/lib/flow.js");
+  const m = { X: (x) => x, Y: (y) => y };
+  const L = pixelLine([[0, 0, 1], [100, 0, 1], [100, 100, 1]], m);
+  assert.equal(L.len, 200);
+  assert.deepEqual(pointAt(L, 150).slice(0, 2), [100, 50]);
+  assert.equal(pixelLine([[0, 0, 1], [10, 0, 1]], m), null);
+  const calls = [];
+  const ctx = { createLinearGradient: () => ({ addColorStop() {} }), beginPath() {}, moveTo: (x, y) => calls.push([x, y]), lineTo() {}, stroke() {} };
+  paintFlow(ctx, [L], 0, false);
+  const later = [];
+  ctx.moveTo = (x, y) => later.push([x, y]);
+  paintFlow(ctx, [L], 1000, false);
+  assert.ok(calls.length > 0 && later.length > 0);
+  assert.deepEqual(calls[0], [100, 4]);   // highlight at d = 120, tail from d = 104
+  assert.deepEqual(later[0], [6, 0]);     // after 1 s it is at d = 22, 22 px further along the line
+  assert.deepEqual(later[1], [100, 26]);  // and the one ahead has left the corner
+});
