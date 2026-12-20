@@ -1,4 +1,4 @@
-// Canvas rendering of the joint map, the cell field, and the fitness curve.
+// Canvas rendering of the joint map with its streamlines, and of the fitness curve.
 import { compactRendering, wideLayout } from "./device.js";
 
 const VIR = ["#440154", "#3b528b", "#21918c", "#5ec962", "#fde725"];

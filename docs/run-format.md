@@ -17,7 +17,8 @@ refers to behaviour that the viewer must implement.
 ## 1. Purpose and scope
 
 A researcher who has recorded a run computes its field locally with the pipeline of
-`core.py` and opens the result in the viewer. Nothing is uploaded and the site stays
+`core.py` and opens the result in the viewer, which draws the joint map with its
+streamlines; the cell field, the evidence tiers and the summary stay in the file. Nothing is uploaded and the site stays
 static. The computation runs in Python because a reimplementation of UMAP, optimal
 transport and the bootstrap in JavaScript would not reproduce the published results.
 
@@ -468,7 +469,7 @@ least 1.
 
 **`summary.by_window`** has the four periods, each an object with `supported_cells`,
 `eligible_cells` and `stable_cells` computed from the tiers of that period, as issue #49
-proposes. The existing counts of `summary` remain those of `all`, so a 1.0.0 reader shows
+proposes. The existing counts of `summary` remain those of `all`, so a 1.0.0 reader reads
 the same numbers as before. In `data-v2`, `moons_ga_42` has 18, 15 and 9 stable cells in
 the early, middle and late periods (17, 15 and 5 with the tiers of `data-v1`).
 
@@ -674,7 +675,7 @@ inference from the keys of the output.
 | MNIST evaluation (accuracy, confusion matrix, filters, examples) | `run.network` is `[784, h, 10]` with `h` 4 or 16, `tanh`, `softmax`, `fan_in`; `run.dataset.kind` is `mnist`; `hid` and `wq` present; the `weights_int8` and `mnist` files available (by range request when served, by `File.slice` when opened from disk) | `hid` is present (panel) and `wq` is present (weights request, sent when `task` starts with `mnist`) |
 | recorded parent | `parent` is present | `parent` is present |
 | best and worst of a generation, fitness colour and curve | always, ordered by `run.fitness.direction` | always, by maximisation |
-| map, field, summary | always | always |
+| joint map and streamlines | always | always |
 
 When a feature is hidden, the viewer says so in the panel of the selected individual
 rather than showing an empty panel, as it does today for a run without a recorded parent;

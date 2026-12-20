@@ -27,38 +27,15 @@ Each page view is one recorded run (task, algorithm, seed):
   isotropic, with a bandwidth of 1.35 times the mean of the two cell sides of a 22 x 22
   grid over the decluttered display coordinates; in an elongated map it therefore covers
   more of these cells along the shorter axis than along the longer one. This
-  display-coordinate grid is not the field grid below, which is laid over the UMAP
-  coordinates.
-- **Displacement field (computed, not displayed):** the viewer no longer draws the cell grid with
-  arrows, but the pipeline still computes it and the run JSON still carries it. Consecutive generations are paired by uniform optimal transport
-  in the 2D map; each displacement is anchored at its midpoint and averaged per cell of a
-  22 x 22 grid over the extent of the UMAP coordinates. Evidence tiers, each contained in
-  the previous one: supported cells (at least one displacement; `supported_cells` in the
-  run JSON, "supported, not eligible" in the viewer when a cell reaches no higher tier);
-  eligible cells (at least 10 displacements from at least 5 transitions); stable cells
-  (circular block bootstrap of 5-transition blocks, 500 resamples drawn with
-  `numpy.random.default_rng(20260714 + seed)`, where `seed` is the seed of the run, as in
-  the dissertation pipeline; the lower 2.5th percentile of the projections on the
-  observed direction is positive, at least 95% of the projections are positive, and the
-  95th percentile of the angular deviation is at most 45 degrees). A resample in which the
-  cell receives no displacement has no mean vector and is left out of all three
-  statistics, so the 95% fraction is taken over the non-empty resamples. A non-empty
-  resample whose mean vector is exactly zero has a projection of zero, which counts as a
-  failure in the 95% fraction and enters the 2.5th percentile, but has no angle and is left
-  out of the angular percentile. Both rules are those of `bootstrap_cell_uncertainty` in
-  `src/visualizations/field_postmatching_audit.py` of beyond-fitness-curves, which treats
-  a mean vector shorter than 1e-15 as zero; no non-empty resample of the 63 runs, in any
-  period, has a mean vector shorter than 1e-15. The dissertation applies the bootstrap to
-  the whole run only; the viewer applies the same test, with the same seed, to the early,
-  middle and late periods. The displacement count, the number of transitions and the mean
-  vector of a cell use all its displacements; the disagreement, 1 minus the mean resultant
-  length of the unit directions, uses only the displacements of non-zero length, since a
-  zero displacement has no direction.
+  display-coordinate grid is not the cell grid of the field in
+  [docs/method.md](docs/method.md), which is laid over the UMAP coordinates.
+- **What the pipeline also computes:** the viewer does not draw the displacement field, the
+  evidence tiers (supported, eligible and stable cells), the bootstrap or the summary
+  statistics, but the pipeline computes them and the run JSON carries them. They are
+  described in [docs/method.md](docs/method.md). The streamlines drawn over the map are the
+  only view of the field.
 - **Periods:** the whole run, or the early, middle and late transitions (27, 26, 26). The
   streamlines of the map are those of the selected period.
-- **Summary (computed, not displayed):** the run JSON carries the mean displacement, the
-  spread, the fraction of the field cells that contain a projected individual (map occupied)
-  and the numbers of supported, eligible and stable cells. The viewer does not show them.
 - **Colour:** generation (viridis) or fitness rank over the whole run (top 30% in greens,
   the rest in reds). Equal fitness values share the mean of the ranks they occupy.
 - **Selected individual:** clicking a marker shows its fitness, its rank in the generation

@@ -340,8 +340,7 @@
   $effect(() => { viewHash; untrack(() => { if (copyMsg) copyMsg = ""; }); });
 
   // Export (export.js, figure.js): a figure of the joint map as SVG, drawn by the same paint
-  // function as the canvas through svgctx.js, or as PNG at 3 times the resolution; and the summary
-  // of the periods as CSV.
+  // function as the canvas through svgctx.js, or as PNG at 3 times the resolution.
   let exportMsg = $state("");
   const PNG_SCALE = 3;
   async function exportFile(what) {
