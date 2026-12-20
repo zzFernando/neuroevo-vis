@@ -122,6 +122,21 @@ versions of Python, numpy, scipy, umap-learn and numba in `provenance.software`.
 coordinates may differ between library versions and platforms, so a field is reproduced
 exactly only under the same versions (run-format.md, Section 4.5).
 
+**Variability under the UMAP random state.** The published runs all use `random_state` 42. To
+measure how much the cell counts depend on that choice, six SimpleGA runs (Make Moons and
+MNIST 784-16-10, seeds 42, 7 and 123) and one MNIST OpenES run (seed 42) were rebuilt with 20
+random states each, the published one included, with every other parameter at its default
+(`analysis/umap_seed_sensitivity.py`, issue #137). For the whole run, the standard deviation of
+the supported cells was 5% to 8% of the mean on the SimpleGA runs, that of the eligible cells
+3% to 8%, and that of the stable cells 11% to 19%; for example, Make Moons seed 42 gave 184 to
+228 supported, 101 to 119 eligible and 32 to 55 stable cells (published: 208, 107 and 42). The
+per-period counts vary by a similar proportion, and the ordering of the three periods by a
+given count is not preserved across random states, so a comparison between periods that rests
+on a difference of a few cells should not be read as a property of the run. In the OpenES run
+the eligible cells numbered 0 to 6 (published: 4) and equalled the stable cells in all 20
+states. These figures describe the sensitivity to the random state on these seven runs only;
+they are not confidence intervals for the counts.
+
 The minimum sizes follow from the pipeline (run-format.md, Section 3). A run needs at least
 4 generations (3 transitions, one per period) and at least 2 individuals per generation,
 and `T × N` must exceed `n_neighbors`. With the default parameters, a run of fewer than 6
