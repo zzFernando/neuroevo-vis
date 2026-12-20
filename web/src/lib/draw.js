@@ -138,10 +138,10 @@ function drawStreamlines(ctx, D, m, win, dark) {
       ctx.beginPath(); ctx.moveTo(m.X(line[q - 1][0]), m.Y(line[q - 1][1])); ctx.lineTo(m.X(line[q][0]), m.Y(line[q][1])); ctx.stroke();
     }
   }
-  // direction: a chevron every 44 px along each line, pointing along the mean displacement
+  // direction: a chevron every 56 px along each line, pointing along the mean displacement
   const size = 3.6;
   for (const line of lines) {
-    for (const k of chevronMarks(line, m, 44)) {
+    for (const k of chevronMarks(line, m, 56)) {
       ctx.strokeStyle = `rgba(${rgb},${Math.min(1, alpha(k.s) + 0.2)})`;
       const tx = k.x + k.ux * size, ty = k.y + k.uy * size, bx = k.x - k.ux * size, by = k.y - k.uy * size;
       ctx.beginPath();
