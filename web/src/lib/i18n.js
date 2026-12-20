@@ -18,8 +18,6 @@ export const T = {
     timeline: "Linha do tempo", fitness: "Fitness ao longo das gerações", best: "melhor", mean: "média",
     generation: g => `Geração ${g}`, generationLabel: "Geração", of: "de",
     play: "Reproduzir", pause: "Pausar", speed: "Velocidade", spaceKey: "Espaço",
-    kpi: { mean_displacement: "Deslocamento médio", spread: "Espalhamento" },
-    kpiHelp: { mean_displacement: "por par, entre gerações vizinhas (unidades do mapa)", spread: "raio RMS em torno do centro, médio nas gerações" },
     legendGen: "primeira → última geração", legendFitRed: "70% restantes", legendFitGreen: "30% melhores",
     pickLabel: "Indivíduo nº", pickGo: "Selecionar", pickHint: (g, n) => `da geração ${g}, de 1 a ${n}`,
     sel: {
@@ -121,7 +119,6 @@ export const T = {
       "O resultado depende da projeção UMAP e do custo usados; é um resumo retrospectivo, calculado depois da execução inteira.",
       "As linhas de fluxo são um resumo regional suavizado, desenhado só para apresentação. Uma região cruzada em sentidos opostos em momentos diferentes aparece com fluxo fraco na execução inteira; os períodos mostram isso.",
       "Cada execução tem seu próprio UMAP, ajustado só a ela: posições, distâncias e direções nos mapas de execuções diferentes não são comparáveis.",
-      "Os cartões do resumo, acima do mapa, descrevem a execução inteira, qualquer que seja o período escolhido.",
     ],
     about: "Execuções registradas da dissertação “Beyond Fitness Curves” (UFRGS/PPGC), com 50 indivíduos por geração. As tarefas 2D usam uma rede 2→16→1 sem bias (48 pesos). No MNIST a rede é 784→16→10 (12.704 pesos) ou 784→4→10 (3.176), sem bias, e a fitness é o negativo da entropia cruzada. Mutação baixa (σ = 0,003) e alta (σ = 1,0) vêm dos blocos de descoberta do diagnóstico de mutação. UMAP conjunto (15 vizinhos, min_dist 0,1, seed 42). Fluxo: kernel gaussiano ponderado pelo suporte, banda de 1,35 vezes o lado médio dos quadrados de uma grade 22 × 22 sobre as coordenadas de exibição. Declutter hexagonal simplificado. Mapa e linhas de fluxo são pré-calculados; a avaliação MNIST do indivíduo escolhido é feita no navegador.",
     links: "Dissertação e código",
@@ -146,8 +143,6 @@ export const T = {
     timeline: "Timeline", fitness: "Fitness across generations", best: "best", mean: "mean",
     generation: g => `Generation ${g}`, generationLabel: "Generation", of: "of",
     play: "Play", pause: "Pause", speed: "Speed", spaceKey: "Space",
-    kpi: { mean_displacement: "Mean displacement", spread: "Spread" },
-    kpiHelp: { mean_displacement: "per pair, between consecutive generations (map units)", spread: "RMS radius around the centroid, averaged over generations" },
     legendGen: "first → last generation", legendFitRed: "remaining 70%", legendFitGreen: "top 30%",
     pickLabel: "Individual no.", pickGo: "Select", pickHint: (g, n) => `of generation ${g}, from 1 to ${n}`,
     sel: {
@@ -249,7 +244,6 @@ export const T = {
       "The result depends on the UMAP projection and cost used; it is a retrospective summary computed after the whole run.",
       "The streamlines are a smoothed regional summary, drawn for presentation only. A region crossed in opposite directions at different times shows a weak flow over the whole run; the periods show it.",
       "Each run has its own UMAP, fitted to that run only: positions, distances and directions in the maps of different runs are not comparable.",
-      "The summary cards above the map describe the whole run, whichever period is selected.",
     ],
     about: "Recorded runs of the dissertation “Beyond Fitness Curves” (UFRGS/PPGC), with 50 individuals per generation. The 2D tasks use a 2→16→1 network without biases (48 weights). On MNIST the network is 784→16→10 (12,704 weights) or 784→4→10 (3,176), without biases, and fitness is negative cross-entropy. Low (σ = 0.003) and high (σ = 1.0) mutation come from the discovery blocks of the mutation diagnostic. Joint UMAP (15 neighbours, min_dist 0.1, seed 42). Flow: support-weighted Gaussian kernel, bandwidth 1.35 times the mean side of the squares of a 22 × 22 grid over the display coordinates. Simplified hexagonal decluttering. The map and the streamlines are precomputed; the MNIST evaluation of a selected individual runs in the browser.",
     links: "Dissertation and code",
