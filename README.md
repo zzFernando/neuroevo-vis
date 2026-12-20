@@ -229,10 +229,22 @@ installs as version `0.0.0+unknown`. The dependencies of `pyproject.toml` pin nu
 and umap-learn to the exact versions under which the published data were computed, and give
 ranges for scipy (`>=1.17,<1.18`), numba (`>=0.60,<1`) and jsonschema. The published data are
 reproduced with the pixi environment (`pixi run build-data`), not with an installation of the
-package. On macOS arm64, the example run below, built by the package installed from PyPI wheels,
-had a different joint UMAP from the same run built with pixi, also after numba, llvmlite and
-pynndescent were set to the versions of the pixi environment; the cause of the difference has
-not been established. `validate` prints every error and warning and exits with
+package. The joint UMAP differs between the pixi environment and an installation from PyPI
+wheels (issue #136). On macOS arm64 the difference was measured as follows. It does not depend
+on the numba threading layer or on the thread counts, and pynndescent is not involved for runs
+of fewer than 4096 points, where umap-learn computes exact neighbours. It already appears in the
+float32 neighbour distances, which differ by about one unit in the last place between the
+OpenBLAS builds bundled in the wheels and the one of the pixi environment, and it appears again
+in the graph and the layout computed by numba and llvmlite, whose versions available as wheels
+differed from those of the pixi environment (numba 0.62.1 and llvmlite 0.45.1 against 0.64.0 and
+0.46.0). For the run moons_ga_42, the pixi environment reproduces the published data, with 208
+supported, 107 eligible and 42 stable cells, and the wheels gave 197, 115 and 37. Pinning the
+Python packages alone therefore does not remove the difference, because the numerical libraries
+are not Python packages of the lock; the published data are reproduced only with the pixi
+environment. The attribution to the BLAS build and to the numba and llvmlite versions was not
+isolated, since numba 0.64.0 could not be installed from wheels on the machine used, and Linux
+was not tested. The variability of the field under the UMAP random state is measured in #137.
+`validate` prints every error and warning and exits with
 status 1 when there is an error. `build` validates the run first, computes the field with the
 dissertation defaults unless the manifest overrides a parameter, checks its output against the
 schema and the invariants of the specification, and writes nothing if either check fails. The
