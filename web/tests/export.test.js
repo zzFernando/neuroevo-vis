@@ -136,3 +136,24 @@ test("a long run label is wrapped within the figure width and cut after three li
     }
   }
 });
+
+test("chevrons follow a line in its order, at a regular arc length", async () => {
+  const { chevronMarks } = await import("../src/lib/draw.js");
+  const m = { X: (x) => x, Y: (y) => y };
+  const line = [[0, 0, 1], [60, 0, 1], [60, 60, 1]];
+  const marks = chevronMarks(line, m, 40);
+  assert.deepEqual(marks.map((k) => [k.x, k.y]), [[20, 0], [60, 0], [60, 40]]);
+  assert.deepEqual([marks[0].ux, marks[0].uy], [1, 0]);
+  assert.deepEqual([marks[2].ux, marks[2].uy], [0, 1]);
+  assert.deepEqual(chevronMarks(line.slice().reverse(), m, 40)[0].uy, -1);
+});
+
+test("the exported figure carries chevrons and the direction legend", () => {
+  const o = { gen: 0, color: "gen", win: "all", markers: "hex", flow: true, dark: false, bg: "#fff", sel: null };
+  const spec = { D: fixture, o, t, runLabel: "run" }, layout = figureLayout(spec), ctx = svgContext(layout.width, layout.height);
+  paintFigure(ctx, spec);
+  assert.ok(String(ctx).includes(t.legendFlow.split(":")[0]));
+  assert.ok(layout.notes.join(" ").includes("Chevrons"));
+  const off = figureLayout({ ...spec, o: { ...o, flow: false } });
+  assert.ok(!off.notes.join(" ").includes("Chevrons"));
+});

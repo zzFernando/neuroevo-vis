@@ -47,7 +47,8 @@ export function figureLayout({ D, o, t, runLabel }) {
   if (o.markers === "hex" && o.flow) parts.push(t.flow);
   const details = wrap(parts.join(" · "), 12);
   if (o.sel) details.push(t.exp.selected(t.sel.individual(o.sel.i, o.sel.g)));
-  const notes = wrap(t.exp.limits, 11), run = runLines(runLabel);
+  const flowNote = o.markers === "hex" && o.flow ? wrap(t.legendFlow, 11) : [];
+  const notes = [...flowNote, ...wrap(t.exp.limits, 11)], run = runLines(runLabel);
   const detailsTop = MARGIN + 48 + 16 * (run.length - 1);
   const header = detailsTop - 14 + 16 * details.length;
   const panelTop = header + 10, legendTop = panelTop + PANEL + 16;
