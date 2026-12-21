@@ -1,6 +1,7 @@
 <script>
   import { wideLayout } from "./device.js";
   import { confCell, divColor } from "./mnist.js";
+  import { confusionRows } from "./canvasText.js";
 
   let { D, w, data, ev, t, dark, side = false } = $props();
   const s = $derived(t.sel), m = $derived(t.mnist), hid = $derived(D.hid);
@@ -90,7 +91,12 @@
     <div>
       <h3 class="font-semibold">{m.confusion}</h3>
       <p class="text-sm muted mb-2">{m.confSub}</p>
-      <canvas bind:this={confEl} class="w-full max-w-md rounded-xl p-2" style="background:var(--canvas);border:1px solid var(--line)"></canvas>
+      <canvas bind:this={confEl} role="img" aria-label={t.canvasText.conf} class="w-full max-w-md rounded-xl p-2" style="background:var(--canvas);border:1px solid var(--line)"></canvas>
+      <table class="sr-only">
+        <caption>{t.canvasText.confCaption}</caption>
+        <thead><tr><th scope="col">{t.canvasText.trueDigit}</th>{#each confusionRows(ev.conf)[0] as _, c}<th scope="col">{t.canvasText.answer} {c}</th>{/each}</tr></thead>
+        <tbody>{#each confusionRows(ev.conf) as row, r}<tr><th scope="row">{r}</th>{#each row as v}<td>{v}</td>{/each}</tr>{/each}</tbody>
+      </table>
     </div>
     <div>
       <div class="flex items-center justify-between mb-1">
