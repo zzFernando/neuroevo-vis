@@ -507,11 +507,10 @@
   // animated flow on its own canvas, above the map; the map is not redrawn per frame
   $effect(() => {
     if (!mapEl || !flowEl) return;
-    const ctl = startFlow(flowEl, mapEl, () => ({ D, geo: mapGeo, win, dark, on: flow && markers === "hex" }));
+    const ctl = untrack(() => startFlow(flowEl, mapEl, () => ({ D, geo: mapGeo, win, dark, on: flow && markers === "hex" })));
     flowCtl = ctl;
     return () => { ctl.stop(); flowCtl = null; };
   });
-  $effect(() => { D; win; dark; flow; markers; flowCtl?.update(); });
   function renderCurve() { if (D && curveEl) curveGeo = drawCurve(curveEl, D, { gen, axisName: curveAxisName(D, t), line: dark ? "rgba(255,255,255,.1)" : "#d8d4ca", muted: dark ? "#8a919c" : "#6f6b60", fg: dark ? "#eef1f5" : "#14130f" }); }
   $effect(renderMap);
   $effect(renderCurve);
@@ -524,11 +523,10 @@
   }
   $effect(() => {
     if (!compare || !mapElB || !flowElB) return;
-    const ctl = startFlow(flowElB, mapElB, () => ({ D: DB, geo: mapGeoB, win, dark, on: flow && markers === "hex" }));
+    const ctl = untrack(() => startFlow(flowElB, mapElB, () => ({ D: DB, geo: mapGeoB, win, dark, on: flow && markers === "hex" })));
     flowCtlB = ctl;
     return () => { ctl.stop(); flowCtlB = null; };
   });
-  $effect(() => { compare; DB; win; dark; flow; markers; flowCtlB?.update(); });
   function renderCurveB() { if (compare && DB && curveElB) curveGeoB = drawCurve(curveElB, DB, { gen: genB, axisName: curveAxisName(DB, t), line: dark ? "rgba(255,255,255,.1)" : "#d8d4ca", muted: dark ? "#8a919c" : "#6f6b60", fg: dark ? "#eef1f5" : "#14130f" }); }
   $effect(renderMapB);
   $effect(renderCurveB);
