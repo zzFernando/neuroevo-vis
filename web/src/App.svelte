@@ -824,7 +824,6 @@
         <p>
           {t.companion} <i>Beyond Fitness Curves</i> (UFRGS/PPGC, 2026):
           <a class="underline" href="https://github.com/zzFernando/beyond-fitness-curves" target="_blank" rel="noopener">beyond-fitness-curves</a> ·
-          <a class="underline" href="https://doi.org/10.5281/zenodo.24443810" target="_blank" rel="noopener">Zenodo</a> ·
           <a class="underline" href="https://kavinsky.net" target="_blank" rel="noopener">kavinsky.net</a>
         </p>
       </footer>
