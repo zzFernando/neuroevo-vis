@@ -4,7 +4,7 @@
   // lg they are in the footer), and the language and theme buttons. The heading's accessible name
   // also carries the method's name, shown in the browser tab and the reading guide.
   import logo from "../logo.svg";
-  let { t, lang = $bindable(), dark = $bindable(), compare = $bindable(false), copy = false, oncopylink, copyMsg = "" } = $props();
+  let { t, standalone = false, lang = $bindable(), dark = $bindable(), compare = $bindable(false), copy = false, oncopylink, copyMsg = "" } = $props();
 </script>
 
 <header class="viewer-header flex flex-nowrap items-center justify-between gap-x-2 gap-y-1 lg:gap-6 mb-1 lg:mb-3">
@@ -13,11 +13,11 @@
     <span>neuroevo-vis</span>
   </h1>
   <div class="order-2 lg:order-none flex items-center gap-1.5 lg:gap-2 shrink-0">
-    <button type="button" class="card hdr-btn" aria-pressed={compare}
+    {#if !standalone}<button type="button" class="card hdr-btn" aria-pressed={compare}
       style={compare ? "border-color:var(--accent);color:var(--accent)" : ""}
       onclick={() => (compare = !compare)}>
       <svg class="hdr-ic max-sm:hidden" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M12 4v16" /></svg>
-      {compare ? t.compare.exit : t.compare.button}</button>
+      {compare ? t.compare.exit : t.compare.button}</button>{/if}
     {#if copy}
       <span class="copy-status text-xs muted max-w-64 text-right leading-snug" role="status" aria-live="polite">{copyMsg}</span>
       <button type="button" class="card hdr-btn" onclick={oncopylink}>

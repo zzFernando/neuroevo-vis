@@ -1,25 +1,20 @@
-"""Serve files from a built run to the browser on the loopback interface."""
+"""Serve a built run, and the viewer of the package, to the browser on the loopback interface."""
 
 import json
+import mimetypes
 import re
 import sys
 import webbrowser
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import quote, unquote, urlencode, urlsplit
 
-from neuroevo_vis import __version__
-
-PRODUCTION = "https://kavinsky.net/neuroevo-vis"
-STAGING = "https://kavinsky-net-staging.web.app/neuroevo-vis"
-
-
-def default_viewer(version):
-    """A release candidate or a development build matches the viewer on staging, not production."""
-    return STAGING if re.search(r"(rc|\.dev)[0-9]+", version) else PRODUCTION
-
-
-VIEWER = default_viewer(__version__)
+# The built viewer (web/dist built with `npm run build:package`) is package data of neuroevo_vis.
+VIEWER_DIR = Path(__file__).resolve().parent / "viewer"
+VIEWER_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+                ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".json": "application/json",
+                ".png": "image/png", ".ico": "image/x-icon", ".woff2": "font/woff2", ".map": "application/json"}
 VIEWER_ORIGINS = {"https://kavinsky.net", "https://kavinsky-net-staging.web.app"}
 LOCAL_ORIGIN = re.compile(r"http://(?:localhost|127\.0\.0\.1)(?::[0-9]{1,5})?")
 PREVIEW_ORIGIN = re.compile(r"https://kavinsky-net-staging--pr-[0-9]+-[a-z0-9]+\.web\.app")
@@ -40,9 +35,28 @@ def viewer_url(address):
     return url
 
 
+def viewer_files(directory=None):
+    """The files of the viewer bundled with the package, by URL path ("/" is its index.html).
+    Raises ValueError when the installation has none, as in a development checkout."""
+    directory = (VIEWER_DIR if directory is None else directory).resolve()
+    if not (directory / "index.html").is_file():
+        raise ValueError(f"{directory}: this installation has no bundled viewer. Install a release of "
+                         "neuroevo-vis, build it in a checkout with `cd web && npm ci && npm run build:package`, "
+                         "or give a hosted viewer with --viewer")
+    files = {}
+    for path in sorted(directory.rglob("*")):
+        if path.is_symlink() or not path.is_file():
+            continue
+        files["/" + path.relative_to(directory).as_posix()] = path
+    files["/"] = directory / "index.html"
+    return files
+
+
 class RunHandler(SimpleHTTPRequestHandler):
-    def __init__(self, *args, files, **kwargs):
+    def __init__(self, *args, files, static=(), **kwargs):
         self.files = files
+        # translated paths of the viewer, served with their own content type
+        self.static_paths = {str(files[p]) for p in static if p in files}
         super().__init__(*args, **kwargs)
 
     def end_headers(self):
@@ -81,6 +95,10 @@ class RunHandler(SimpleHTTPRequestHandler):
         return super().send_head()
 
     def guess_type(self, path):
+        # The files of a run are read by the viewer as bytes or text, whatever their name; a nosniff
+        # response needs the right type only for the files of the viewer itself.
+        if str(path) in self.static_paths:
+            return VIEWER_TYPES.get(Path(path).suffix.lower()) or mimetypes.guess_type(str(path))[0] or "application/octet-stream"
         return "application/octet-stream"
 
     def translate_path(self, path):
@@ -112,16 +130,28 @@ def built_files(directory):
     return path.name, files
 
 
-def view(directory, no_browser, viewer=VIEWER):
-    destination = viewer_url(viewer)
+def view(directory, no_browser, viewer=None):
+    """Serve the run of directory. Without viewer, the viewer of the package is served from the same
+    origin, so that nothing leaves the computer; with viewer, a hosted viewer reads the run from here."""
+    destination = viewer_url(viewer) if viewer is not None else None
+    static = viewer_files() if viewer is None else {}
     name, files = built_files(directory.resolve())
-    with ThreadingHTTPServer(("127.0.0.1", 0), partial(RunHandler, files=files)) as server:
-        source = f"http://127.0.0.1:{server.server_port}/{quote(name)}"
-        address = destination._replace(fragment=urlencode({"url": source})).geturl()
+    files = {**files, **static}
+    with ThreadingHTTPServer(("127.0.0.1", 0), partial(RunHandler, files=files, static=static)) as server:
+        origin = f"http://127.0.0.1:{server.server_port}"
+        source = f"{origin}/{quote(name)}"
+        fragment = urlencode({"url": source})
+        address = (f"{origin}/#{fragment}" if destination is None
+                   else destination._replace(fragment=fragment).geturl())
         print(address, flush=True)
-        print(f"Serving {name} on 127.0.0.1:{server.server_port}. The browser reads the run from this "
-              "computer: if it asks for access to devices on the local network, allow it. Press Ctrl+C to stop.",
-              file=sys.stderr, flush=True)
+        if destination is None:
+            print(f"Serving the viewer and {name} on 127.0.0.1:{server.server_port}. The page and the run come "
+                  "from this computer and need no network access. Press Ctrl+C to stop.",
+                  file=sys.stderr, flush=True)
+        else:
+            print(f"Serving {name} on 127.0.0.1:{server.server_port}. The hosted viewer reads the run from this "
+                  "computer: if the browser asks for access to devices on the local network, allow it. "
+                  "Press Ctrl+C to stop.", file=sys.stderr, flush=True)
         if not no_browser:
             webbrowser.open(address)
         try:

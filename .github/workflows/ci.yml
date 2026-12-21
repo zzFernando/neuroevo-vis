@@ -40,7 +40,19 @@ jobs:
       - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
         with:
           python-version: ${{ matrix.python-version }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: web/package.json
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build the viewer of the package
+        working-directory: web
+        run: |
+          npm ci
+          npm run build:package
       - name: Build the sdist and the wheel
+        env:
+          NEUROEVO_VIS_REQUIRE_VIEWER: "1"  # fail when the viewer is missing from the package
         run: |
           python3 -m venv "$RUNNER_TEMP/build-env"
           "$RUNNER_TEMP/build-env/bin/pip" install --quiet build
@@ -74,6 +86,9 @@ jobs:
           assert not package.is_relative_to(checkout), f"imported from the checkout: {package}"
           schema = json.loads((checkout / "src" / "neuroevo_vis" / "run.schema.json").read_text())
           assert json.loads((package / "run.schema.json").read_text()) == schema, "packaged schema differs"
+          viewer = package / "viewer"
+          assert (viewer / "index.html").is_file(), "the viewer is missing from the package"
+          assert not (viewer / "data").exists() and not any(viewer.rglob("*.w.bin")), "published runs or weights in the package"
           rid = json.loads(Path("toy-run/run.json").read_text())["id"]
           run = json.loads(Path(sys.argv[1], f"{rid}.json").read_text())
           jsonschema.Draft202012Validator(schema).validate(run)
@@ -93,6 +108,15 @@ jobs:
             venv-$kind/bin/neuroevo-vis validate toy-run
             venv-$kind/bin/neuroevo-vis build toy-run --out "out-$kind"
             venv-$kind/bin/python check.py "out-$kind" "$wheel"
+            # the viewer and the run are served from one local origin
+            venv-$kind/bin/neuroevo-vis view "out-$kind" --no-browser > "view-$kind.out" 2> "view-$kind.err" &
+            server=$!
+            for _ in $(seq 50); do test -s "view-$kind.out" && break; sleep 0.2; done
+            address="$(head -n 1 "view-$kind.out")"
+            origin="${address%%/#*}"
+            curl -fsS "$origin/" | grep -q 'id="app"'
+            curl -fsS "${origin}/$(basename out-$kind/*.json)" > /dev/null
+            kill "$server"
           done
 
   web:

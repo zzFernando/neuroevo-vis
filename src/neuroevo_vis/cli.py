@@ -3,8 +3,9 @@
     neuroevo-vis validate RUN          # RUN is a run.json manifest or the folder that holds it
     neuroevo-vis build RUN --out DIR   # writes DIR/<id>.json and its side files
 
-    neuroevo-vis view DIR [--viewer URL]  # serves the built output on loopback; a recorded
-                                          # run is built first into a temporary folder
+    neuroevo-vis view DIR [--viewer URL]  # serves the viewer of the package and the built output
+                                          # on loopback; a recorded run is built first into a
+                                          # temporary folder; --viewer URL uses a hosted viewer
 
 The input format, the validation rules V1 to V23 and W1 to W6, the output format (version
 1.1.0) and its invariants are specified in docs/run-format.md. The field is computed with
@@ -712,7 +713,10 @@ def _checked(run, data_dir):
 
 
 def _view(args):
-    view.viewer_url(args.viewer)
+    if args.viewer is None:
+        view.viewer_files()  # fail before a recorded run is built when the package has no viewer
+    else:
+        view.viewer_url(args.viewer)
     try:
         view.built_files(args.directory.resolve())
     except ValueError:
@@ -740,11 +744,13 @@ def main(argv=None):
     b.add_argument("run", type=Path, help="run.json manifest, or the folder that holds it")
     b.add_argument("--data-dir", type=Path, help="folder of the files the manifest names (default: its own folder)")
     b.add_argument("--out", type=Path, required=True, help="output folder of <id>.json and its side files")
-    v = sub.add_parser("view", help="serve a built run on loopback and open the viewer", epilog=STEPS,
+    v = sub.add_parser("view", help="serve the viewer and a built run on loopback and open it", epilog=STEPS,
                        formatter_class=argparse.RawDescriptionHelpFormatter)
     v.add_argument("directory", type=Path, nargs="?", default=Path("."),
                    help="output folder of neuroevo-vis build, or the folder of a recorded run (default: .)")
-    v.add_argument("--viewer", metavar="URL", default=view.VIEWER, help="viewer address (default: %(default)s)")
+    v.add_argument("--viewer", metavar="URL", default=None,
+                   help="open a hosted viewer (for example https://kavinsky.net/neuroevo-vis) that reads the run "
+                        "from this computer, instead of the viewer served from the package")
     v.add_argument("--no-browser", action="store_true", help="print the viewer address without opening it")
     args = ap.parse_args(argv)
 

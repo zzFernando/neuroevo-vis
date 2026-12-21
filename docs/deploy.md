@@ -77,9 +77,10 @@ commit and data tag).
    file then names the release.
 6. **PyPI:** when <https://kavinsky.net/neuroevo-vis/VERSION> names the release, run
    the PyPI workflow (`pypi.yml`) with `version` set to its tag and `kind` set to `final`.
-   It checks that the tag is a promoted release and that production serves it (the `view`
-   command of a final release opens the production viewer), builds the sdist and the wheel
-   from the tag, checks that their version is the tag, and publishes them to
+   It checks that the tag is a promoted release and that production serves it, builds the
+   viewer of the package (`npm ci` and `npm run build:package` in `web/`), builds the sdist
+   and the wheel from the tag with `NEUROEVO_VIS_REQUIRE_VIEWER=1`, so that a build without
+   the viewer fails, checks that their version is the tag, and publishes them to
    <https://pypi.org/project/neuroevo-vis/> by trusted publishing, in the GitHub
    environment `pypi`. Only promoted releases reach PyPI as final versions. A change to the
    package alone creates no release (step 2), so it is published with the next promoted
@@ -87,8 +88,11 @@ commit and data tag).
    run the PyPI workflow with `version` set to its tag and `kind` set to `rc`. It
    publishes `<version>rcN`, where N is one more than the candidates of that version
    already on PyPI, from the same commit. pip installs a candidate only when asked
-   (`pip install --pre neuroevo-vis`, or `neuroevo-vis==<version>rcN`), and the `view`
-   command of a candidate or of a development build opens the staging viewer by default.
+   (`pip install --pre neuroevo-vis`, or `neuroevo-vis==<version>rcN`). Every version of the
+   package, candidate or final, serves the viewer built into it with `neuroevo-vis view`, so
+   the command no longer depends on the viewer deployed to staging or production; a hosted
+   viewer is used only with `--viewer`. The built viewer holds no published runs and no
+   weights, and adds a few hundred kilobytes to the wheel.
 7. **Rollback:** promote the previous version (Promote with `version` set to it) and
    merge the pull request that the sync opens for it in kavinsky.net. It becomes the latest
    release, so the daily sync keeps proposing it. PyPI keeps every published version; a
@@ -112,7 +116,9 @@ builds therefore pass `base: /neuroevo-vis/` to the `build-site` action, which s
 `VITE_BASE` and makes Vite emit absolute asset URLs. Data and weights keep relative URLs and
 still resolve through the `<base>` element. Local builds, `vite dev`, `vite preview` and the
 smoke tests leave `VITE_BASE` unset and serve at `/`. A host that serves the release build
-under another prefix must set `base` to that prefix.
+under another prefix must set `base` to that prefix. The viewer of the Python package is a
+separate build (`vite build --mode standalone`, `npm run build:package`) with relative
+URLs, written to `src/neuroevo_vis/viewer/`; it is not deployed to Firebase.
 
 ## The former path
 

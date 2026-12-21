@@ -59,6 +59,12 @@ export const T = {
       noWeights: "Os pesos deste indivíduo não estão acessíveis agora; a fitness, a posição e o pai registrado continuam disponíveis.",
       evalFail: "A avaliação deste indivíduo no navegador falhou; a fitness, a posição e o pai registrado continuam disponíveis. Selecione-o de novo para tentar outra vez.",
     },
+    standalone: {
+      noRun: "Nenhuma execução aberta",
+      empty: "Este visualizador acompanha o pacote neuroevo-vis e não traz as execuções publicadas. Abra uma execução com os botões ao lado, solte seus arquivos na página ou use neuroevo-vis view PASTA, que abre a execução construída. Os arquivos são lidos neste computador; nada é enviado.",
+      published: "Ver as execuções publicadas (kavinsky.net/neuroevo-vis)",
+      close: "Fechar a execução",
+    },
     local: {
       label: "Execução local", remote: "Execução de um endereço", open: "Abrir execução…", openFolder: "Abrir pasta…", opening: "Abrindo…",
       hint: "Escolha ou solte na página o JSON de uma execução com seus arquivos auxiliares, ou uma pasta. Os arquivos são lidos neste navegador; nada é enviado.",
@@ -242,6 +248,12 @@ export const T = {
       accHelp: "fraction of the 3,000 training examples classified correctly (8-bit weights)", quant: "Accuracy and matrix are computed in the browser from 8-bit weights; the fitness shown is the recorded one.",
       noWeights: "The weights of this individual are not reachable right now; fitness, rank and the recorded parent are still available.",
       evalFail: "The in-browser evaluation of this individual failed; fitness, rank and the recorded parent are still available. Select it again to retry.",
+    },
+    standalone: {
+      noRun: "No run open",
+      empty: "This viewer ships with the neuroevo-vis package and holds no published runs. Open a run with the buttons beside this panel, drop its files onto the page, or use neuroevo-vis view DIR, which opens the built run. The files are read on this computer; nothing is uploaded.",
+      published: "See the published runs (kavinsky.net/neuroevo-vis)",
+      close: "Close the run",
     },
     local: {
       label: "Local run", remote: "Run from an address", open: "Open run…", openFolder: "Open folder…", opening: "Opening…",

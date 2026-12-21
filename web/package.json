@@ -11,6 +11,7 @@
     "test": "node --test tests/*.test.js",
     "test:smoke": "node --test tests/smoke/viewer.test.js",
     "build": "vite build",
+    "build:package": "vite build --mode standalone",
     "preview": "vite preview",
     "test:smoke:update-desktop": "node tests/smoke/viewer.test.js --update-desktop"
   },

@@ -50,6 +50,15 @@ Each page view is one recorded run (task, algorithm, seed):
   applies the disk-loading checks, and shows the source address on the run card. The link
   retains that address and the view parameters. See [docs/run-format.md](https://github.com/zzFernando/neuroevo-vis/blob/main/docs/run-format.md)
   for hosting requirements and limits.
+- **The viewer of the package:** `neuroevo-vis view` serves a copy of the viewer that ships
+  in the wheel, built from the same release, and opens it with `#url=` set to the run on the
+  same local address, so it works offline. This copy holds no published runs and does not
+  request their catalogue. Without `#url=` it shows an empty state with Open run and Open
+  folder and a link to the published runs at <https://kavinsky.net/neuroevo-vis>; the
+  selectors of task, algorithm and seed and the comparison of two runs are not offered; and
+  closing a run returns to that empty state. Everything else (map, streamlines, individuals,
+  export, links to a view of a run opened from an address) behaves as described here. See
+  [docs/development.md](https://github.com/zzFernando/neuroevo-vis/blob/main/docs/development.md) for its build.
 - **Link to a view:** the fragment of the URL records the run, the generation, the period,
   the colour, the markers, the streamlines and the selected individual, for example
   `#run=moons_ga_7&gen=12&period=early&ind=10.4` (individuals numbered from 1, generations
