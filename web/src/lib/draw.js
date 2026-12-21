@@ -11,10 +11,10 @@ export function viridis(t) {
   const i = Math.min(VIR.length - 2, Math.floor(t));
   return `rgb(${lerp(hx(VIR[i]), hx(VIR[i + 1]), t - i)})`;
 }
-// fitness rank over the whole run: top 30% in greens, the rest in reds, darker at the extremes
+// fitness rank over the whole run: top 30% in oranges, the rest in blues, darker at the extremes
 export function fitColor(r) {
-  if (r >= 0.7) return `rgb(${lerp(hx("#a1d99b"), hx("#00441b"), (r - 0.7) / 0.3)})`;
-  return `rgb(${lerp(hx("#fcbba1"), hx("#67000d"), (0.7 - r) / 0.7)})`;
+  if (r >= 0.7) return `rgb(${lerp(hx("#fd8d3c"), hx("#a63603"), (r - 0.7) / 0.3)})`;
+  return `rgb(${lerp(hx("#6baed6"), hx("#084594"), (0.7 - r) / 0.7)})`;
 }
 
 export function fit(canvas) {

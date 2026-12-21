@@ -26,7 +26,7 @@
     {#if color === "gen"}
       <div class="flex flex-1 items-center gap-2"><span>{t.generation(0)}</span><span class="h-2.5 flex-1 rounded-full" style="background:linear-gradient(90deg,{stops((x) => viridis(x))})"></span><span>{t.generation(lastGen)}</span></div>
     {:else}
-      <div class="flex flex-1 items-center gap-2"><span>{t.legendFitRed}</span><span class="h-2.5 flex-1 rounded-full" style="background:linear-gradient(90deg,{stops((x) => fitColor(x * 0.69), 6)},{stops((x) => fitColor(0.71 + x * 0.29), 4)})"></span><span>{t.legendFitGreen}</span></div>
+      <div class="flex flex-1 items-center gap-2"><span>{t.legendFitRest}</span><span class="h-2.5 flex-1 rounded-full" style="background:linear-gradient(90deg,{stops((x) => fitColor(x * 0.69), 6)},{stops((x) => fitColor(0.71 + x * 0.29), 4)})"></span><span>{t.legendFitTop}</span></div>
     {/if}
     <button type="button" class="lg:hidden h-11 w-11 -mr-2 shrink-0 grid place-items-center rounded-full text-base" style="color:{info ? 'var(--accent)' : 'var(--muted)'}"
       aria-expanded={info} aria-controls={subId} aria-label={t.mapInfo} onclick={() => (info = !info)}>ⓘ</button>

@@ -283,6 +283,18 @@
         "exclusiveMinimum": 0
       }
     },
+    "neighbourhood_preservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["trustworthiness", "continuity", "k", "sample_size", "sample_seed"],
+      "properties": {
+        "trustworthiness": {"type": "number", "minimum": 0, "maximum": 1},
+        "continuity": {"type": "number", "minimum": 0, "maximum": 1},
+        "k": {"type": "integer", "minimum": 2, "maximum": 2499},
+        "sample_size": {"type": "integer", "minimum": 5, "maximum": 5000},
+        "sample_seed": {"type": "integer", "minimum": 0}
+      }
+    },
     "parameters": {
       "$ref": "#/$defs/parameters"
     },

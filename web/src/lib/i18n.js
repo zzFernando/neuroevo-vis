@@ -18,7 +18,7 @@ export const T = {
     timeline: "Linha do tempo", curveAxis: (name, min) => (min ? `${name} (quanto menor, melhor)` : name), fitness: "Fitness ao longo das gerações", best: "melhor", mean: "média",
     generation: g => `Geração ${g}`, generationLabel: "Geração", of: "de",
     play: "Reproduzir", pause: "Pausar", speed: "Velocidade", spaceKey: "Espaço",
-    legendGen: "primeira → última geração", legendFlow: "Chevrons: sentido do deslocamento médio da população, das gerações iniciais para as finais. Na tela, pontos de luz tênues percorrem as linhas nesse sentido (apenas apresentação).", legendFitRed: "70% restantes", legendFitGreen: "30% melhores",
+    legendGen: "primeira → última geração", legendFlow: "Chevrons: sentido do deslocamento médio da população, das gerações iniciais para as finais. Na tela, pontos de luz tênues percorrem as linhas nesse sentido (apenas apresentação).", legendFitRest: "70% restantes", legendFitTop: "30% melhores",
     pickLabel: "Indivíduo nº", pickGo: "Selecionar", pickHint: (g, n) => `da geração ${g}, de 1 a ${n}`,
     sel: {
       title: "Indivíduo selecionado", empty: "Clique em um ponto do mapa conjunto para ver a rede e a tarefa que ele resolve.",
@@ -134,6 +134,9 @@ export const T = {
       dimension: "Dimensão do genoma",
       generator: "Gerador",
       libraries: "Bibliotecas registradas",
+      neighbourhood: ({ trustworthiness, continuity, k }) =>
+        `Preservação de vizinhança (k = ${k}) · Confiabilidade ${trustworthiness.toLocaleString("pt-BR", { minimumFractionDigits: 3, maximumFractionDigits: 3 })} · Continuidade ${continuity.toLocaleString("pt-BR", { minimumFractionDigits: 3, maximumFractionDigits: 3 })}.`,
+      neighbourhoodLimits: "A confiabilidade penaliza vizinhos introduzidos pelo mapa e a continuidade penaliza vizinhos perdidos. As medidas descrevem a vizinhança local, sem avaliar distâncias globais ou inferir linhagens.",
       parameters: "Parâmetros diferentes do padrão",
       defaultVal: "padrão",
       allDefaults: "Todos os parâmetros coincidem com os padrões.",
@@ -169,7 +172,7 @@ export const T = {
     timeline: "Timeline", curveAxis: (name, min) => (min ? `${name} (lower is better)` : name), fitness: "Fitness across generations", best: "best", mean: "mean",
     generation: g => `Generation ${g}`, generationLabel: "Generation", of: "of",
     play: "Play", pause: "Pause", speed: "Speed", spaceKey: "Space",
-    legendGen: "first → last generation", legendFlow: "Chevrons: direction of the mean displacement of the population, from earlier to later generations. On screen, faint highlights travel along the lines in that direction (presentation only).", legendFitRed: "remaining 70%", legendFitGreen: "top 30%",
+    legendGen: "first → last generation", legendFlow: "Chevrons: direction of the mean displacement of the population, from earlier to later generations. On screen, faint highlights travel along the lines in that direction (presentation only).", legendFitRest: "remaining 70%", legendFitTop: "top 30%",
     pickLabel: "Individual no.", pickGo: "Select", pickHint: (g, n) => `of generation ${g}, from 1 to ${n}`,
     sel: {
       title: "Selected individual", empty: "Click a point on the joint map to see its network and the task it solves.",
@@ -285,6 +288,9 @@ export const T = {
       dimension: "Genome dimension",
       generator: "Generator",
       libraries: "Recorded libraries",
+      neighbourhood: ({ trustworthiness, continuity, k }) =>
+        `Neighbourhood preservation (k = ${k}) · Trustworthiness ${trustworthiness.toFixed(3)} · Continuity ${continuity.toFixed(3)}.`,
+      neighbourhoodLimits: "Trustworthiness penalizes neighbours introduced by the map and continuity penalizes neighbours lost. These scores describe local neighbourhoods, with no assessment of global distances or lineage.",
       parameters: "Parameters differing from defaults",
       defaultVal: "default",
       allDefaults: "All parameters match the defaults.",

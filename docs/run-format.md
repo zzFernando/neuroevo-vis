@@ -572,6 +572,15 @@ proposes. The existing counts of `summary` remain those of `all`, so a 1.0.0 rea
 the same numbers as before. In `data-v2`, `moons_ga_42` has 18, 15 and 9 stable cells in
 the early, middle and late periods (17, 15 and 5 with the tiers of `data-v1`).
 
+**`neighbourhood_preservation`** is optional. It records `trustworthiness` and
+`continuity` in `[0, 1]`, the neighbourhood size `k` from `parameters.umap.n_neighbors`,
+the actual `sample_size` and the fixed `sample_seed` (42). The builder uses every point
+when `T × N ≤ 5000`. For larger runs, it selects 5000 generation-major indices without
+replacement using NumPy's `default_rng(sample_seed)` and sorts the indices before scoring.
+It omits the block when `2 × k ≥ sample_size`, since the normalization used by
+scikit-learn requires `k < sample_size / 2`. Earlier files remain valid without the
+block. See [Method, Section 2](method.md#2-pipeline) for interpretation.
+
 **`parameters`** records every pipeline parameter used. The dissertation default of each
 is listed; the tool uses these defaults unless the manifest overrides them.
 
