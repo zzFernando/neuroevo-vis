@@ -48,10 +48,13 @@ export function figureLayout({ D, o, t, runLabel }) {
   if (o.markers === "hex" && o.flow) parts.push(t.flow);
   const details = wrap(parts.join(" · "), 12);
   if (o.sel) details.push(t.exp.selected(t.sel.individual(o.sel.i, o.sel.g)));
+  const ancestryOn = !!(o.ancestry && o.sel && D.parent);
+  if (ancestryOn) parts.push(t.ancestry);
   const flowNote = o.markers === "hex" && o.flow ? wrap(t.legendFlow, 11) : [];
   const provLine = formatProvenanceLine(D, t);
   const provNote = provLine ? wrap(provLine, 11) : [];
-  const notes = [...flowNote, ...wrap(t.exp.limits, 11), ...provNote], run = runLines(runLabel);
+  const ancestryNote = ancestryOn ? wrap(t.legendAncestry, 11) : [];
+  const notes = [...flowNote, ...ancestryNote, ...wrap(t.exp.limits, 11), ...provNote], run = runLines(runLabel);
   const detailsTop = MARGIN + 48 + 16 * (run.length - 1);
   const header = detailsTop - 14 + 16 * details.length;
   const panelTop = header + 10, legendTop = panelTop + PANEL + 16;

@@ -88,7 +88,10 @@ padding with copies of individuals would be read as real individuals.
 create each individual from one sampled parent (in the dissertation, SimpleGA with a
 crossover rate of 0). Distribution-based algorithms (OpenES, CMA-ES, sep-CMA-ES) have no
 recorded parent and leave the array out. The viewer shows the parent and lets the user
-select it; it does not draw lineages over the map, and the field does not use the array.
+select it. On request (off by default) it also draws the recorded ancestry of the selected
+individual as one thin line through the positions of its ancestors; this line is the recorded
+parentage of that individual only, and the streamlines remain a regional summary, not
+trajectories of individuals. The field does not use the array.
 
 Any other array is ignored with warning W3. The dissertation bundle contains such arrays,
 listed below.

@@ -16,7 +16,7 @@
     t, D, grouped = false, local = null, opening = false, openError = null, onopenfiles, oncloselocal,
     copy = true, oncopylink, copyMsg = "", linkedLocal = false, onexport, exportMsg = "",
     task = $bindable(), algo = $bindable(), seed = $bindable(),
-    color = $bindable(), win = $bindable(), markers = $bindable(), flow = $bindable(),
+    color = $bindable(), win = $bindable(), markers = $bindable(), flow = $bindable(), ancestry = $bindable(),
   } = $props();
 
   const moons = $derived(task === "moons");
@@ -89,6 +89,14 @@
   <input type="checkbox" bind:checked={flow} class="peer sr-only" />
   <span class="track relative h-6 w-11 rounded-full transition" style="background:{flow ? 'var(--color-teal)' : 'var(--line)'}"><i class="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition" style="transform:translateX({flow ? 20 : 0}px)"></i></span>
 </label>
+{#if D?.parent}
+  <label class="switch flex items-center justify-between gap-3 text-sm font-medium cursor-pointer select-none">
+    <span>{t.ancestry}</span>
+    <input type="checkbox" bind:checked={ancestry} class="peer sr-only" />
+    <span class="track relative h-6 w-11 rounded-full transition" style="background:{ancestry ? 'var(--color-teal)' : 'var(--line)'}"><i class="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition" style="transform:translateX({ancestry ? 20 : 0}px)"></i></span>
+  </label>
+  <p class="text-xs muted leading-snug -mt-2">{t.ancestryHint}</p>
+{/if}
 
 <div class="copy-link space-y-1.5">
   {#if copy}<button type="button" class="card min-h-11 lg:min-h-9 px-3 py-1.5 text-sm" onclick={oncopylink}>{t.link.copy}</button>{/if}
