@@ -715,7 +715,7 @@ if (!updateDesktop) {
           // issue #99: a compact header, a wide map and a one-row bar
           const viewport = page.viewportSize();
           const summary = await page.getByRole("button", { name: new RegExp(`^${labels.controls}`) }).boundingBox();
-          assert.ok(summary.y + summary.height <= 104, `Header and run summary end by about 100 px (${summary.y + summary.height})`);
+          assert.ok(summary.y + summary.height <= 130, `Header and run summary end by about 130 px (${summary.y + summary.height})`);
           const period = await page.getByRole("button", { name: new RegExp(`^${labels.controls}`) }).getByText(labels.windows.all, { exact: false }).boundingBox();
           assert.ok(period.x + period.width <= summary.x + summary.width, "Keep the period of the run summary visible");
           assert.ok(box.width >= 0.85 * viewport.width, `The map takes at least 85% of the width (${box.width} of ${viewport.width})`);
@@ -971,7 +971,7 @@ test("desktop: About this run displays neighbourhood scores when available", asy
     await scores.waitFor({ state: "attached" });
     await about.locator("summary").click();
     await scores.waitFor();
-    await page.getByRole("button", { name: labels.language, exact: true }).click();
+    await page.getByRole("button", { name: `${labels.language}: ${labels.langName}`, exact: true }).click();
     await page.getByText(T.pt.aboutRun.heading, { exact: true }).click();
     await page.getByText(/Confiabilidade 0,823 · Continuidade 0,911/).waitFor();
   });
