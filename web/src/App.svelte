@@ -654,13 +654,14 @@
     <main class="space-y-3 min-w-0">
       {#if compare}
         <div class="card px-4 py-3 text-sm" role="note" style="border-color:var(--accent)">{t.compare.caveat}</div>
+        <!-- from lg up each column is a subgrid, so the headers, maps and curves of the two runs share their rows -->
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
-          <div class="space-y-3 min-w-0">
+          <div class="flex flex-col gap-3 min-w-0 lg:grid lg:grid-rows-subgrid lg:row-span-3">
             <div class="card px-4 py-2 lg:min-h-[2.75rem] flex flex-wrap items-center justify-between gap-2 text-sm">
               <span class="font-semibold">{t.compare.runA}: {runName}{runSettings}</span>
               <span class="text-xs muted tabular-nums">{t.compare.genLabel(gen, lastGen)}</span>
             </div>
-            <div class="relative">
+            <div class="relative [&>section]:h-full">
               {#if status !== "ok"}
                 <div class="absolute inset-0 z-10 grid place-items-center rounded-2xl text-sm muted" style="background:color-mix(in srgb,var(--bg) 70%,transparent)">{status === "error" ? t.error : t.loading}</div>
               {/if}
@@ -668,7 +669,7 @@
             </div>
             <PlayerCard {t} bind:speed bind:curveEl onseek={seekCurve} />
           </div>
-          <div class="space-y-3 min-w-0">
+          <div class="flex flex-col gap-3 min-w-0 lg:grid lg:grid-rows-subgrid lg:row-span-3">
             <div class="card px-4 py-2 lg:min-h-[2.75rem] flex flex-wrap items-center justify-between gap-2 text-sm">
               <div class="flex flex-wrap items-center gap-2 min-w-0">
                 <span class="font-semibold">{t.compare.runB}:</span>
@@ -692,11 +693,11 @@
                 {/if}
               </div>
               <span class="text-xs muted tabular-nums">{t.compare.genLabel(genB, lastGenB)}</span>
+              {#if openErrorB}
+                <p class="basis-full text-xs" style="color:var(--accent)">{t.local.errors[openErrorB.code] ?? t.error}</p>
+              {/if}
             </div>
-            {#if openErrorB}
-              <p class="text-xs" style="color:var(--accent)">{t.local.errors[openErrorB.code] ?? t.error}</p>
-            {/if}
-            <div class="relative">
+            <div class="relative [&>section]:h-full">
               {#if statusB !== "ok"}
                 <div class="absolute inset-0 z-10 grid place-items-center rounded-2xl text-sm muted" style="background:color-mix(in srgb,var(--bg) 70%,transparent)">{statusB === "error" ? t.error : t.loading}</div>
               {/if}
@@ -727,19 +728,19 @@
           {#if sel}<Detail {D} {sel} {features} {dfail} local={!!local} w={wsel} data={dataset} {wfail} {t} {dark} embedded onpick={pick} ongoto={(g) => (gen = g)} onclear={() => (sel = null)} />{/if}
         </Sheet>
       {/if}
-      <!-- from lg up: a non-modal panel on the right, above the generation bar; the map makes room for it (.with-side) -->
-      {#if wide && D}
-        <Sheet bind:open={() => !!sel, (v) => { if (!v) sel = null; }} modal={false} side offset={barHeight + 12}
-          title={sel ? t.sel.individual(sel.i, sel.g) : ""} closeLabel={t.sel.clear} class="detail-sheet">
-          {#if sel}<Detail {D} {sel} {features} {dfail} local={!!local} w={wsel} data={dataset} {wfail} {t} {dark} embedded side onpick={pick} ongoto={(g) => (gen = g)} onclear={() => (sel = null)} />{/if}
-        </Sheet>
-      {/if}
       {#if D && !sel && !wide}
         <div class="card px-5 py-4 text-sm muted flex items-center gap-3"><span class="text-lg">☝</span><span class="[@media(pointer:coarse)]:hidden">{t.sel.empty}</span><span class="hidden [@media(pointer:coarse)]:inline">{t.sel.emptyTouch}</span></div>
       {/if}
 
       <!-- timeline -->
       <PlayerCard {t} bind:speed bind:curveEl onseek={seekCurve} />
+      {/if}
+      <!-- from lg up: a non-modal panel on the right, above the generation bar; the map, or both maps in comparison, make room for it (.with-side) -->
+      {#if wide && D}
+        <Sheet bind:open={() => !!sel, (v) => { if (!v) sel = null; }} modal={false} side offset={barHeight + 12}
+          title={sel ? t.sel.individual(sel.i, sel.g) : ""} closeLabel={t.sel.clear} class="detail-sheet">
+          {#if sel}<Detail {D} {sel} {features} {dfail} local={!!local} w={wsel} data={dataset} {wfail} {t} {dark} embedded side onpick={pick} ongoto={(g) => (gen = g)} onclear={() => (sel = null)} />{/if}
+        </Sheet>
       {/if}
 
       <!-- reading guide -->
