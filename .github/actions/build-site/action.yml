@@ -10,6 +10,10 @@ inputs:
     description: Value of VITE_WEIGHTS_BASE (the repository variable WEIGHTS_BASE).
     required: false
     default: ""
+  base:
+    description: Value of VITE_BASE, the public path the build is served at (for example /population-field/). Empty keeps relative URLs.
+    required: false
+    default: ""
 runs:
   using: composite
   steps:
@@ -33,6 +37,7 @@ runs:
       working-directory: web
       env:
         VITE_WEIGHTS_BASE: ${{ inputs.weights-base }}
+        VITE_BASE: ${{ inputs.base }}
       run: npm ci && npm run build
     - name: Stamp the build
       shell: bash

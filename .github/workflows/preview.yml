@@ -40,6 +40,7 @@ jobs:
         with:
           version: pr-${{ github.event.pull_request.number }}
           weights-base: ${{ vars.WEIGHTS_BASE }}
+          base: /population-field/
       - name: Lay out the site as in production
         run: |
           mkdir -p staging/public/population-field

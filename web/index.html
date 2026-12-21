@@ -7,7 +7,8 @@
   <meta name="theme-color" content="#07090d" />
   <meta name="description" content="Interactive viewer of population redistribution fields in neuroevolution runs (UFRGS/PPGC)." />
   <script>
-    // served at /population-field (no trailing slash): make relative URLs resolve inside that folder
+    // served at /population-field (no trailing slash): make relative URLs (data, weights) resolve inside that folder.
+    // Release builds use an absolute Vite base, so the assets below do not depend on this element.
     if (!/\/$|\.html$/.test(location.pathname)) document.write('<base href="' + location.pathname + '/">');
     try { if (localStorage.theme !== 'light') document.documentElement.classList.add('dark'); } catch (e) {}
   </script>
