@@ -15,6 +15,8 @@ what the viewer shows and docs/deploy.md for releases.
   is built from its manifest in `manifests/<id>.json` through `neuroevo_vis.cli`;
   `build_data.py --write-manifests` regenerates the manifests from the bundle. It imports
   the package from `src/`, which the pixi tasks and `pytest.ini` put on the Python path.
+- `benchmarks/build_cost.py`: time and peak memory of `build` on synthetic runs; its results are in
+  docs/method.md, Section 8.
 - `web/`: Svelte 5, Vite and Tailwind front end. `src/App.svelte` holds the state,
   `src/lib/draw.js` the canvas rendering, `src/lib/mnist.js` the in-browser MNIST
   evaluation, `src/lib/i18n.js` every user-facing string in Portuguese and English.

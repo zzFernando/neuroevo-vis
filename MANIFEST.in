@@ -2,6 +2,7 @@
 prune web
 prune staging
 prune analysis
+prune benchmarks
 prune .github
 prune .vscode
 exclude pixi.lock data.lock CLAUDE.md
