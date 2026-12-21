@@ -132,6 +132,9 @@ export const T = {
       dimension: "Dimensão do genoma",
       generator: "Gerador",
       libraries: "Bibliotecas registradas",
+      neighbourhood: ({ trustworthiness, continuity, k }) =>
+        `Preservação de vizinhança (k = ${k}) · Confiabilidade ${trustworthiness.toLocaleString("pt-BR", { minimumFractionDigits: 3, maximumFractionDigits: 3 })} · Continuidade ${continuity.toLocaleString("pt-BR", { minimumFractionDigits: 3, maximumFractionDigits: 3 })}.`,
+      neighbourhoodLimits: "A confiabilidade penaliza vizinhos introduzidos pelo mapa e a continuidade penaliza vizinhos perdidos. As medidas descrevem a vizinhança local, sem avaliar distâncias globais ou inferir linhagens.",
       parameters: "Parâmetros diferentes do padrão",
       defaultVal: "padrão",
       allDefaults: "Todos os parâmetros coincidem com os padrões.",
@@ -281,6 +284,9 @@ export const T = {
       dimension: "Genome dimension",
       generator: "Generator",
       libraries: "Recorded libraries",
+      neighbourhood: ({ trustworthiness, continuity, k }) =>
+        `Neighbourhood preservation (k = ${k}) · Trustworthiness ${trustworthiness.toFixed(3)} · Continuity ${continuity.toFixed(3)}.`,
+      neighbourhoodLimits: "Trustworthiness penalizes neighbours introduced by the map and continuity penalizes neighbours lost. These scores describe local neighbourhoods, with no assessment of global distances or lineage.",
       parameters: "Parameters differing from defaults",
       defaultVal: "default",
       allDefaults: "All parameters match the defaults.",
