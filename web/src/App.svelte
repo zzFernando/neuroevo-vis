@@ -192,6 +192,10 @@
     try { localStorage.theme = dark ? "dark" : "light"; } catch {}
   });
   $effect(() => {
+    if (runs?.has(`${task}_${algo}_${seed}`)) return;
+    if ((!moons && algo.startsWith("ga-")) || (task === "mnist" && algo === "cma")) algo = "ga";
+  });
+  $effect(() => {
     if (runs?.has(`${taskB}_${algoB}_${seedB}`)) return;
     if ((taskB !== "moons" && algoB.startsWith("ga-")) || (taskB === "mnist" && algoB === "cma")) algoB = "ga";
   });
