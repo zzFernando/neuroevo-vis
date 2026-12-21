@@ -30,9 +30,8 @@ streamlines, the fitness curve and any individual network.
 It is the companion software of the master's dissertation *Beyond Fitness Curves: Visualizing
 Neuroevolutionary Search through Projected Population Redistribution Fields* (UFRGS/PPGC,
 2026). The viewer at <https://kavinsky.net/population-field> holds the recorded runs of the
-dissertation; the full reproduction package is
-[beyond-fitness-curves](https://github.com/zzFernando/beyond-fitness-curves), and this
-repository is not part of the evaluated results.
+dissertation. The reproduction package of the dissertation is a separate repository, and
+this one is not part of the evaluated results.
 
 ## Install
 
