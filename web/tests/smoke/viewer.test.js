@@ -218,7 +218,7 @@ async function withProfile(profile, run) {
 
 if (!updateDesktop) {
   // From lg up the map and the generation slider are in view together at page load, the map takes the
-  // width of the main column, and the detail of a selection opens in a side panel beside it.
+  // width of the main column, and the detail of a selection opens in a side panel that overlays the map below 1536 px.
   for (const [width, height] of [[1280, 900], [1440, 900], [1920, 1080]]) {
     test(`${width} × ${height}: the map and the generation slider are in view at load`, () =>
       withProfile({ options: { viewport: { width, height }, deviceScaleFactor: 1 } }, async (page) => {
@@ -236,16 +236,11 @@ if (!updateDesktop) {
         await selectMarker(page, run, "click");
         const detail = page.getByRole("dialog", { name: labels.sel.individual(0, run.T - 1), exact: true });
         await detail.waitFor({ timeout });
-        // the map makes room for the detail: map and detail are seen together, with the selected marker
+        // below 1536 px the detail overlays the right edge of the map: the map keeps its size and position
         const panel = await detail.locator(".sheet-panel").boundingBox();
-        await page.waitForFunction((x) => document.querySelector(".view canvas").getBoundingClientRect().right <= x, panel.x, { timeout });
-        const mapCanvas = canvasAfterHeading(page, labels.map);
         await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-        const shrunk = await mapCanvas.boundingBox();
-        assert.ok(shrunk.x + shrunk.width <= panel.x && shrunk.y >= 0 && shrunk.y + shrunk.height <= bar.y, `Keep the whole map beside the detail (${shrunk.x},${shrunk.y} ${shrunk.width} × ${shrunk.height}, detail at ${panel.x})`);
-        const projection = await mapProjection(page, shrunk.width, shrunk.height, bounds(run.hex));
-        const index = 2 * (run.T - 1) * run.N, markerX = shrunk.x + projection.X(run.hex[index]);
-        assert.ok(markerX > shrunk.x && markerX < panel.x, "Keep the selected marker in view");
+        const kept = await canvasAfterHeading(page, labels.map).boundingBox();
+        assert.deepEqual([kept.x, kept.y, kept.width, kept.height], [map.x, map.y, map.width, map.height], "Do not reflow the map when a selection opens the detail");
         assert.ok(panel.y + panel.height <= bar.y, "Keep the detail above the generation bar");
         // the side panel is not modal: the generation keys work with focus inside it
         const generation = page.getByRole("slider", { name: labels.generationLabel });
