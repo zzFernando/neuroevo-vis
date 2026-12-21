@@ -1,16 +1,12 @@
 <script>
   import { onMount, untrack } from "svelte";
-  import { compactRendering, wideLayout } from "./lib/device.js";
+  import { wideLayout } from "./lib/device.js";
   import { T } from "./lib/i18n.js";
-  import { drawMap, drawCurve } from "./lib/draw.js";
-  import { startFlow } from "./lib/flow.js";
-  import { curveAxisName } from "./lib/curveaxis.js";
   import Backdrop from "./lib/Backdrop.svelte";
   import Header from "./lib/Header.svelte";
   import RunFilePicker from "./lib/RunFilePicker.svelte";
+  import RunPanel from "./lib/RunPanel.svelte";
   import RunControls from "./lib/RunControls.svelte";
-  import MapCard from "./lib/MapCard.svelte";
-  import PlayerCard from "./lib/PlayerCard.svelte";
   import ReadingGuide from "./lib/ReadingGuide.svelte";
   import AboutRun from "./lib/AboutRun.svelte";
   import Sheet from "./lib/Sheet.svelte";
@@ -24,18 +20,10 @@
   import { figureLayout, paintFigure } from "./lib/figure.js";
   import { svgContext } from "./lib/svgctx.js";
   import schema from "../../src/neuroevo_vis/run.schema.json";
+  import { createRunResource, get } from "./lib/runResource.svelte.js";
   import { openRunUrl } from "./lib/runurl.js";
 
   const WB = import.meta.env.VITE_WEIGHTS_BASE || "weights/";
-  // fetch that rejects on HTTP errors, so a missing file reaches .catch instead of being parsed
-  const get = (url, opts) => fetch(url, opts).then((r) => { if (!r.ok) throw new Error(`${r.status} ${url}`); return r; });
-  async function fetchPublishedRun(id, signal) {
-    const response = await get(`data/${id}.json`, { signal });
-    const run = await response.json();
-    if (`${run.task}_${run.algo}_${run.seed}` !== id) throw new Error("run identity mismatch");
-    return run;
-  }
-
   function initialLanguage() {
     try {
       const saved = localStorage.lang;
@@ -54,12 +42,8 @@
   let gen = $state(0), playing = $state(false), speed = $state("1");
   let compare = $state(false);
   let taskB = $state("moons"), algoB = $state("openes"), seedB = $state("42");
-  let DB = $state(null), statusB = $state("idle"), retryB = $state(0);
   let localB = $state.raw(null), openingB = $state(false), openErrorB = $state(null);
-  let mapElB = $state(), flowElB = $state(), curveElB = $state();
-  let mapGeoB = null, curveGeoB = null, flowCtlB = null;
-  let committed = $state.raw(null), status = $state("loading"), retry = $state(0);
-  let sel = $state(null), wbuf = $state(null), dataset = $state(null), mapGeo = null, curveGeo = null, wmn = $state(null), wmnFor = $state(""), wfail = $state(false);
+  let sel = $state(null), wbuf = $state(null), dataset = $state(null), wmn = $state(null), wmnFor = $state(""), wfail = $state(false);
   // dfail: the 2D dataset could not be read or is malformed; only the decision map is then hidden
   let dfail = $state(false);
   const wcache = new Map(), dcache = new Map();
@@ -69,7 +53,23 @@
   let localMnist = null;  // the MNIST subset of the local run, read once
   let local = $state.raw(null), opening = $state(false), openError = $state(null), localCount = 0, localKey = $state("");
   const runKey = $derived(local ? localKey : `${task}_${algo}_${seed}`);
-  const D = $derived(status === "ok" && committed?.key === runKey ? committed.data : null);
+  const primary = createRunResource({
+    source: () => ({ key: runKey, local, ready: indexReady }),
+    initialStatus: "loading",
+    onChange() {
+      sel = null; wbuf = null; dataset = null; wmn = null; wfail = false; dfail = false;
+    },
+    onLoad() { playing = false; },
+    onCommit(data, fromDisk, previous) {
+      gen = previous ? Math.min(gen, data.T - 1) : data.T - 1;
+      restoreLinked(data, fromDisk);
+    },
+  });
+  const secondary = createRunResource({
+    source: () => ({ key: localB ?? `${taskB}_${algoB}_${seedB}`, local: localB, ready: indexReady, active: compare }),
+  });
+  const D = $derived(primary.data), DB = $derived(secondary.data);
+  const status = $derived(primary.status), statusB = $derived(secondary.status);
   const mnistRun = $derived(D?.hid !== undefined);
   const features = $derived(D ? (local ? local.features : detectFeatures(D)) : null);
   let openRequest;
@@ -153,7 +153,7 @@
   // below lg the selected individual is shown in a sheet: a non-modal peek above the generation
   // bar, which keeps the map and the bar usable, or expanded to a modal sheet
   let detailExpanded = $state(false), detailOpener = $state(null), barHeight = $state(0);
-  const detailFallback = () => mapEl?.closest("section");
+  const detailFallback = () => primaryPanel?.mapSection();
   // peek height: a third of the small viewport, but at least the sheet header and the actions
   const PEEK = "max(36svh, 10rem)";
   const detailOpen = $derived(!wide && !!sel && !!D);
@@ -165,7 +165,7 @@
   });
   // the map is scrolled to the top so that it stays in view above the half-height sheet
   function openControls() {
-    if (mapEl) scrollTo({ top: scrollY + mapEl.getBoundingClientRect().top - 8, behavior: "instant" });
+    primaryPanel?.scrollToMap();
     controlsOpen = true;
   }
   // the task and the algorithm may be truncated on a narrow screen; the seed and the period, on which
@@ -173,11 +173,10 @@
   const runName = $derived(local ? local.title : `${t.tasks[task] ?? task} · ${t.algos[algo] ?? algo}`);
   const runSettings = $derived(local ? ` · ${t.windows[win]}` : ` · ${t.seed} ${seed} · ${t.windows[win]}`);
 
-  let mapEl = $state(), flowEl = $state(), curveEl = $state();
-  let flowCtl = null;
+  let primaryPanel = $state();
   const t = $derived(T[lang]);
   const moons = $derived(task === "moons");
-  const lastGen = $derived(committed ? committed.data.T - 1 : 0);
+  const lastGen = $derived(primary.committed ? primary.committed.data.T - 1 : 0);
   const genB = $derived(DB ? (D && D.T > 1 ? Math.min(DB.T - 1, Math.max(0, Math.round((gen / (D.T - 1)) * (DB.T - 1)))) : 0) : 0);
   const lastGenB = $derived(DB ? DB.T - 1 : 0);
 
@@ -225,28 +224,11 @@
     if (runs?.has(`${taskB}_${algoB}_${seedB}`)) return;
     if ((taskB !== "moons" && algoB.startsWith("ga-")) || (taskB === "mnist" && algoB === "cma")) algoB = "ga";
   });
-  $effect(() => {
-    if (!compare) return;
-    if (localB) { DB = localB.data; statusB = "ok"; return; }
-    if (!indexReady) return;
-    const id = `${taskB}_${algoB}_${seedB}`;
-    retryB;
-    DB = null;
-    statusB = "loading";
-    const request = new AbortController(), { signal } = request;
-    fetchPublishedRun(id, signal).then((d) => {
-      if (!signal.aborted) { DB = d; statusB = "ok"; }
-    }).catch(() => { if (!signal.aborted) statusB = "error"; });
-    return () => request.abort();
-  });
-
-  $effect(() => { runKey; sel = null; wbuf = null; dataset = null; wmn = null; wfail = false; dfail = false; });  // a new run clears the selection
-
   // weights (int16) and dataset are fetched only when an individual is selected
   $effect(() => {
     if (!sel || !D || mnistRun) return;  // MNIST is handled below
     if (local) return readLocalSideFiles();
-    const run = D, id = committed.key, did = `${run.task}_${run.seed}`;
+    const run = D, id = runKey, did = `${run.task}_${run.seed}`;
     let live = true; wfail = false; dfail = false;
     const fail = () => { if (live) wfail = true; };
     (wcache.has(id) ? Promise.resolve(wcache.get(id)) : get(`data/${id}.w.bin`).then((r) => r.arrayBuffer()).then((b) => {
@@ -285,7 +267,7 @@
   $effect(() => {
     if (!sel || !mnistRun || !D || !D.wq) return;
     if (local && !local.features.mnist.on) return;
-    const run = D, id = committed.key, d = run.hid * 794, k = sel.g * run.N + sel.i, off = k * d, own = `${id}/${sel.g}/${sel.i}`;
+    const run = D, id = runKey, d = run.hid * 794, k = sel.g * run.N + sel.i, off = k * d, own = `${id}/${sel.g}/${sel.i}`;
     const weightsRequest = new AbortController();
     let live = true; wmn = null; wfail = false;
     const keep = (b) => { if (live) { wmn = dequantize(new Int8Array(b), [run.wq[2 * k], run.wq[2 * k + 1]], run.hid); wmnFor = own; } };
@@ -324,31 +306,6 @@
     const o = (sel.g * D.N + sel.i) * WEIGHTS_2D_COUNT, out = new Float64Array(WEIGHTS_2D_COUNT);
     for (let q = 0; q < WEIGHTS_2D_COUNT; q++) out[q] = wbuf[o + q] * D.wscale;
     return out;
-  });
-
-  function commitRun(key, data, fromDisk) {
-    gen = committed ? Math.min(gen, data.T - 1) : data.T - 1;
-    committed = { key, data };
-    status = "ok";
-    restoreLinked(data, fromDisk);
-  }
-
-  $effect(() => {
-    const id = runKey;
-    if (local) {
-      const data = local.data;
-      untrack(() => commitRun(id, data, true));
-      return;
-    }
-    if (!indexReady) return;
-    retry;
-    status = "loading";
-    playing = false;
-    const request = new AbortController(), { signal } = request;
-    fetchPublishedRun(id, signal).then((d) => {
-      if (!signal.aborted) commitRun(id, d, false);
-    }).catch(() => { if (!signal.aborted) status = "error"; });
-    return () => request.abort();
   });
 
   // The generation and individual of the link, once its run is loaded: only those that fit
@@ -522,63 +479,6 @@
   $effect(() => { runKey; win; gen; untrack(() => { if (exportMsg) exportMsg = ""; }); });
 
   const bg = $derived(dark ? "#0c1016" : "#fbfaf7");
-  // each canvas is redrawn only when one of its own inputs changes
-  function renderMap() {
-    const run = D, canvas = mapEl;
-    const options = { gen, color, win, markers, flow, ancestry, dark, bg, sel };
-    if (run && canvas?.clientWidth) mapGeo = untrack(() => drawMap(canvas, run, options));
-    flowCtl?.update();
-  }
-  // animated flow on its own canvas, above the map; the map is not redrawn per frame
-  $effect(() => {
-    if (!mapEl || !flowEl) return;
-    const ctl = untrack(() => startFlow(flowEl, mapEl, () => ({ D, geo: mapGeo, win, dark, on: flow && markers === "hex" })));
-    flowCtl = ctl;
-    return () => { ctl.stop(); flowCtl = null; };
-  });
-  function renderCurve() { if (D && curveEl) curveGeo = drawCurve(curveEl, D, { gen, axisName: curveAxisName(D, t), line: dark ? "rgba(255,255,255,.1)" : "#d8d4ca", muted: dark ? "#8a919c" : "#6f6b60", fg: dark ? "#eef1f5" : "#14130f" }); }
-  $effect(renderMap);
-  $effect(renderCurve);
-  function renderMapB() {
-    if (!compare) return;
-    const run = DB, canvas = mapElB;
-    const options = { gen: genB, color, win, markers, flow, dark, bg, sel: null };
-    if (run && canvas?.clientWidth) mapGeoB = untrack(() => drawMap(canvas, run, options));
-    flowCtlB?.update();
-  }
-  $effect(() => {
-    if (!compare || !mapElB || !flowElB) return;
-    const ctl = untrack(() => startFlow(flowElB, mapElB, () => ({ D: DB, geo: mapGeoB, win, dark, on: flow && markers === "hex" })));
-    flowCtlB = ctl;
-    return () => { ctl.stop(); flowCtlB = null; };
-  });
-  function renderCurveB() { if (compare && DB && curveElB) curveGeoB = drawCurve(curveElB, DB, { gen: genB, axisName: curveAxisName(DB, t), line: dark ? "rgba(255,255,255,.1)" : "#d8d4ca", muted: dark ? "#8a919c" : "#6f6b60", fg: dark ? "#eef1f5" : "#14130f" }); }
-  $effect(renderMapB);
-  $effect(renderCurveB);
-  $effect(() => {
-    if (!compare || !mapElB || !curveElB) return;
-    const draw = new Map([[mapElB, renderMapB], [curveElB, renderCurveB]]);
-    const ro = new ResizeObserver((es) => es.forEach((e) => draw.get(e.target)?.()));
-    draw.forEach((_, el) => ro.observe(el));
-    compactRendering.addEventListener("change", renderMapB);
-    return () => {
-      compactRendering.removeEventListener("change", renderMapB);
-      ro.disconnect();
-    };
-  });
-  // observe the current run A canvases; entering or leaving comparison replaces them
-  $effect(() => {
-    if (!mapEl || !curveEl) return;
-    const draw = new Map([[mapEl, renderMap], [curveEl, renderCurve]]);
-    const ro = new ResizeObserver((es) => es.forEach((e) => draw.get(e.target)?.()));
-    draw.forEach((_, el) => ro.observe(el));
-    compactRendering.addEventListener("change", renderMap);
-    return () => {
-      compactRendering.removeEventListener("change", renderMap);
-      ro.disconnect();
-    };
-  });
-
   // playback
   $effect(() => {
     if (!playing || !D) return;
@@ -602,61 +502,22 @@
     else if (e.key === "ArrowLeft") gen = Math.max(0, gen - 1);
   }
 
-  // Touch prefers the highlighted generation. For a mouse, it only breaks ties.
-  function onMapClick(e) {
-    if (!mapGeo || !D) return;
-    const coarse = e.pointerType === "touch" || (!e.pointerType && matchMedia("(pointer: coarse)").matches);
-    const r = mapEl.getBoundingClientRect();
-    const px = e.clientX - r.left - mapEl.clientLeft;
-    const py = e.clientY - r.top - mapEl.clientTop;
-    const { m, P } = mapGeo, N = D.N;
-    const radiusSquared = coarse ? 26 ** 2 : 16 ** 2, tieTolerance = 1e-6;
-    let best = null, bestDistance = radiusSquared, highlighted = null, highlightedDistance = radiusSquared;
-    for (let k = 0; k < D.T; k++) for (let i = 0; i < N; i++) {
-      const dx = m.X(P[(k * N + i) * 2]) - px, dy = m.Y(P[(k * N + i) * 2 + 1]) - py;
-      const distance = dx * dx + dy * dy;
-      if (distance < bestDistance) { bestDistance = distance; best = { g: k, i }; }
-      if (k === gen && distance < highlightedDistance) {
-        highlightedDistance = distance;
-        highlighted = { g: k, i };
-      }
-    }
-    if (highlighted && (coarse || highlightedDistance - bestDistance <= tieTolerance)) best = highlighted;
-    if (best) pick(best.g, best.i, detailFallback());
-  }
   function pick(g, i, opener) {
     if (opener) detailOpener = opener;
     sel = { g, i };
     gen = g;
   }
 
-  // At peek height the joint map is scrolled into the space above the detail sheet when the sheet
-  // opens and on each new selection. When the whole map fits there it is shown whole; otherwise
-  // (a tall tablet or a landscape phone) the selected marker is brought to the middle of that space.
+  // At peek height, keep the map or the selected marker in the space above the sheet.
   $effect(() => {
     if (!detailOpen || detailExpanded) return;
-    const s = sel;
-    requestAnimationFrame(() => keepSelectionInView(s));
+    const selection = sel;
+    const frame = requestAnimationFrame(() => {
+      const sheet = document.querySelector("dialog.detail-sheet");
+      if (sheet?.open) primaryPanel?.keepSelectionInView(selection, sheet.getBoundingClientRect().top);
+    });
+    return () => cancelAnimationFrame(frame);
   });
-  function keepSelectionInView(s) {
-    const sheet = document.querySelector("dialog.detail-sheet");
-    if (!sheet?.open || !mapEl?.clientWidth || !mapGeo || !D || !s) return;
-    // the dialog box is not moved by the slide-in animation of its panel: its top is the settled top
-    const top = sheet.getBoundingClientRect().top, map = mapEl.getBoundingClientRect(), pad = 8;
-    let by = 0;
-    if (map.height <= top - 2 * pad) by = shiftIntoView(map, top, pad);
-    else {
-      const { m, P } = mapGeo, k = s.g * D.N + s.i, y = map.top + m.Y(P[2 * k + 1]), margin = 48;
-      if (y < pad + margin || y > top - pad - margin) by = y - top / 2;
-    }
-    if (by) scrollBy({ top: by, behavior: "instant" });
-  }
-  // the scroll that brings a box between pad and the top of the sheet, less pad
-  function shiftIntoView(box, top, pad) {
-    if (box.top < pad) return box.top - pad;
-    if (box.bottom > top - pad) return box.bottom - (top - pad);
-    return 0;
-  }
   // keyboard path to a selection: an index in the current generation, or its best or worst member
   let pickNo = $state(1);
   function pickExtreme(best, opener) {
@@ -667,18 +528,9 @@
     if (D && Number.isInteger(pickNo) && pickNo >= 1 && pickNo <= D.N) pick(gen, pickNo - 1, e.submitter ?? e.currentTarget.querySelector("input"));
   }
 
-  function seekCurve(e) {
-    if (!D) return;
-    const r = curveEl.getBoundingClientRect(), padL = curveGeo?.padL ?? 40, padR = curveGeo?.padR ?? 12;
-    const f = (e.clientX - r.left - padL) / (r.width - padL - padR);
-    gen = Math.max(0, Math.min(D.T - 1, Math.round(f * (D.T - 1))));
-  }
-  function seekCurveB(e) {
+  function seekComparison(g) {
     if (!D || !DB) return;
-    const r = curveElB.getBoundingClientRect(), padL = curveGeoB?.padL ?? 40, padR = curveGeoB?.padR ?? 12;
-    const f = (e.clientX - r.left - padL) / (r.width - padL - padR);
-    const gB = Math.max(0, Math.min(DB.T - 1, Math.round(f * (DB.T - 1))));
-    gen = DB.T > 1 ? Math.round((gB / (DB.T - 1)) * (D.T - 1)) : 0;
+    gen = DB.T > 1 ? Math.round((g / (DB.T - 1)) * (D.T - 1)) : 0;
   }
 </script>
 
@@ -689,15 +541,16 @@
     style="border:2px dashed var(--accent);background:color-mix(in srgb,var(--bg) 85%,transparent)">{t.local.drop}</div>
 {/if}
 
-{#snippet runOverlay(state, onretry)}
-  <div class="absolute inset-0 z-10 grid content-center justify-items-center gap-2 rounded-2xl text-sm
-    {state === 'ok' ? 'pointer-events-none' : ''}"
-    style:background={state === "ok" ? null : "color-mix(in srgb,var(--bg) 70%,transparent)"}>
-    <div role="status" aria-live="polite" class={state === "ok" ? "sr-only" : "muted"}>{state === "error" ? t.error : state === "ok" ? t.loaded : t.loading}</div>
-    {#if state === "error"}
-      <button type="button" class="card px-4 min-h-11" onclick={onretry}>{t.retry}</button>
-    {/if}
-  </div>
+{#snippet mainRun(comparison)}
+  <RunPanel {t} {D} {gen} {lastGen} {status} {color} {win} {markers} {flow} {ancestry} {dark} {bg} {sel}
+    {comparison} runLabel={runName + runSettings} bind:this={primaryPanel} bind:speed bind:pickNo onretry={primary.retry} onseek={(g) => (gen = g)}
+    onpick={pick} onpickindex={pickIndex} onpickextreme={pickExtreme}>
+    {#snippet between()}
+      {#if !comparison && D && !sel && !wide}
+        <div class="card px-5 py-4 text-sm muted flex items-center gap-3"><span class="text-lg">☝</span><span class="[@media(pointer:coarse)]:hidden">{t.sel.empty}</span><span class="hidden [@media(pointer:coarse)]:inline">{t.sel.emptyTouch}</span></div>
+      {/if}
+    {/snippet}
+  </RunPanel>
 {/snippet}
 
 <Backdrop {dark} />
@@ -756,11 +609,7 @@
               <span class="font-semibold">{t.compare.runA}: {runName}{runSettings}</span>
               <span class="text-xs muted tabular-nums">{t.compare.genLabel(gen, lastGen)}</span>
             </div>
-            <div class="relative [&>section]:h-full">
-              {@render runOverlay(status, () => retry++)}
-              <MapCard {t} {D} {gen} {color} flowShown={flow && markers === "hex"} {lastGen} runLabel={runName + runSettings} {sel} bind:mapEl bind:flowEl bind:pickNo onmapclick={onMapClick} onpickindex={pickIndex} onpickextreme={pickExtreme} />
-            </div>
-            <PlayerCard {t} {D} {gen} bind:speed bind:curveEl disabled={!D} onseek={seekCurve} />
+            {@render mainRun(true)}
           </div>
           <div class="flex flex-col gap-3 min-w-0 lg:grid lg:grid-rows-subgrid lg:row-span-3">
             <div class="card px-4 py-2 lg:min-h-[2.75rem] flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -791,28 +640,12 @@
                 </div>
               {/if}
             </div>
-            <div class="relative [&>section]:h-full">
-              {@render runOverlay(statusB, () => retryB++)}
-              <MapCard {t} D={DB} gen={genB} {color} flowShown={flow && markers === "hex"} lastGen={lastGenB} runLabel={`${t.compare.runB}: ${t.tasks[taskB] ?? taskB} · ${t.algos[algoB] ?? algoB} · ${t.seed} ${seedB}`} pick={false} bind:mapEl={mapElB} bind:flowEl={flowElB} pickNo={1} onmapclick={() => {}} onpickindex={(e) => e.preventDefault()} onpickextreme={() => {}} />
-            </div>
-            <PlayerCard {t} D={DB} gen={genB} bind:speed bind:curveEl={curveElB} disabled={!D || !DB} hideCurve={!DB} onseek={seekCurveB} />
+            <RunPanel {t} D={DB} gen={genB} lastGen={lastGenB} status={statusB} {color} {win} {markers}
+              {flow} {dark} {bg} comparison runLabel={`${t.compare.runB}: ${t.tasks[taskB] ?? taskB} · ${t.algos[algoB] ?? algoB} · ${t.seed} ${seedB}`} disabled={!D || !DB} bind:speed onretry={secondary.retry} onseek={seekComparison} />
           </div>
         </div>
       {:else}
-      <!-- the joint map -->
-      <div class="relative">
-        {@render runOverlay(status, () => retry++)}
-        <div class="view contents">
-          <MapCard {t} {D} {gen} {color} flowShown={flow && markers === "hex"} {lastGen} runLabel={runName + runSettings} {sel} bind:mapEl bind:flowEl bind:pickNo onmapclick={onMapClick} onpickindex={pickIndex} onpickextreme={pickExtreme} />
-        </div>
-      </div>
-
-      {#if D && !sel && !wide}
-        <div class="card px-5 py-4 text-sm muted flex items-center gap-3"><span class="text-lg">☝</span><span class="[@media(pointer:coarse)]:hidden">{t.sel.empty}</span><span class="hidden [@media(pointer:coarse)]:inline">{t.sel.emptyTouch}</span></div>
-      {/if}
-
-      <!-- timeline -->
-      <PlayerCard {t} {D} {gen} bind:speed bind:curveEl disabled={!D} onseek={seekCurve} />
+        {@render mainRun(false)}
       {/if}
       <!-- below lg: the detail sheet, for a single run and for the comparison -->
       {#if !wide && D}
