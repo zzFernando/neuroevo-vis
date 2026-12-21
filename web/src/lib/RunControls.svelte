@@ -5,6 +5,7 @@
   import { periodSpan } from "./period.js";
   import RunFilePicker from "./RunFilePicker.svelte";
   import Seg from "./Seg.svelte";
+  import { STANDALONE } from "./standalone.js";
   import { formatOpenError, hiddenNotes, runVersion } from "./runfile.js";
 
   // local: the run opened from disk (App.svelte), which replaces the task, algorithm and seed until
@@ -40,9 +41,9 @@
     <div class="font-medium break-words">{local.title}</div>
     <div class="text-xs muted [overflow-wrap:anywhere]">{local.url ?? local.name} · {t.local.version(runVersion(local.data))}</div>
     {#each notes as n}<p class="text-xs muted">{n}</p>{/each}
-    <button type="button" class="card w-full min-h-11 lg:min-h-9 px-3 py-1.5 mt-1 text-left" onclick={oncloselocal}>{t.local.close}</button>
+    <button type="button" class="card w-full min-h-11 lg:min-h-9 px-3 py-1.5 mt-1 text-left" onclick={oncloselocal}>{STANDALONE ? t.standalone.close : t.local.close}</button>
   </section>
-{:else}
+{:else if !STANDALONE}
   <Field label={t.task}><Seg small wrap bind:value={task} options={Object.keys(t.tasks).map((k) => ({ v: k, label: t.tasks[k] }))} /></Field>
   <Field label={t.algo} hint={!moons || task === "mnist" ? t.algoNote : ""}>
     <Seg vertical bind:value={algo} options={algoOpts} />

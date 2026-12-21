@@ -481,7 +481,8 @@ def test_pyproject_declares_the_entry_point_and_the_package():
     module, _, attr = project["project"]["scripts"]["neuroevo-vis"].partition(":")
     assert getattr(importlib.import_module(module), attr) is nf.main
     assert project["tool"]["setuptools"]["packages"]["find"]["where"] == ["src"]
-    assert project["tool"]["setuptools"]["package-data"]["neuroevo_vis"] == [nf.SCHEMA, "default_parameters.json"]
+    assert project["tool"]["setuptools"]["package-data"]["neuroevo_vis"] == [
+        nf.SCHEMA, "default_parameters.json", "viewer/*", "viewer/assets/*"]
 
 
 def test_the_schema_has_a_single_source():

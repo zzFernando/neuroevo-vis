@@ -21,7 +21,8 @@ test("local weights server handles satisfiable and unsatisfiable byte ranges", a
   await writeFile(path.join(fixture, "weights-other", "fixture.w8.bin"), Buffer.from([5]));
 
   process.chdir(root);
-  const { default: config } = await import("../vite.config.js");
+  const { default: configFor } = await import("../vite.config.js");
+  const config = configFor({ mode: "development" });
   const server = await createServer({
     configFile: false,
     publicDir: false,

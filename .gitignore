@@ -221,3 +221,6 @@ web/test-results/
 
 # synthetic example run written by examples/make_example_run.py
 examples/toy-run/
+
+# the built viewer shipped in the wheel (cd web && npm run build:package)
+src/neuroevo_vis/viewer/

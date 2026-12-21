@@ -29,11 +29,20 @@ function weightsServer() {
 }
 
 // publicDir holds only site/data (precomputed runs); it is copied into dist/data.
-export default defineConfig({
-  // Release builds set VITE_BASE=/neuroevo-vis/ so asset URLs are absolute and the preload
-  // scanner needs no <base> element; local builds keep relative URLs and serve at "/".
-  base: process.env.VITE_BASE || "./",
-  plugins: [tailwindcss(), svelte(), weightsServer()],
-  publicDir: "../site",
-  build: { outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: 1500 },
+// `vite build --mode standalone` builds the viewer of the Python package into
+// ../src/neuroevo_vis/viewer: relative URLs, and neither the published runs nor weights.
+export default defineConfig(({ mode }) => {
+  const standalone = mode === "standalone";
+  return {
+    // Release builds set VITE_BASE=/neuroevo-vis/ so asset URLs are absolute and the preload
+    // scanner needs no <base> element; local builds keep relative URLs and serve at "/".
+    base: standalone ? "./" : process.env.VITE_BASE || "./",
+    plugins: [tailwindcss(), svelte(), weightsServer()],
+    publicDir: standalone ? false : "../site",
+    build: {
+      outDir: standalone ? "../src/neuroevo_vis/viewer" : "dist",
+      emptyOutDir: true,
+      chunkSizeWarningLimit: 1500,
+    },
+  };
 });

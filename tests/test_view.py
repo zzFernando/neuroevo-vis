@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from neuroevo_vis.cli import main
-from neuroevo_vis.view import PRODUCTION, STAGING, VIEWER, RunHandler, built_files, default_viewer
+from neuroevo_vis.view import RunHandler, built_files, viewer_files
 
 
 def test_view_arguments(monkeypatch, tmp_path):
@@ -23,7 +23,7 @@ def test_view_arguments(monkeypatch, tmp_path):
     assert main(["view", str(tmp_path), "--no-browser"]) == 0
     monkeypatch.chdir(tmp_path)
     assert main(["view"]) == 0
-    assert calls == [(tmp_path, False, VIEWER), (tmp_path, True, VIEWER), (Path("."), False, VIEWER)]
+    assert calls == [(tmp_path, False, None), (tmp_path, True, None), (Path("."), False, None)]
 
 
 @pytest.mark.parametrize("viewer", [
@@ -125,9 +125,86 @@ def test_view_headers_and_served_files(tmp_path):
             worker.join()
 
 
-@pytest.mark.parametrize("version, viewer", [
-    ("1.0.67", PRODUCTION), ("1.1.0", PRODUCTION), ("unknown", PRODUCTION), ("0.0.0+unknown", PRODUCTION),
-    ("1.0.67rc1", STAGING), ("1.0.67rc12", STAGING), ("1.0.68.dev3+g35fc37e", STAGING),
-])
-def test_default_viewer_follows_the_version(version, viewer):
-    assert default_viewer(version) == viewer
+def test_view_serves_the_viewer_and_the_run_from_one_origin(tmp_path, monkeypatch, capsys, bundled_viewer):
+    (tmp_path / "test.json").write_text(json.dumps({"run": {"id": "test"}, "files": {"weights": "test.w.bin"}}))
+    (tmp_path / "test.w.bin").write_bytes(b"weights")
+    opened = []
+    seen = {}
+
+    serve_forever = ThreadingHTTPServer.serve_forever
+
+    def serve(self):
+        port = self.server_port
+        seen["port"] = port
+        worker = Thread(target=serve_forever, args=(self,))
+        worker.start()
+        conn = HTTPConnection("127.0.0.1", port, timeout=3)
+        try:
+            for path, status, ctype in (("/", 200, "text/html; charset=utf-8"),
+                                        ("/assets/app.js", 200, "text/javascript; charset=utf-8"),
+                                        ("/assets/app.css", 200, "text/css; charset=utf-8"),
+                                        ("/test.json", 200, "application/octet-stream"),
+                                        ("/test.w.bin", 200, "application/octet-stream"),
+                                        ("/assets/missing.js", 404, None), ("/../secret", 404, None)):
+                conn.request("GET", path)
+                res = conn.getresponse()
+                body = res.read()
+                assert res.status == status, path
+                if ctype:
+                    assert res.getheader("Content-Type") == ctype, path
+                    assert res.getheader("X-Content-Type-Options") == "nosniff"
+                    assert body
+            conn.request("GET", "/", headers={"Host": "example.org"})
+            res = conn.getresponse()
+            assert res.status == 403
+            res.read()
+        finally:
+            conn.close()
+            self.shutdown()
+            worker.join()
+
+    monkeypatch.setattr(ThreadingHTTPServer, "serve_forever", serve)
+    monkeypatch.setattr("neuroevo_vis.view.webbrowser.open", opened.append)
+    assert main(["view", str(tmp_path)]) == 0
+    captured = capsys.readouterr()
+    printed = captured.out.strip()
+    origin = f"http://127.0.0.1:{seen['port']}"
+    assert opened == [printed]
+    assert printed.startswith(origin + "/#")
+    assert parse_qs(urlsplit(printed).fragment) == {"url": [origin + "/test.json"]}
+    assert "need no network access" in captured.err
+
+
+def test_view_without_a_browser_prints_the_local_address(tmp_path, monkeypatch, capsys):
+    (tmp_path / "test.json").write_text(json.dumps({"run": {"id": "test"}, "files": {}}))
+    opened = []
+    monkeypatch.setattr(ThreadingHTTPServer, "serve_forever", lambda self: None)
+    monkeypatch.setattr("neuroevo_vis.view.webbrowser.open", opened.append)
+    assert main(["view", str(tmp_path), "--no-browser"]) == 0
+    assert opened == []
+    assert urlsplit(capsys.readouterr().out.strip()).hostname == "127.0.0.1"
+
+
+def test_view_hosted_viewer_notice_mentions_local_network_access(tmp_path, monkeypatch, capsys):
+    (tmp_path / "test.json").write_text(json.dumps({"run": {"id": "test"}, "files": {}}))
+    monkeypatch.setattr(ThreadingHTTPServer, "serve_forever", lambda self: None)
+    assert main(["view", str(tmp_path), "--viewer", "https://kavinsky.net/neuroevo-vis", "--no-browser"]) == 0
+    assert "local network" in capsys.readouterr().err
+
+
+def test_view_without_a_bundled_viewer_says_how_to_get_one(tmp_path, monkeypatch, capsys):
+    (tmp_path / "test.json").write_text(json.dumps({"run": {"id": "test"}, "files": {}}))
+    monkeypatch.setattr("neuroevo_vis.view.VIEWER_DIR", tmp_path / "absent")
+    assert main(["view", str(tmp_path), "--no-browser"]) == 1
+    result = capsys.readouterr()
+    assert result.out == ""
+    assert "no bundled viewer" in result.err and "--viewer" in result.err
+
+
+def test_viewer_files_skip_symlinks(bundled_viewer, tmp_path):
+    (tmp_path / "outside.txt").write_text("outside")
+    (bundled_viewer / "link.txt").symlink_to(tmp_path / "outside.txt")
+    files = viewer_files()
+    assert "/link.txt" not in files
+    assert files["/"] == bundled_viewer.resolve() / "index.html"
+    assert "/assets/app.js" in files

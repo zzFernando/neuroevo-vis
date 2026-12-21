@@ -1,11 +1,12 @@
 name: PyPI
 
 # Publishes the neuroevo-vis package to PyPI by trusted publishing (no stored token).
-# final: by hand, the package of a promoted release once production serves it (the view
-#   command of a final release opens the production viewer).
+# final: by hand, the package of a promoted release once production serves it. The package
+#   carries the viewer built from the same tag (npm run build:package), which `view` serves
+#   from the local machine; the hosted viewer is used only with --viewer.
 # rc: by hand only, the package of a release still on staging, as the release candidate
 #   <version>rcN (N one more than the candidates of that version already on PyPI). pip installs
-#   it only when asked (--pre, or ==<version>rcN), and its view command opens the staging viewer.
+#   it only when asked (--pre, or ==<version>rcN), and carries the viewer built from the tag.
 on:
   workflow_dispatch:
     inputs:
@@ -62,8 +63,19 @@ jobs:
           ref: ${{ inputs.version }}
           fetch-depth: 0  # setuptools-scm derives the version from the tag
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: web/package.json
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build the viewer of the package
+        working-directory: web
+        run: |
+          npm ci
+          npm run build:package
       - name: Build the sdist and the wheel
         env:
+          NEUROEVO_VIS_REQUIRE_VIEWER: "1"
           SETUPTOOLS_SCM_PRETEND_VERSION_FOR_NEUROEVO_VIS: ${{ env.VERSION }}
         run: |
           python3 -m venv "$RUNNER_TEMP/build-env"

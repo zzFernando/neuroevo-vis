@@ -133,23 +133,45 @@ pixi run neuroevo-vis build examples/toy-run --out examples/toy-run/out
 ```
 
 Open the three files in `examples/toy-run/out` with the Open run control, or run
-`neuroevo-vis view examples/toy-run/out`. The command binds to `127.0.0.1` and opens the
-default viewer: staging for a release candidate or a development build (including a
-checkout run through pixi or a git install), and production for a final release. Pass
-`--viewer` to choose another viewer, such as production or a pull request preview:
+`neuroevo-vis view examples/toy-run/out`. The command binds to `127.0.0.1`, serves the
+viewer bundled in the package and the run from the same local origin, and opens
+`http://127.0.0.1:<port>/#url=<run>`. It needs no network access and triggers no local network
+permission prompt, since the page and the run share an origin. Pass `--viewer` to open a hosted
+viewer instead, such as production or a pull request preview:
 
 ```bash
 neuroevo-vis view examples/toy-run/out --viewer https://kavinsky.net/neuroevo-vis
 ```
 
-The command also accepts pull request preview addresses and HTTP addresses on
-`localhost` or `127.0.0.1` for a local Vite viewer. Use `--no-browser` to print the
-address without opening it. Loopback loading was verified in Chromium. Browsers may
-request permission to reach a local address or block the request; the server answers the
-Private Network Access preflight, and when the request fails the viewer names the permission
-and the stopped server as the likely causes. Keep the command
-running while the viewer loads the files. The browser reads them from your machine
-and nothing is uploaded.
+`--viewer` also accepts the staging address, pull request preview addresses and HTTP
+addresses on `localhost` or `127.0.0.1` for a local Vite viewer. With it, the browser loads the
+run from a public page, so it may request permission to reach a local address or block the
+request; the server answers the Private Network Access preflight, and when the request fails
+the viewer names the permission and the stopped server as the likely causes. Loopback loading
+with a hosted viewer was verified in Chromium only. Use `--no-browser` to print the address
+without opening it. Keep the command running while the viewer loads the files. The browser
+reads them from your machine and nothing is uploaded.
+
+### The viewer inside the package
+
+The wheel and the sdist carry the built viewer in `src/neuroevo_vis/viewer/`, which is
+generated and git-ignored. It is built with `npm run build:package` in `web/`, that is,
+`vite build --mode standalone`: relative URLs, no published runs (`site/data` is not copied)
+and no weights. The result is a few hundred kilobytes (the wheel measured about 130 kB and the sdist about 215 kB). In this mode the viewer does not request `data/index.json`; without a
+`#url=` it shows an empty state with the Open run and Open folder controls and a link to the
+published runs, the controls of the published runs and the comparison mode are hidden, and
+closing a run returns to the empty state.
+
+```bash
+(cd web && npm ci && npm run build:package)   # before `neuroevo-vis view` in a checkout
+NEUROEVO_VIS_REQUIRE_VIEWER=1 python -m build  # as CI and the release workflow do
+```
+
+`setup.py` fails a build (sdist or wheel) when `NEUROEVO_VIS_REQUIRE_VIEWER=1` and the viewer is
+missing; CI and `pypi.yml` set it after `npm ci` and `npm run build:package`. Without the
+variable, a build in a developer checkout succeeds without the viewer, and `neuroevo-vis view`
+then reports that the installation has no bundled viewer and names the two remedies: building
+it as above, or passing `--viewer`.
 
 ## Release and deploy
 

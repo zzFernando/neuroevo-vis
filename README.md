@@ -76,17 +76,21 @@ recorder.save("recorded-run")
 ```bash
 neuroevo-vis validate recorded-run
 neuroevo-vis build recorded-run --out out/
-neuroevo-vis view out/            # serves the files on 127.0.0.1 and opens the viewer
+neuroevo-vis view out/            # serves the viewer and the run on 127.0.0.1 and opens them
 ```
 
-By default, `view` opens the production viewer for a final release and the staging viewer
-for a release candidate or development build. Use `--viewer` to choose another viewer.
-`neuroevo-vis view recorded-run` also accepts the recorded run and builds it first. The browser
-may ask for access to devices on the local network: allow it, since the viewer reads the run
-from your machine.
+The package includes the viewer, built from the same release, so `view` serves the page
+and the run from one local address (`http://127.0.0.1:<port>/`) and needs no network access.
+Because both come from the same origin, the browser asks for no permission to reach the local
+network. Use `--viewer URL` to open a hosted viewer instead, such as
+`https://kavinsky.net/neuroevo-vis`; the browser may then ask for access to devices on the
+local network, which you should allow since the hosted page reads the run from your machine.
+`neuroevo-vis view recorded-run` also accepts the recorded run and builds it first.
 
 The files are read by your browser from your machine; nothing is uploaded. A run can also be
-dropped onto the viewer page, or opened from an address with `#url=`. The format of a
+dropped onto the viewer page, or opened from an address with `#url=`. The viewer served by the
+package holds no published runs and no comparison of two runs; it shows the run that `view`
+opens, or one that you open from disk. The format of a
 recorded run is specified in [docs/run-format.md](https://github.com/zzFernando/neuroevo-vis/blob/main/docs/run-format.md), and
 `examples/make_example_run.py` writes a small synthetic run to try the commands on.
 

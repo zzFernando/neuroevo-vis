@@ -56,7 +56,9 @@ neuroevo-vis = "neuroevo_vis.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-neuroevo_vis = ["run.schema.json", "default_parameters.json"]
+# viewer/: the built viewer (cd web && npm run build:package), git-ignored; setup.py requires it
+# in release builds
+neuroevo_vis = ["run.schema.json", "default_parameters.json", "viewer/*", "viewer/assets/*"]
 
 [tool.setuptools_scm]
 # A source tree without git metadata or PKG-INFO (a GitHub zip download) builds with this

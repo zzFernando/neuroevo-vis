@@ -22,6 +22,7 @@
   import schema from "../../src/neuroevo_vis/run.schema.json";
   import { createRunResource, get } from "./lib/runResource.svelte.js";
   import { openRunUrl } from "./lib/runurl.js";
+  import { PUBLISHED_VIEWER, STANDALONE } from "./lib/standalone.js";
 
   const WB = import.meta.env.VITE_WEIGHTS_BASE || "weights/";
   function initialLanguage() {
@@ -34,6 +35,7 @@
 
   let lang = $state(initialLanguage());
   let dark = $state(document.documentElement.classList.contains("dark"));
+  const standalone = STANDALONE;
   const defaultRun = { task: "moons", algo: "ga", seed: "42" };
   let runs, indexReady = $state(false);
   let linked = $state.raw(null), linkedLocal = $state(false);
@@ -54,7 +56,7 @@
   let local = $state.raw(null), opening = $state(false), openError = $state(null), localCount = 0, localKey = $state("");
   const runKey = $derived(local ? localKey : `${task}_${algo}_${seed}`);
   const primary = createRunResource({
-    source: () => ({ key: runKey, local, ready: indexReady }),
+    source: () => ({ key: runKey, local, ready: indexReady && (!STANDALONE || !!local) }),
     initialStatus: "loading",
     onChange() {
       sel = null; wbuf = null; dataset = null; wmn = null; wfail = false; dfail = false;
@@ -66,7 +68,7 @@
     },
   });
   const secondary = createRunResource({
-    source: () => ({ key: localB ?? `${taskB}_${algoB}_${seedB}`, local: localB, ready: indexReady, active: compare }),
+    source: () => ({ key: localB ?? `${taskB}_${algoB}_${seedB}`, local: localB, ready: indexReady, active: compare && !STANDALONE }),
   });
   const D = $derived(primary.data), DB = $derived(secondary.data);
   const status = $derived(primary.status), statusB = $derived(secondary.status);
@@ -170,8 +172,8 @@
   }
   // the task and the algorithm may be truncated on a narrow screen; the seed and the period, on which
   // the map depends, stay visible
-  const runName = $derived(local ? local.title : `${t.tasks[task] ?? task} · ${t.algos[algo] ?? algo}`);
-  const runSettings = $derived(local ? ` · ${t.windows[win]}` : ` · ${t.seed} ${seed} · ${t.windows[win]}`);
+  const runName = $derived(local ? local.title : STANDALONE ? t.standalone.noRun : `${t.tasks[task] ?? task} · ${t.algos[algo] ?? algo}`);
+  const runSettings = $derived(local ? ` · ${t.windows[win]}` : STANDALONE ? "" : ` · ${t.seed} ${seed} · ${t.windows[win]}`);
 
   let primaryPanel = $state();
   const t = $derived(T[lang]);
@@ -384,7 +386,7 @@
     win = view.win ?? "all";
     markers = view.markers ?? "hex";
     flow = view.flow ?? true;
-    compare = !!view.compare;
+    compare = !standalone && !!view.compare;
     if (view.run2) { localB = null; ({ task: taskB, algo: algoB, seed: seedB } = view.run2); }
     ancestry = view.ancestry ?? false;
     linked = view.url !== undefined || view.local || view.run ? view : null;
@@ -398,7 +400,7 @@
       if (view.local) restoreLinked(local.data, true);
       return;
     }
-    if (view.local) return;
+    if (view.local || STANDALONE) return;
     const target = view.run ?? defaultRun;
     if (rawRun && rawRun !== "local" && !view.run && view.url === undefined) {
       linkNotices = [{ kind: "run", requested: rawRun, shown: target }];
@@ -416,9 +418,10 @@
     const request = new AbortController();
     const change = () => { if (indexReady) applyHash(); };
     addEventListener("hashchange", change);
-    get("data/index.json", { signal: request.signal }).then((r) => r.json()).then((index) => {
+    // the viewer of the package holds no catalogue of published runs
+    (STANDALONE ? Promise.resolve() : get("data/index.json", { signal: request.signal }).then((r) => r.json()).then((index) => {
       runs = indexedRuns(index);
-    }).catch(() => {}).then(() => {
+    })).catch(() => {}).then(() => {
       if (request.signal.aborted) return;
       applyHash();
       indexReady = true;
@@ -560,7 +563,7 @@
 <div class="mx-auto max-w-[1480px] lg:max-w-[2400px] px-4 sm:px-6 pt-2 pb-4 lg:pt-3 genbar-pad"
   style:padding-bottom={detailOpen && !detailExpanded ? `calc(${barHeight}px + ${PEEK} + 1rem)` : null}
   style:--genbar={barHeight ? `${barHeight}px` : null} style:--peek={wide ? null : PEEK}>
-  <Header {t} bind:lang bind:dark bind:compare={() => compare, setCompare} copy={wide} oncopylink={copyLink} {copyMsg} />
+  <Header {t} {standalone} bind:lang bind:dark bind:compare={() => compare, setCompare} copy={wide} oncopylink={copyLink} {copyMsg} />
 
   <div class="grid gap-2 lg:gap-3 lg:grid-cols-[232px_1fr] xl:grid-cols-[256px_1fr]" class:with-side={wide && !!sel && !!D}>
     {#if wide}
@@ -644,6 +647,12 @@
               {flow} {dark} {bg} comparison runLabel={`${t.compare.runB}: ${t.tasks[taskB] ?? taskB} · ${t.algos[algoB] ?? algoB} · ${t.seed} ${seedB}`} disabled={!D || !DB} bind:speed onretry={secondary.retry} onseek={seekComparison} />
           </div>
         </div>
+      {:else if STANDALONE && !local}
+        <section class="card px-5 py-6 text-sm space-y-2" aria-label={t.standalone.noRun}>
+          <h2 class="text-base font-semibold">{opening ? t.local.opening : t.standalone.noRun}</h2>
+          <p class="muted">{t.standalone.empty}</p>
+          <p><a class="underline" href={PUBLISHED_VIEWER} target="_blank" rel="noopener">{t.standalone.published}</a></p>
+        </section>
       {:else}
         {@render mainRun(false)}
       {/if}
