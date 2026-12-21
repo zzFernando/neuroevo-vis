@@ -35,7 +35,7 @@ dependencies = [
 dev = ["pytest>=8", "ruff>=0.6"]
 
 [project.urls]
-Homepage = "https://kavinsky.net/population-field"
+Homepage = "https://kavinsky.net/neuroevo-vis"
 Repository = "https://github.com/zzFernando/neuroevo-vis"
 Documentation = "https://github.com/zzFernando/neuroevo-vis/blob/main/docs/method.md"
 Issues = "https://github.com/zzFernando/neuroevo-vis/issues"

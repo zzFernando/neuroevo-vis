@@ -1,14 +1,14 @@
 # Release and deploy
 
-The viewer is served at <https://kavinsky.net/population-field> from the folder
-`public/population-field` of the [kavinsky.net](https://github.com/zzFernando/kavinsky.net)
+The viewer is served at <https://kavinsky.net/neuroevo-vis> from the folder
+`public/neuroevo-vis` of the [kavinsky.net](https://github.com/zzFernando/kavinsky.net)
 repository, which Firebase Hosting deploys from its `main`. There are three environments:
 
 | Environment | URL | Receives |
 |---|---|---|
-| Preview | `https://kavinsky-net-staging--pr-N-<hash>.web.app/population-field`, commented on the pull request | every pull request that touches the viewer, before the merge |
-| Staging | <https://kavinsky-net-staging.web.app/population-field> | every release, right after a merge into `main` that touches `web/` or `data.lock` |
-| Production | <https://kavinsky.net/population-field> | the release promoted by hand with the Promote workflow |
+| Preview | `https://kavinsky-net-staging--pr-N-<hash>.web.app/neuroevo-vis`, commented on the pull request | every pull request that touches the viewer, before the merge |
+| Staging | <https://kavinsky-net-staging.web.app/neuroevo-vis> | every release, right after a merge into `main` that touches `web/` or `data.lock` |
+| Production | <https://kavinsky.net/neuroevo-vis> | the release promoted by hand with the Promote workflow |
 
 Preview and staging are the Firebase Hosting site `kavinsky-net-staging` of the project
 `kavinsky-net`, separate from the production site. **A merge into `main` does not reach
@@ -59,23 +59,23 @@ commit and data tag).
    Release workflow on `main` from the Actions tab.
 3. **Staging:** the same build is deployed to the live channel of `kavinsky-net-staging`
    (GitHub environment `staging`). Check it at
-   <https://kavinsky-net-staging.web.app/population-field>; its `VERSION` file names the
+   <https://kavinsky-net-staging.web.app/neuroevo-vis>; its `VERSION` file names the
    release.
 4. **Promotion:** run the Promote workflow (Actions tab, input `version`; empty means the
    newest `v*` release). It verifies the tarball checksum, marks the release as the latest
    and dispatches `sync-population-field` in kavinsky.net with that version, using the
    secret `KAVINSKY_NET_DISPATCH`. The sync downloads the release, verifies its checksum,
-   replaces `public/population-field` and opens or updates the pull request
-   `sync/population-field` in kavinsky.net. Without the secret, or if the dispatch fails,
+   replaces `public/neuroevo-vis` and opens or updates the pull request
+   `sync/neuroevo-vis` in kavinsky.net. Without the secret, or if the dispatch fails,
    the daily run of the sync (06:17 UTC) opens that pull request for the latest release
    instead; to open it at once, dispatch the sync by hand:
    `gh workflow run sync-population-field.yml --repo zzFernando/kavinsky.net -f version=vX.Y.Z`. The job runs in the GitHub environment `production`, which can require a
    reviewer, and its summary lists the next two steps.
-5. **Deploy:** merge the pull request `sync/population-field` in kavinsky.net. Its merge
+5. **Deploy:** merge the pull request `sync/neuroevo-vis` in kavinsky.net. Its merge
    to `main` starts the Firebase workflow of kavinsky.net, which runs one production
    deploy at a time, so the latest `main` always ends up live. Production's `VERSION`
    file then names the release.
-6. **PyPI:** when <https://kavinsky.net/population-field/VERSION> names the release, run
+6. **PyPI:** when <https://kavinsky.net/neuroevo-vis/VERSION> names the release, run
    the PyPI workflow (`pypi.yml`) with `version` set to its tag and `kind` set to `final`.
    It checks that the tag is a promoted release and that production serves it (the `view`
    command of a final release opens the production viewer), builds the sdist and the wheel
@@ -105,14 +105,38 @@ changes the method or the meaning of what is drawn.
 
 ## Asset paths
 
-The viewer is served at `/population-field` without a trailing slash, so a relative asset
+The viewer is served at `/neuroevo-vis` without a trailing slash, so a relative asset
 path would resolve against the host root in the browser's preload scanner, which runs before
 the inline script of `web/index.html` inserts its `<base>` element. The release and preview
-builds therefore pass `base: /population-field/` to the `build-site` action, which sets
+builds therefore pass `base: /neuroevo-vis/` to the `build-site` action, which sets
 `VITE_BASE` and makes Vite emit absolute asset URLs. Data and weights keep relative URLs and
 still resolve through the `<base>` element. Local builds, `vite dev`, `vite preview` and the
 smoke tests leave `VITE_BASE` unset and serve at `/`. A host that serves the release build
 under another prefix must set `base` to that prefix.
+
+## The former path
+
+The viewer was first published at `/population-field` and moved to `/neuroevo-vis` to match
+the package name. The old path remains served as a permanent redirect (HTTP 301) that keeps
+the rest of the URL and the query string: `/population-field` and `/population-field/**`
+lead to the same path under `/neuroevo-vis`, and the browser carries a `#run=` or `#url=`
+fragment across the redirect. The rule is in `firebase.json` of kavinsky.net for production
+and in `staging/firebase.json` for staging and previews, and it must not be removed. Packages
+already installed (neuroevo-vis 1.0.72 and earlier) open `/population-field` by default, and
+links shared before the move use that path, so both would break without it.
+
+The release assets keep the name `population-field-vX.Y.Z.tar.gz`, and the sync workflow of
+kavinsky.net keeps the name `sync-population-field.yml`, because the Promote workflow, the
+sync and every earlier release refer to them by name. A release built before the move has
+absolute asset URLs under `/population-field/`; promoted into `public/neuroevo-vis`, it still
+loads, with each asset request answered by the redirect. The PyPI workflow reads `VERSION` at
+the new path and, if that is not yet served, at the old one, so a final publish of such a
+release is not blocked.
+
+**Order.** Merge the kavinsky.net pull request that moves the folder and adds the redirect
+first, and let its deploy finish. Then merge this pull request. The first release made from
+it deploys staging at the new path, and its promotion writes `public/neuroevo-vis`, which
+production already serves.
 
 ## Recovering staging after a failed release
 
@@ -128,7 +152,7 @@ Preview workflow to a preview channel `pr-N` of the Firebase Hosting site
 `kavinsky-net-staging` (project `kavinsky-net`), which is separate from the production
 site. The build is the one a release would produce: the data pinned in `data.lock`,
 checksum verified, and `WEIGHTS_BASE` as `VITE_WEIGHTS_BASE`. The files are served under
-`/population-field` with the URL rules and cache headers of the production site
+`/neuroevo-vis` with the URL rules and cache headers of the production site
 (`staging/firebase.json` mirrors `firebase.json` of kavinsky.net), so relative paths and
 the trailing-slash handling behave as in production. The viewer's HTML is the one
 exception: it is served with `no-cache`, because these environments are redeployed often; the root redirects to the viewer and

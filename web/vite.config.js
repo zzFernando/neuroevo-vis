@@ -30,7 +30,7 @@ function weightsServer() {
 
 // publicDir holds only site/data (precomputed runs); it is copied into dist/data.
 export default defineConfig({
-  // Release builds set VITE_BASE=/population-field/ so asset URLs are absolute and the preload
+  // Release builds set VITE_BASE=/neuroevo-vis/ so asset URLs are absolute and the preload
   // scanner needs no <base> element; local builds keep relative URLs and serve at "/".
   base: process.env.VITE_BASE || "./",
   plugins: [tailwindcss(), svelte(), weightsServer()],

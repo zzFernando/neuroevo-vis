@@ -1,7 +1,7 @@
 # Deploys each pull request that touches the viewer to a preview channel of the staging
 # site (kavinsky-net-staging), built exactly as a release: the data pinned in data.lock
 # and the MNIST weights base. The action comments the URL on the pull request; the
-# viewer is at <url>/population-field. Channels expire after 7 days, and the cleanup job
+# viewer is at <url>/neuroevo-vis. Channels expire after 7 days, and the cleanup job
 # deletes a pull request's channel when it is closed, since the site holds at most 50
 # channels. See docs/deploy.md.
 #
@@ -40,13 +40,13 @@ jobs:
         with:
           version: pr-${{ github.event.pull_request.number }}
           weights-base: ${{ vars.WEIGHTS_BASE }}
-          base: /population-field/
+          base: /neuroevo-vis/
       - name: Lay out the site as in production
         run: |
-          mkdir -p staging/public/population-field
-          cp -R web/dist/. staging/public/population-field/
-          test -f staging/public/population-field/index.html
-          test -f staging/public/population-field/data/moons_ga_42.json
+          mkdir -p staging/public/neuroevo-vis
+          cp -R web/dist/. staging/public/neuroevo-vis/
+          test -f staging/public/neuroevo-vis/index.html
+          test -f staging/public/neuroevo-vis/data/moons_ga_42.json
       - name: Check the deploy credentials
         if: env.FIREBASE_SA == ''
         run: echo "::warning::FIREBASE_SERVICE_ACCOUNT_STAGING is not set; the site was built but not deployed"

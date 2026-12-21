@@ -7,12 +7,12 @@
   <meta name="theme-color" content="#07090d" />
   <meta name="description" content="Interactive viewer of population redistribution fields in neuroevolution runs (UFRGS/PPGC)." />
   <script>
-    // served at /population-field (no trailing slash): make relative URLs (data, weights) resolve inside that folder.
+    // served at /neuroevo-vis (no trailing slash): make relative URLs (data, weights) resolve inside that folder.
     // Release builds use an absolute Vite base, so the assets below do not depend on this element.
     if (!/\/$|\.html$/.test(location.pathname)) document.write('<base href="' + location.pathname + '/">');
     try { if (localStorage.theme !== 'light') document.documentElement.classList.add('dark'); } catch (e) {}
   </script>
-  <!-- Vite bundles the icon into assets/ (publicDir is ../site); the base element above makes it resolve inside /population-field -->
+  <!-- Vite bundles the icon into assets/ (publicDir is ../site); the base element above makes it resolve inside /neuroevo-vis -->
   <link rel="icon" type="image/svg+xml" href="/src/favicon.svg" />
 </head>
 <body>

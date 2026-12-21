@@ -1,6 +1,6 @@
 // Permalink of the view state, kept in the fragment of the URL (#run=moons_ga_42&gen=120&...).
 // The fragment is never sent to the server, so the link survives the redirects and URL rules of
-// the hosting and the <base> element that index.html adds under /population-field.
+// the hosting and the <base> element that index.html adds under /neuroevo-vis.
 // Individuals are written as the viewer numbers them (from 1); generations from 0.
 // Every value is checked: an unknown key, an invalid value or one out of range is dropped, and the
 // viewer keeps its default for it. Links made while the viewer had a displacement field panel may

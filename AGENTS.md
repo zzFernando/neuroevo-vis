@@ -80,11 +80,11 @@ from that artifact; review the image before committing it.
 - One topic per pull request; reference the issue (`Fixes #n`).
 - **Merging into `main` deploys to staging, not to production.** A merge that touches
   `web/` or `data.lock` publishes the next patch version as a pre-release and deploys it
-  to <https://kavinsky-net-staging.web.app/population-field> (docs/deploy.md). Production
+  to <https://kavinsky-net-staging.web.app/neuroevo-vis> (docs/deploy.md). Production
   changes only through the Promote workflow. Do not merge, and never run Promote, without
   being asked; check a change on its pull request preview or on staging before asking.
 - Do not create tags or releases unless asked. Never push to kavinsky.net by hand; its
-  sync workflow is the only writer of `public/population-field`.
+  sync workflow is the only writer of `public/neuroevo-vis`.
 
 ## Writing
 

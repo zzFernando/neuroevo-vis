@@ -86,7 +86,7 @@ jobs:
         with:
           version: ${{ steps.v.outputs.tag }}
           weights-base: ${{ vars.WEIGHTS_BASE }}
-          base: /population-field/
+          base: /neuroevo-vis/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.v.outputs.tag != ''
         with:
@@ -152,7 +152,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: staging
-      url: https://kavinsky-net-staging.web.app/population-field
+      url: https://kavinsky-net-staging.web.app/neuroevo-vis
     concurrency:
       group: staging-live
       cancel-in-progress: false
@@ -167,7 +167,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: site
-          path: staging/public/population-field
+          path: staging/public/neuroevo-vis
       - name: Check the deploy credentials
         if: env.FIREBASE_SA == ''
         run: echo "::warning::FIREBASE_SERVICE_ACCOUNT_STAGING is not set; ${{ needs.build.outputs.tag }} was released but not deployed to staging"

@@ -24,7 +24,7 @@
         ]
       },
       {
-        "source": "/population-field{,/,/index.html}",
+        "source": "/neuroevo-vis{,/,/index.html}",
         "headers": [
           {
             "key": "Cache-Control",
@@ -45,8 +45,18 @@
     "redirects": [
       {
         "source": "/",
-        "destination": "/population-field",
+        "destination": "/neuroevo-vis",
         "type": 302
+      },
+      {
+        "source": "/population-field{,/}",
+        "destination": "/neuroevo-vis",
+        "type": 301
+      },
+      {
+        "source": "/population-field/:rest*",
+        "destination": "/neuroevo-vis/:rest*",
+        "type": 301
       }
     ]
   }

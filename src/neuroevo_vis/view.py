@@ -10,8 +10,8 @@ from urllib.parse import quote, unquote, urlencode, urlsplit
 
 from neuroevo_vis import __version__
 
-PRODUCTION = "https://kavinsky.net/population-field"
-STAGING = "https://kavinsky-net-staging.web.app/population-field"
+PRODUCTION = "https://kavinsky.net/neuroevo-vis"
+STAGING = "https://kavinsky-net-staging.web.app/neuroevo-vis"
 
 
 def default_viewer(version):
