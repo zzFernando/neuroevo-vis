@@ -785,7 +785,7 @@
               </div>
               <span class="text-xs muted tabular-nums">{t.compare.genLabel(genB, lastGenB)}</span>
               {#if openErrorTextB}
-                <div role="alert" class="basis-full text-xs" style="color:var(--accent)">
+                <div role="alert" class="basis-full text-xs" style="color:var(--danger)">
                   <p>{openErrorTextB.text}</p>
                   {#each openErrorTextB.details ?? [] as detail, i (i)}<p class="font-mono break-all">{detail}</p>{/each}
                 </div>
