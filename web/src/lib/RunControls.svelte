@@ -3,6 +3,7 @@
   // `grouped` (the sidebar from lg up) each group has a heading; below lg a rule separates them.
   import Field from "./Field.svelte";
   import { periodSpan } from "./period.js";
+  import RunFilePicker from "./RunFilePicker.svelte";
   import Seg from "./Seg.svelte";
   import { formatOpenError, hiddenNotes, runVersion } from "./runfile.js";
 
@@ -26,12 +27,6 @@
     if (win === "all") return t.windowHelp.all(lastGen);
     return t.windowHelp.span(...periodSpan(lastGen, win));
   });
-  let fileInput = $state(), folderInput = $state();
-  function chosen(e) {
-    const files = [...e.currentTarget.files];
-    e.currentTarget.value = "";  // the same files can be chosen again
-    if (files.length) onopenfiles(files);
-  }
   const errorText = $derived(formatOpenError(openError, t));
   const notes = $derived(local ? hiddenNotes(local.features).map((n) =>
     n.reason === "file" ? t.local.hiddenFile(t.local.features[n.feature], n.files) : t.local.hiddenBlock[n.feature]) : []);
@@ -56,11 +51,9 @@
 {/if}
 <div class="open-run space-y-1.5">
   <div class="flex flex-wrap gap-2 text-sm">
-    <button type="button" class="card min-h-11 lg:min-h-9 px-3 py-1.5" disabled={opening} onclick={() => fileInput.click()}>{opening ? t.local.opening : t.local.open}</button>
-    <button type="button" class="card min-h-11 lg:min-h-9 px-3 py-1.5" disabled={opening} onclick={() => folderInput.click()}>{t.local.openFolder}</button>
+    <RunFilePicker class="card min-h-11 lg:min-h-9 px-3 py-1.5" {opening} {onopenfiles} label={opening ? t.local.opening : t.local.open} />
+    <RunFilePicker class="card min-h-11 lg:min-h-9 px-3 py-1.5" {opening} {onopenfiles} label={t.local.openFolder} kind="folder" folder />
   </div>
-  <input bind:this={fileInput} type="file" multiple accept=".json,.bin,application/json" class="hidden" data-open="files" onchange={chosen} />
-  <input bind:this={folderInput} type="file" webkitdirectory class="hidden" data-open="folder" onchange={chosen} />
   <p class="text-xs muted leading-snug">{t.local.hint}</p>
   {#if errorText}
     <div role="alert" class="text-xs leading-snug" style="color:#c0392b">

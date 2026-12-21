@@ -1122,6 +1122,85 @@ test("desktop: a failed run B can be retried independently", () =>
   }),
 );
 
+test("desktop: run B resets the picker and announces a refused file", () =>
+  withProfile(profiles[0], async (page) => {
+    await openViewer(page);
+    await page.getByRole("button", { name: labels.compare.button, exact: true }).click();
+    const input = page.locator('input[data-open="compare"]');
+    const file = { name: "broken.json", mimeType: "application/json", buffer: Buffer.from("{") };
+    const alert = page.getByRole("alert").filter({ hasText: labels.local.errors.parse(file.name) });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await input.setInputFiles(file);
+      await alert.waitFor();
+      assert.equal(await input.inputValue(), "");
+    }
+
+    const fixture = new URL("synthetic_ga_0.json", localRun);
+    const { run } = JSON.parse(await readFile(fixture, "utf8"));
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await input.setInputFiles(fileURLToPath(fixture));
+      await page.getByText(run.title, { exact: true }).waitFor();
+      await alert.waitFor({ state: "detached" });
+      await page.getByRole("button", { name: labels.compare.closeLocal, exact: true }).click();
+    }
+  }),
+);
+
+for (const [action, invalidate] of [
+  ["closing comparison", async (page, enter) => {
+    await page.getByRole("button", { name: labels.compare.exit, exact: true }).click();
+    await enter.click();
+  }],
+  ["changing the run B selection", (page) =>
+    page.getByRole("combobox", { name: labels.algo, exact: true }).selectOption("cma")],
+  ["opening another permalink", async (page) => {
+    await Promise.all([
+      readRun(page, "moons_cma_42"),
+      page.evaluate((hash) => { location.hash = hash; }, encodeView({
+        run: { task: "moons", algo: "ga", seed: "42" }, compare: true,
+        run2: { task: "moons", algo: "cma", seed: "42" },
+      })),
+    ]);
+  }],
+]) {
+  test(`desktop: ${action} discards a pending run B file read`, () =>
+    withProfile(profiles[0], async (page) => {
+      await openViewer(page);
+      const enter = page.getByRole("button", { name: labels.compare.button, exact: true });
+      const input = page.locator('input[data-open="compare"]');
+      const opening = page.getByRole("button", { name: labels.local.opening, exact: true });
+      const fixture = new URL("synthetic_ga_0.json", localRun);
+
+      // Hold the result of the full file read independently of browser and filesystem timing.
+      await page.evaluate(() => {
+        const read = File.prototype.text;
+        File.prototype.text = async function () {
+          const text = await read.call(this);
+          if (this.name === "synthetic_ga_0.json") {
+            await new Promise((resolve) => { window.finishRunBRead = resolve; });
+          }
+          return text;
+        };
+      });
+      await enter.click();
+      await input.setInputFiles(fileURLToPath(fixture));
+      await page.waitForFunction(() => typeof window.finishRunBRead === "function");
+      await opening.waitFor();
+      assert.equal(await opening.isDisabled(), true);
+      await invalidate(page, enter);
+
+      await page.evaluate(async () => {
+        window.finishRunBRead();
+        await new Promise(requestAnimationFrame);
+      });
+      const trigger = page.getByRole("button", { name: labels.compare.openLocal, exact: true });
+      await trigger.waitFor();
+      assert.equal(await trigger.isEnabled(), true);
+      assert.equal(await page.getByRole("button", { name: labels.compare.closeLocal, exact: true }).count(), 0);
+    }),
+  );
+}
+
 test("desktop: an unknown run id in the permalink shows a dismissible notice near the map", () =>
   withProfile(profiles[0], async (page) => {
     await openViewer(page);
