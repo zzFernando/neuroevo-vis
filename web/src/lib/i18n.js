@@ -162,7 +162,7 @@ export const T = {
     ],
     about: "Execuções registradas da dissertação “Beyond Fitness Curves” (UFRGS/PPGC), com 50 indivíduos por geração. As tarefas 2D usam uma rede 2→16→1 sem bias (48 pesos). No MNIST a rede é 784→16→10 (12.704 pesos) ou 784→4→10 (3.176), sem bias, e a fitness é o negativo da entropia cruzada. Mutação baixa (σ = 0,003) e alta (σ = 1,0) vêm dos blocos de descoberta do diagnóstico de mutação. UMAP conjunto (15 vizinhos, min_dist 0,1, seed 42). Fluxo: kernel gaussiano ponderado pelo suporte, banda de 1,35 vezes o lado médio dos quadrados de uma grade 22 × 22 sobre as coordenadas de exibição. Declutter hexagonal simplificado. Mapa e linhas de fluxo são pré-calculados; a avaliação MNIST do indivíduo escolhido é feita no navegador.",
     links: "Dissertação e código",
-    loading: "Carregando…", error: "Não foi possível carregar esta execução.",
+    loading: "Carregando…", error: "Não foi possível carregar esta execução.", retry: "Tentar novamente",
   },
   en: {
     title: "Population redistribution fields",
@@ -327,6 +327,6 @@ export const T = {
     ],
     about: "Recorded runs of the dissertation “Beyond Fitness Curves” (UFRGS/PPGC), with 50 individuals per generation. The 2D tasks use a 2→16→1 network without biases (48 weights). On MNIST the network is 784→16→10 (12,704 weights) or 784→4→10 (3,176), without biases, and fitness is negative cross-entropy. Low (σ = 0.003) and high (σ = 1.0) mutation come from the discovery blocks of the mutation diagnostic. Joint UMAP (15 neighbours, min_dist 0.1, seed 42). Flow: support-weighted Gaussian kernel, bandwidth 1.35 times the mean side of the squares of a 22 × 22 grid over the display coordinates. Simplified hexagonal decluttering. The map and the streamlines are precomputed; the MNIST evaluation of a selected individual runs in the browser.",
     links: "Dissertation and code",
-    loading: "Loading…", error: "This run could not be loaded.",
+    loading: "Loading…", error: "This run could not be loaded.", retry: "Retry",
   },
 };

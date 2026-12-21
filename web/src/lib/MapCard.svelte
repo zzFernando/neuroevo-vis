@@ -20,8 +20,8 @@
       aria-expanded={info} aria-controls={subId} aria-label={t.mapInfo} onclick={() => (info = !info)}>ⓘ</button>
   </div>
   <p id={subId} class="text-sm muted mb-2 max-lg:order-2 max-lg:mb-0 max-lg:mt-1 {info ? '' : 'hidden'}">{t.mapSub}</p>
-  <canvas bind:this={mapEl} class="view-canvas w-full aspect-square rounded-xl cursor-crosshair" style="background:var(--canvas);border:1px solid var(--line)" onclick={onmapclick}></canvas>
-  <canvas bind:this={flowEl} aria-hidden="true" class="absolute pointer-events-none" style="margin:0"></canvas>
+  <canvas bind:this={mapEl} class="view-canvas w-full aspect-square rounded-xl cursor-crosshair" style="background:var(--canvas);border:1px solid var(--line)" style:visibility={D ? null : "hidden"} onclick={onmapclick}></canvas>
+  <canvas bind:this={flowEl} aria-hidden="true" class="absolute pointer-events-none" style="margin:0" style:visibility={D ? null : "hidden"}></canvas>
   <div class="mt-2 max-lg:mt-1 text-xs muted max-lg:order-1 flex items-center gap-2">
     {#if color === "gen"}
       <div class="flex flex-1 items-center gap-2"><span>{t.generation(0)}</span><span class="h-2.5 flex-1 rounded-full" style="background:linear-gradient(90deg,{stops((x) => viridis(x))})"></span><span>{t.generation(lastGen)}</span></div>
@@ -32,14 +32,14 @@
       aria-expanded={info} aria-controls={subId} aria-label={t.mapInfo} onclick={() => (info = !info)}>ⓘ</button>
   </div>
   {#if flowShown}<p class="mt-1 text-xs muted max-lg:order-1">{t.legendFlow}</p>{/if}
-  {#if pick}
+  {#if pick && D}
   <form class="mt-3 lg:mt-2 flex flex-wrap items-center gap-2 text-sm max-lg:order-3" onsubmit={onpickindex}>
     <label class="inline-flex items-center gap-2">{t.pickLabel}
-      <input type="number" min="1" max={D ? D.N : 50} step="1" bind:value={pickNo} aria-describedby="pick-hint"
+      <input type="number" min="1" max={D.N} step="1" bind:value={pickNo} aria-describedby="pick-hint"
         class="w-16 rounded-lg px-2 py-1 tabular-nums" style="background:var(--canvas);border:1px solid var(--line);color:var(--fg)" />
     </label>
     <button type="submit" class="card px-3 py-1">{t.pickGo}</button>
-    <span id="pick-hint" class="text-xs muted lg:sr-only">{t.pickHint(gen, D ? D.N : 50)}</span>
+    <span id="pick-hint" class="text-xs muted lg:sr-only">{t.pickHint(gen, D.N)}</span>
     <span class="flex gap-2 sm:ml-auto lg:ml-auto">
       <button type="button" class="card px-3 py-1" onclick={() => onpickextreme(true)}>{t.sel.best}</button>
       <button type="button" class="card px-3 py-1" onclick={() => onpickextreme(false)}>{t.sel.worst}</button>
