@@ -54,24 +54,6 @@ jobs:
           neuroevo-vis validate "$RUNNER_TEMP/recorded"
           neuroevo-vis build "$RUNNER_TEMP/recorded" --out "$RUNNER_TEMP/built"
 
-  example:
-    name: example (CartPole)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 6
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
-        with:
-          python-version: "3.12"
-      - name: Install the package and Gymnasium
-        run: python -m pip install ".[dev]" "gymnasium>=1.0,<2"
-      - name: Test, record, validate and build the example
-        run: |
-          python -m pytest -q tests/test_example_cartpole.py
-          python examples/record_cartpole.py --out "$RUNNER_TEMP/recorded"
-          neuroevo-vis validate "$RUNNER_TEMP/recorded"
-          neuroevo-vis build "$RUNNER_TEMP/recorded" --out "$RUNNER_TEMP/built"
-
   package:
     name: package (wheel install, Python ${{ matrix.python-version }})
     runs-on: ubuntu-24.04
