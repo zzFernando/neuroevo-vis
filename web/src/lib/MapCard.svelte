@@ -2,8 +2,9 @@
   // Joint map card: canvas, colour legend and the keyboard path to a selection.
   // App.svelte draws the canvas and handles the clicks and picks.
   import { viridis, fitColor } from "./draw.js";
+  import { mapText } from "./canvasText.js";
 
-  let { t, D, gen, color, flowShown = false, lastGen, pick = true, mapEl = $bindable(), flowEl = $bindable(), pickNo = $bindable(), onmapclick, onpickindex, onpickextreme } = $props();
+  let { t, D, gen, color, flowShown = false, lastGen, runLabel = "", sel = null, pick = true, mapEl = $bindable(), flowEl = $bindable(), pickNo = $bindable(), onmapclick, onpickindex, onpickextreme } = $props();
 
   const stops = (f, n = 8) => Array.from({ length: n }, (_, i) => f(i / (n - 1))).join(",");
   const subId = $props.id();
@@ -31,7 +32,8 @@
     {t.readingLimit} <a class="inline-link whitespace-nowrap underline" href="#reading-guide" onclick={openReadingGuide}>{t.reading}</a>
   </p>
   <p id={subId} class="text-sm muted mb-2 max-lg:order-2 max-lg:mb-0 max-lg:mt-1 {info ? '' : 'hidden'}">{t.mapSub}</p>
-  <canvas bind:this={mapEl} class="view-canvas w-full aspect-square rounded-xl cursor-crosshair" style="background:var(--canvas);border:1px solid var(--line)" style:visibility={D ? null : "hidden"} onclick={onmapclick}></canvas>
+  <canvas bind:this={mapEl} role="img" aria-label={t.canvasText.map} aria-describedby={subId + "-text"} class="view-canvas w-full aspect-square rounded-xl cursor-crosshair" style="background:var(--canvas);border:1px solid var(--line)" style:visibility={D ? null : "hidden"} onclick={onmapclick}></canvas>
+  <p id={subId + "-text"} class="sr-only">{mapText(t, D, gen, runLabel, sel)}</p>
   <canvas bind:this={flowEl} aria-hidden="true" class="absolute pointer-events-none" style="margin:0" style:visibility={D ? null : "hidden"}></canvas>
   <div class="mt-2 max-lg:mt-1 text-xs muted max-lg:order-1 flex items-center gap-2">
     {#if color === "gen"}
