@@ -40,7 +40,14 @@ export async function openRunUrl(address, schema, signal) {
   try { url = runAddress(address); } catch { return { error: { code: "address" } }; }
   const name = baseName(url.pathname);
   let blob;
-  try { blob = await fetchBlob(url, 16 * MiB, signal); } catch { return { error: { code: "fetch" } }; }
+  try {
+    blob = await fetchBlob(url, 16 * MiB, signal);
+  } catch (e) {
+    if (signal?.aborted) throw signal.reason;
+    // A network error on loopback is a stopped server or a refused local network permission
+    const loopback = url.hostname === "127.0.0.1" || url.hostname === "localhost";
+    return { error: { code: loopback && e instanceof TypeError ? "loopback" : "fetch" } };
+  }
   let run;
   try { run = JSON.parse(await blob.text()); } catch { return { error: { code: "parse", name } }; }
   const invalid = validateRun(run, schema);

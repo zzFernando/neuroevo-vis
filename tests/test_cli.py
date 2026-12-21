@@ -539,3 +539,41 @@ def test_w6_is_reported_for_a_padded_lattice_only():
     mean, peak, pad, issue = report(12000, 0.0105)
     assert issue is not None and issue.rule == "W6" and pad > 0.25 and "marker_frac" in issue.message
     assert report(12000, export.MARKER_FRAC * (4000 / 12000) ** 0.5)[3] is None
+
+
+# -------------------------------------------------------------------------- view
+def test_view_builds_a_recorded_run_into_a_temporary_folder(tmp_path, monkeypatch, capsys):
+    run = _write(tmp_path / "recorded-run")
+    served = []
+
+    def capture(directory, no_browser, viewer):
+        served.append(sorted(p.name for p in directory.iterdir()))
+
+    monkeypatch.setattr("neuroevo_vis.view.view", capture)
+    assert nf.main(["view", str(run), "--no-browser"]) == 0
+    assert served == [sorted(["synthetic_ga_7.json", "synthetic_ga_7.w.bin", "synthetic_ga_7.data.json"])]
+    result = capsys.readouterr()
+    assert result.out == ""
+    assert "a recorded run; building it first" in result.err
+
+
+def test_view_of_an_invalid_recorded_run_reports_its_errors(tmp_path, monkeypatch, capsys):
+    run = _write(tmp_path / "recorded-run", manifest=_manifest(seed=-1))
+    monkeypatch.setattr("neuroevo_vis.view.view", lambda *a: pytest.fail("served an invalid run"))
+    assert nf.main(["view", str(run)]) == 1
+    assert "has errors; see above" in capsys.readouterr().err
+
+
+def test_view_of_an_empty_folder_says_what_it_expects(tmp_path, capsys):
+    assert nf.main(["view", str(tmp_path), "--no-browser"]) == 1
+    err = capsys.readouterr().err
+    assert "no built run JSON" in err and "neuroevo-vis build" in err and "run.json" in err
+
+
+def test_help_lists_the_three_steps(capsys):
+    for argv in (["--help"], ["view", "--help"]):
+        with pytest.raises(SystemExit):
+            nf.main(argv)
+        out = capsys.readouterr().out
+        assert "1. record" in out and "neuroevo-vis build recorded-run --out out" in out
+        assert "neuroevo-vis view out" in out

@@ -2,6 +2,7 @@
 
 import json
 import re
+import sys
 import webbrowser
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -43,6 +44,20 @@ class RunHandler(SimpleHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Origin", origin)
         super().end_headers()
 
+    def do_OPTIONS(self):
+        # Preflight of Private Network Access, which some Chromium releases send before reading
+        # a loopback address from a public page; the GET request is checked as usual.
+        if self.headers.get("Host") != f"127.0.0.1:{self.server.server_port}" or not allowed_origin(
+                self.headers.get("Origin", "")):
+            self.send_error(403)
+            return
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Methods", "GET")
+        if self.headers.get("Access-Control-Request-Private-Network") == "true":
+            self.send_header("Access-Control-Allow-Private-Network", "true")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def send_head(self):
         host = f"127.0.0.1:{self.server.server_port}"
         if self.headers.get("Host") != host:
@@ -73,8 +88,11 @@ def built_files(directory):
         metadata = run.get("run") if isinstance(run, dict) else None
         if isinstance(metadata, dict) and metadata.get("id") == path.stem and isinstance(run.get("files"), dict):
             candidates.append((path, run["files"]))
-    if len(candidates) != 1:
-        raise ValueError(f"{directory}: expected exactly one built run JSON")
+    if not candidates:
+        raise ValueError(f"{directory}: no built run JSON; give the --out folder of neuroevo-vis build, "
+                         "or the folder of a recorded run (run.json)")
+    if len(candidates) > 1:
+        raise ValueError(f"{directory}: {len(candidates)} built run JSON files; give a folder with one of them")
     path, sides = candidates[0]
     files = {f"/{path.name}": path}
     for name in sides.values():
@@ -90,6 +108,9 @@ def view(directory, no_browser, viewer=VIEWER):
         source = f"http://127.0.0.1:{server.server_port}/{quote(name)}"
         address = destination._replace(fragment=urlencode({"url": source})).geturl()
         print(address, flush=True)
+        print(f"Serving {name} on 127.0.0.1:{server.server_port}. The browser reads the run from this "
+              "computer: if it asks for access to devices on the local network, allow it. Press Ctrl+C to stop.",
+              file=sys.stderr, flush=True)
         if not no_browser:
             webbrowser.open(address)
         try:
