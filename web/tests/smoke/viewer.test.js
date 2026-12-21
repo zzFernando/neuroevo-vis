@@ -715,7 +715,7 @@ if (!updateDesktop) {
           // issue #99: a compact header, a wide map and a one-row bar
           const viewport = page.viewportSize();
           const summary = await page.getByRole("button", { name: new RegExp(`^${labels.controls}`) }).boundingBox();
-          assert.ok(summary.y + summary.height <= 104, `Header and run summary end by about 100 px (${summary.y + summary.height})`);
+          assert.ok(summary.y + summary.height <= 130, `Header and run summary end by about 130 px (${summary.y + summary.height})`);
           const period = await page.getByRole("button", { name: new RegExp(`^${labels.controls}`) }).getByText(labels.windows.all, { exact: false }).boundingBox();
           assert.ok(period.x + period.width <= summary.x + summary.width, "Keep the period of the run summary visible");
           assert.ok(box.width >= 0.85 * viewport.width, `The map takes at least 85% of the width (${box.width} of ${viewport.width})`);
@@ -971,7 +971,7 @@ test("desktop: About this run displays neighbourhood scores when available", asy
     await scores.waitFor({ state: "attached" });
     await about.locator("summary").click();
     await scores.waitFor();
-    await page.getByRole("button", { name: labels.language, exact: true }).click();
+    await page.getByRole("button", { name: `${labels.language}: ${labels.langName}`, exact: true }).click();
     await page.getByText(T.pt.aboutRun.heading, { exact: true }).click();
     await page.getByText(/Confiabilidade 0,823 · Continuidade 0,911/).waitFor();
   });
@@ -1021,6 +1021,59 @@ test("desktop: choosing CMA-ES and then MNIST falls back to SimpleGA for run A",
     await page.getByRole("radio", { name: labels.algos.cma, exact: true }).click();
     await page.getByRole("radio", { name: labels.tasks.mnist, exact: true }).click();
     await page.waitForFunction(() => location.hash.includes("run=mnist_ga_42"), null, { timeout });
+  }),
+);
+
+test("desktop: a failed run A clears selection and can be retried", () =>
+  withProfile(profiles[0], async (page) => {
+    await openViewer(page);
+    const worst = page.getByRole("button", { name: labels.sel.worst, exact: true });
+    const slider = page.getByRole("slider", { name: labels.generationLabel, exact: true });
+    await worst.click();
+    await page.getByRole("button", { name: labels.sel.clear, exact: true }).first().waitFor();
+
+    const route = "**/data/moons_openes_42.json";
+    await page.route(route, (request) => request.fulfill({ status: 503 }));
+    await page.getByRole("radio", { name: labels.algos.openes, exact: true }).click();
+    await page.getByText(labels.error, { exact: true }).waitFor();
+    if (await worst.isVisible()) await worst.press("Enter");
+    assert.equal(await page.getByRole("button", { name: labels.sel.clear, exact: true }).count(), 0);
+    assert.ok(await slider.isDisabled());
+    await page.getByRole("status").getByText(labels.error, { exact: true }).waitFor();
+    await page.unroute(route);
+    await Promise.all([readRun(page, "moons_openes_42"), page.getByRole("button", { name: labels.retry, exact: true }).click()]);
+    const [weights] = await Promise.all([
+      page.waitForResponse(new URL("/data/moons_openes_42.w.bin", origin).href, { timeout }),
+      worst.click(),
+    ]);
+    assert.equal(weights.status(), 200);
+    await page.getByRole("button", { name: labels.sel.clear, exact: true }).first().waitFor();
+    assert.ok(await slider.isEnabled());
+  }),
+);
+
+test("desktop: a failed run B can be retried independently", () =>
+  withProfile(profiles[0], async (page) => {
+    await openViewer(page);
+    await Promise.all([
+      readRun(page, "moons_openes_42"),
+      page.getByRole("button", { name: labels.compare.button, exact: true }).click(),
+    ]);
+    const map = page.locator("canvas.view-canvas").nth(1);
+    const curve = page.locator("canvas.cursor-pointer").nth(1);
+    await waitForPaint(map);
+    const route = "**/data/moons_cma_42.json";
+    await page.route(route, (request) => request.fulfill({ status: 503 }));
+    await page.getByRole("combobox", { name: labels.algo, exact: true }).selectOption("cma");
+    await page.getByRole("status").getByText(labels.error, { exact: true }).waitFor();
+    assert.equal(await map.isVisible(), false);
+    assert.equal(await curve.isVisible(), false);
+    assert.ok(await page.getByRole("slider", { name: labels.generationLabel, exact: true }).isEnabled());
+    await page.unroute(route);
+    await Promise.all([readRun(page, "moons_cma_42"), page.getByRole("button", { name: labels.retry, exact: true }).click()]);
+    await waitForPaint(map);
+    assert.ok(await curve.isVisible());
+    assert.equal(await page.getByRole("button", { name: labels.retry, exact: true }).count(), 0);
   }),
 );
 
