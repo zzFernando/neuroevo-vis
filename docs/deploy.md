@@ -102,6 +102,17 @@ Versions follow semantic versioning from the reader's point of view: a patch fix
 viewer without changing what it shows, a minor adds runs, views or controls, and a major
 changes the method or the meaning of what is drawn.
 
+## Asset paths
+
+The viewer is served at `/population-field` without a trailing slash, so a relative asset
+path would resolve against the host root in the browser's preload scanner, which runs before
+the inline script of `web/index.html` inserts its `<base>` element. The release and preview
+builds therefore pass `base: /population-field/` to the `build-site` action, which sets
+`VITE_BASE` and makes Vite emit absolute asset URLs. Data and weights keep relative URLs and
+still resolve through the `<base>` element. Local builds, `vite dev`, `vite preview` and the
+smoke tests leave `VITE_BASE` unset and serve at `/`. A host that serves the release build
+under another prefix must set `base` to that prefix.
+
 ## Recovering staging after a failed release
 
 If a release or staging deployment fails and staging is behind, open **Actions**,
