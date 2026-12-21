@@ -421,15 +421,13 @@ temporary directory that is removed when the command stops, and serves that. `DI
 the current directory.
 The command serves the run and its declared side files on `127.0.0.1` using an available
 port. It prints the viewer address and opens it unless `--no-browser` is given.
-The default viewer depends on the installed version: `https://kavinsky.net/neuroevo-vis`
-for a final release, and `https://kavinsky-net-staging.web.app/neuroevo-vis` for a
-release candidate (`rcN`) or a development build (`.devN`, including a git install and a
-checkout run through pixi).
-The option also accepts
-HTTPS addresses on the production, staging and pull request preview origins and HTTP
-addresses on `localhost` or `127.0.0.1` for `npm run dev` or `npm run preview`.
+By default the page is the viewer included in the package, served from the same local address
+as the run, so no network access is needed. With `--viewer URL`, the command opens a hosted
+viewer instead, which reads the run from the local address. The option accepts HTTPS addresses
+on the production, staging and pull request preview origins and HTTP addresses on `localhost`
+or `127.0.0.1` for `npm run dev` or `npm run preview`.
 
-Loopback loading was verified in Chromium. Browsers may request permission to reach a
+With a hosted viewer, loopback loading was verified in Chromium. Browsers may request permission to reach a
 local address or block the request. Keep the server running while the files load.
 The viewer fetches the files from your machine and nothing is uploaded. Stop the server
 with Ctrl+C.

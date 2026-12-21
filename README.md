@@ -40,7 +40,7 @@ this one is not part of the evaluated results.
 pip install neuroevo-vis          # or run it without installing: uvx neuroevo-vis --help
 ```
 
-The development version supports Python 3.11 through 3.14. To install it from GitHub, run
+The package supports Python 3.11 through 3.14. To install the development version from GitHub, run
 `pip install git+https://github.com/zzFernando/neuroevo-vis`.
 
 ## Quickstart
@@ -128,6 +128,10 @@ comparable across runs. What the pipeline computes, its parameters and these lim
 described in [docs/method.md](https://github.com/zzFernando/neuroevo-vis/blob/main/docs/method.md).
 
 ## Documentation
+
+The [wiki](https://github.com/zzFernando/neuroevo-vis/wiki) is the user guide: getting started,
+recording a run, using the viewer, reading the map and troubleshooting. The specifications are
+versioned with the code:
 
 - [docs/method.md](https://github.com/zzFernando/neuroevo-vis/blob/main/docs/method.md): the pipeline, its parameters and defaults, and how to read the outputs.
 - [docs/run-format.md](https://github.com/zzFernando/neuroevo-vis/blob/main/docs/run-format.md): the recorded run and the run JSON, with the JSON Schema.
