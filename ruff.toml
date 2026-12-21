@@ -1,6 +1,8 @@
 src = [".", "src"]
 line-length = 130
 target-version = "py311"
+# Third-party agent skills, vendored as installed by `npx skills add`; not part of the package.
+extend-exclude = [".agents", ".claude"]
 
 [lint]
 select = ["E", "F", "I", "B", "UP"]

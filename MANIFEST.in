@@ -5,3 +5,6 @@ prune analysis
 prune .github
 prune .vscode
 exclude pixi.lock data.lock CLAUDE.md
+prune .agents
+prune .claude
+exclude skills-lock.json
