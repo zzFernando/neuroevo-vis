@@ -102,9 +102,9 @@
         {#each shown as k (k)}
           {@const bad = ev.pred[k] !== data.y[k]}
           <button class="flex flex-col items-center rounded-md p-0.5" aria-pressed={k === ex} aria-label={m.exLabel(ev.pred[k], data.y[k])} onclick={() => (ex = k)}
-            style="border:{k === ex ? '3px solid #2a9d8f' : bad ? '2px solid #d62828' : '1px solid var(--line)'}">
+            style="border:{k === ex ? '3px solid #2a9d8f' : bad ? '2px solid var(--danger)' : '1px solid var(--line)'}">
             <canvas use:digit={{ k, dark, raw: data.raw }} width="28" height="28" class="w-full aspect-square" style="image-rendering:pixelated"></canvas>
-            <span class="text-xs tabular-nums" style="color:{bad ? '#d62828' : 'var(--muted)'}">{ev.pred[k]}</span>
+            <span class="text-xs tabular-nums" style="color:{bad ? 'var(--danger)' : 'var(--muted)'}">{ev.pred[k]}</span>
           </button>
         {/each}
       </div>
