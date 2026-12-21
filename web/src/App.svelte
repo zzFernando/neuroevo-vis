@@ -662,7 +662,7 @@
   style:--genbar={barHeight ? `${barHeight}px` : null} style:--peek={wide ? null : PEEK}>
   <Header {t} bind:lang bind:dark bind:compare copy={wide} oncopylink={copyLink} {copyMsg} />
 
-  <div class="grid gap-2 lg:gap-3 lg:grid-cols-[232px_1fr] xl:grid-cols-[256px_1fr]" class:with-side={wide && !!sel && !!D}>
+  <div class="grid gap-2 lg:gap-3 lg:grid-cols-[232px_1fr] xl:grid-cols-[256px_1fr]" class:with-side={wide && !!sel && !!D} class:keep-side={compare}>
     {#if wide}
       <!-- sidebar: kept in view above the generation bar; it scrolls on its own when taller -->
       <aside class="sidebar card p-4 space-y-4 h-fit overflow-y-auto" aria-label={t.controls}>
