@@ -27,6 +27,12 @@
   const WB = import.meta.env.VITE_WEIGHTS_BASE || "weights/";
   // fetch that rejects on HTTP errors, so a missing file reaches .catch instead of being parsed
   const get = (url, opts) => fetch(url, opts).then((r) => { if (!r.ok) throw new Error(`${r.status} ${url}`); return r; });
+  async function fetchPublishedRun(id, signal) {
+    const response = await get(`data/${id}.json`, { signal });
+    const run = await response.json();
+    if (`${run.task}_${run.algo}_${run.seed}` !== id) throw new Error("run identity mismatch");
+    return run;
+  }
 
   function initialLanguage() {
     try {
@@ -46,11 +52,11 @@
   let gen = $state(0), playing = $state(false), speed = $state("1");
   let compare = $state(false);
   let taskB = $state("moons"), algoB = $state("openes"), seedB = $state("42");
-  let DB = $state(null), statusB = $state("idle");
+  let DB = $state(null), statusB = $state("idle"), retryB = $state(0);
   let localB = $state.raw(null), openingB = $state(false), openErrorB = $state(null);
   let mapElB = $state(), flowElB = $state(), curveElB = $state();
   let mapGeoB = null, curveGeoB = null, flowCtlB = null;
-  let D = $state(null), status = $state("loading");
+  let committed = $state.raw(null), status = $state("loading"), retry = $state(0);
   let sel = $state(null), wbuf = $state(null), dataset = $state(null), mapGeo = null, curveGeo = null, wmn = $state(null), wmnFor = $state(""), wfail = $state(false);
   // dfail: the 2D dataset could not be read or is malformed; only the decision map is then hidden
   let dfail = $state(false);
@@ -61,7 +67,8 @@
   let localMnist = null;  // the MNIST subset of the local run, read once
   let local = $state.raw(null), opening = $state(false), openError = $state(null), localCount = 0, localKey = $state("");
   const runKey = $derived(local ? localKey : `${task}_${algo}_${seed}`);
-  const mnistRun = $derived(local ? local.data.hid !== undefined : task.startsWith("mnist"));
+  const D = $derived(status === "ok" && committed?.key === runKey ? committed.data : null);
+  const mnistRun = $derived(D?.hid !== undefined);
   const features = $derived(D ? (local ? local.features : detectFeatures(D)) : null);
   let openRequest;
   async function openFiles(list) {
@@ -167,7 +174,7 @@
   let flowCtl = null;
   const t = $derived(T[lang]);
   const moons = $derived(task === "moons");
-  const lastGen = $derived(D ? D.T - 1 : 0);
+  const lastGen = $derived(committed ? committed.data.T - 1 : 0);
   const genB = $derived(DB ? (D && D.T > 1 ? Math.min(DB.T - 1, Math.max(0, Math.round((gen / (D.T - 1)) * (DB.T - 1)))) : 0) : 0);
   const lastGenB = $derived(DB ? DB.T - 1 : 0);
 
@@ -204,9 +211,11 @@
     if (localB) { DB = localB.data; statusB = "ok"; return; }
     if (!indexReady) return;
     const id = `${taskB}_${algoB}_${seedB}`;
+    retryB;
+    DB = null;
     statusB = "loading";
     const request = new AbortController(), { signal } = request;
-    get(`data/${id}.json`, { signal }).then((r) => r.json()).then((d) => {
+    fetchPublishedRun(id, signal).then((d) => {
       if (!signal.aborted) { DB = d; statusB = "ok"; }
     }).catch(() => { if (!signal.aborted) statusB = "error"; });
     return () => request.abort();
@@ -216,9 +225,9 @@
 
   // weights (int16) and dataset are fetched only when an individual is selected
   $effect(() => {
-    if (!sel || mnistRun) return;  // MNIST is handled below
+    if (!sel || !D || mnistRun) return;  // MNIST is handled below
     if (local) return readLocalSideFiles();
-    const id = `${task}_${algo}_${seed}`, did = `${task}_${seed}`;
+    const id = committed.key, did = `${D.task}_${D.seed}`;
     let live = true; wfail = false; dfail = false;
     const fail = () => { if (live) wfail = true; };
     (wcache.has(id) ? Promise.resolve(wcache.get(id)) : get(`data/${id}.w.bin`).then((r) => r.arrayBuffer()).then((b) => { const a = new Int16Array(b); wcache.set(id, a); return a; }))
@@ -252,11 +261,11 @@
   // run with File.slice
   $effect(() => {
     if (!sel || !mnistRun || !D || !D.wq) return;
-    if (local ? !local.features.mnist.on : D.task !== task || D.algo !== algo || String(D.seed) !== seed) return;
-    const id = `${task}_${algo}_${seed}`, d = D.hid * 794, off = (sel.g * D.N + sel.i) * d, k = sel.g * D.N + sel.i, own = `${runKey}/${sel.g}/${sel.i}`;
+    if (local && !local.features.mnist.on) return;
+    const run = D, id = committed.key, d = run.hid * 794, k = sel.g * run.N + sel.i, off = k * d, own = `${id}/${sel.g}/${sel.i}`;
     const weightsRequest = new AbortController();
     let live = true; wmn = null; wfail = false;
-    const keep = (b) => { if (live) { wmn = dequantize(new Int8Array(b), [D.wq[2 * k], D.wq[2 * k + 1]], D.hid); wmnFor = own; } };
+    const keep = (b) => { if (live) { wmn = dequantize(new Int8Array(b), [run.wq[2 * k], run.wq[2 * k + 1]], run.hid); wmnFor = own; } };
     if (local) {
       const names = sideFileNames(D);
       local.files.get(names.weights_int8).slice(off, off + d).arrayBuffer().then((b) => {
@@ -281,7 +290,7 @@
       })
       .then(keep)
       .catch(() => { if (live) wfail = true; });
-    loadMnistDataset(seed)
+    loadMnistDataset(run.seed)
       .then((p) => { if (live) dataset = p; }).catch(() => { if (live) wfail = true; });
     return () => {
       live = false;
@@ -297,18 +306,27 @@
     return out;
   });
 
+  function commitRun(key, data, fromDisk) {
+    gen = committed ? Math.min(gen, data.T - 1) : data.T - 1;
+    committed = { key, data };
+    status = "ok";
+    restoreLinked(data, fromDisk);
+  }
+
   $effect(() => {
+    const id = runKey;
     if (local) {
-      const d = local.data;
-      untrack(() => { gen = D ? Math.min(gen, d.T - 1) : d.T - 1; D = d; status = "ok"; restoreLinked(d, true); });
+      const data = local.data;
+      untrack(() => commitRun(id, data, true));
       return;
     }
     if (!indexReady) return;
-    const id = `${task}_${algo}_${seed}`;
+    retry;
     status = "loading";
+    playing = false;
     const request = new AbortController(), { signal } = request;
-    get(`data/${id}.json`, { signal }).then((r) => r.json()).then((d) => {
-      if (!signal.aborted) { gen = D ? Math.min(gen, d.T - 1) : d.T - 1; D = d; status = "ok"; restoreLinked(d, false); }
+    fetchPublishedRun(id, signal).then((d) => {
+      if (!signal.aborted) commitRun(id, d, false);
     }).catch(() => { if (!signal.aborted) status = "error"; });
     return () => request.abort();
   });
@@ -622,6 +640,17 @@
     style="border:2px dashed var(--accent);background:color-mix(in srgb,var(--bg) 85%,transparent)">{t.local.drop}</div>
 {/if}
 
+{#snippet runOverlay(state, onretry)}
+  <div class="absolute inset-0 z-10 grid content-center justify-items-center gap-2 rounded-2xl text-sm
+    {state === 'ok' ? 'pointer-events-none' : ''}"
+    style:background={state === "ok" ? null : "color-mix(in srgb,var(--bg) 70%,transparent)"}>
+    <div role="status" class="muted">{state === "error" ? t.error : state === "ok" ? "" : t.loading}</div>
+    {#if state === "error"}
+      <button type="button" class="card px-4 min-h-11" onclick={onretry}>{t.retry}</button>
+    {/if}
+  </div>
+{/snippet}
+
 <Backdrop {dark} />
 
 <!-- the page keeps clear of the generation bar and, below lg at peek height, of the detail sheet -->
@@ -662,12 +691,10 @@
               <span class="text-xs muted tabular-nums">{t.compare.genLabel(gen, lastGen)}</span>
             </div>
             <div class="relative [&>section]:h-full">
-              {#if status !== "ok"}
-                <div class="absolute inset-0 z-10 grid place-items-center rounded-2xl text-sm muted" style="background:color-mix(in srgb,var(--bg) 70%,transparent)">{status === "error" ? t.error : t.loading}</div>
-              {/if}
+              {@render runOverlay(status, () => retry++)}
               <MapCard {t} {D} {gen} {color} flowShown={flow && markers === "hex"} {lastGen} bind:mapEl bind:flowEl bind:pickNo onmapclick={onMapClick} onpickindex={pickIndex} onpickextreme={pickExtreme} />
             </div>
-            <PlayerCard {t} bind:speed bind:curveEl onseek={seekCurve} />
+            <PlayerCard {t} bind:speed bind:curveEl disabled={!D} onseek={seekCurve} />
           </div>
           <div class="flex flex-col gap-3 min-w-0 lg:grid lg:grid-rows-subgrid lg:row-span-3">
             <div class="card px-4 py-2 lg:min-h-[2.75rem] flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -698,20 +725,16 @@
               {/if}
             </div>
             <div class="relative [&>section]:h-full">
-              {#if statusB !== "ok"}
-                <div class="absolute inset-0 z-10 grid place-items-center rounded-2xl text-sm muted" style="background:color-mix(in srgb,var(--bg) 70%,transparent)">{statusB === "error" ? t.error : t.loading}</div>
-              {/if}
+              {@render runOverlay(statusB, () => retryB++)}
               <MapCard {t} D={DB} gen={genB} {color} flowShown={flow && markers === "hex"} lastGen={lastGenB} pick={false} bind:mapEl={mapElB} bind:flowEl={flowElB} pickNo={1} onmapclick={() => {}} onpickindex={(e) => e.preventDefault()} onpickextreme={() => {}} />
             </div>
-            <PlayerCard {t} bind:speed bind:curveEl={curveElB} onseek={seekCurveB} />
+            <PlayerCard {t} bind:speed bind:curveEl={curveElB} disabled={!D || !DB} hideCurve={!DB} onseek={seekCurveB} />
           </div>
         </div>
       {:else}
       <!-- the joint map -->
       <div class="relative">
-        {#if status !== "ok"}
-          <div class="absolute inset-0 z-10 grid place-items-center rounded-2xl text-sm muted" style="background:color-mix(in srgb,var(--bg) 70%,transparent)">{status === "error" ? t.error : t.loading}</div>
-        {/if}
+        {@render runOverlay(status, () => retry++)}
         <div class="view contents">
           <MapCard {t} {D} {gen} {color} flowShown={flow && markers === "hex"} {lastGen} bind:mapEl bind:flowEl bind:pickNo onmapclick={onMapClick} onpickindex={pickIndex} onpickextreme={pickExtreme} />
         </div>
@@ -733,7 +756,7 @@
       {/if}
 
       <!-- timeline -->
-      <PlayerCard {t} bind:speed bind:curveEl onseek={seekCurve} />
+      <PlayerCard {t} bind:speed bind:curveEl disabled={!D} onseek={seekCurve} />
       {/if}
       <!-- from lg up: a non-modal panel on the right, above the generation bar; the map, or both maps in comparison, make room for it (.with-side) -->
       {#if wide && D}
@@ -758,4 +781,4 @@
   </div>
 </div>
 
-<GenerationBar {t} {playing} {lastGen} bind:gen bind:height={barHeight} ontoggle={togglePlay} />
+<GenerationBar {t} {playing} {lastGen} disabled={!D} bind:gen bind:height={barHeight} ontoggle={togglePlay} />
