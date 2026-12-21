@@ -21,3 +21,19 @@ keywords:
   - weight space
   - optimal transport
   - UMAP
+references:
+  - type: data
+    title: "Beyond Fitness Curves: input runs and scaling embeddings for the MSc dissertation"
+    authors:
+      - given-names: "Fernando Souza"
+        name-particle: "da"
+        family-names: "Silveira"
+        affiliation: "Universidade Federal do Rio Grande do Sul (UFRGS)"
+    version: "v1"
+    year: 2026
+    date-released: 2026-12-21
+    publisher:
+      name: "Zenodo"
+    doi: 10.5281/zenodo.24443810
+    license: CC-BY-4.0
+    notes: "Recorded runs from which the published fields of the viewer were computed."
