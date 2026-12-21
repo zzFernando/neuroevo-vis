@@ -422,9 +422,6 @@ the current directory.
 The command serves the run and its declared side files on `127.0.0.1` using an available
 port. It prints the viewer address and opens it unless `--no-browser` is given.
 The default is the production viewer at `https://kavinsky.net/population-field`.
-The `#url=` fragment requires a viewer release that supports opening runs by address.
-Once such a release is on staging, use
-`--viewer https://kavinsky-net-staging.web.app/population-field` until production is updated.
 The option also accepts
 HTTPS addresses on the production, staging and pull request preview origins and HTTP
 addresses on `localhost` or `127.0.0.1` for `npm run dev` or `npm run preview`.

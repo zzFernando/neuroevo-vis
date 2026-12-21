@@ -40,7 +40,7 @@ repository is not part of the evaluated results.
 pip install neuroevo-vis          # or run it without installing: uvx neuroevo-vis --help
 ```
 
-Python 3.11 or 3.12. Until the first release reaches PyPI, install from GitHub with
+Python 3.11 or 3.12. To install the development version from GitHub instead of PyPI, run
 `pip install git+https://github.com/zzFernando/neuroevo-vis`.
 
 ## Quickstart

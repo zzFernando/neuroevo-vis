@@ -49,17 +49,18 @@ exports to be present.
 
 `neuroevo-vis` computes the field of a run recorded outside the dissertation with the same
 pipeline and the same output code as `build_data.py`. It installs without a clone of this
-repository (Python 3.11 or 3.12). Until the first release reaches PyPI, install it from GitHub:
+repository (Python 3.11 or 3.12):
 
 ```bash
-pip install git+https://github.com/zzFernando/neuroevo-vis
+pip install neuroevo-vis
 neuroevo-vis validate path/to/run            # rules V1 to V23 and W1 to W5 (build adds W6)
 neuroevo-vis build path/to/run --out out/    # writes out/<id>.json and its side files
 neuroevo-vis view out/                      # prints and opens the viewer address
 ```
 
-or runs without an installation with
-`uvx --from git+https://github.com/zzFernando/neuroevo-vis neuroevo-vis validate path/to/run`.
+or runs without an installation with `uvx neuroevo-vis validate path/to/run`. To install the
+development version from GitHub instead of PyPI, use
+`pip install git+https://github.com/zzFernando/neuroevo-vis`.
 The run is a folder with a `run.json` manifest and an NPZ archive of the populations and
 fitnesses (docs/run-format.md, Section 2). In a checkout, `pixi run neuroevo-vis` runs the
 same command in the environment of `pixi.toml`; pixi runs tasks from the repository root, so
@@ -115,9 +116,7 @@ pixi run neuroevo-vis build examples/toy-run --out examples/toy-run/out
 
 Open the three files in `examples/toy-run/out` with the Open run control, or run
 `neuroevo-vis view examples/toy-run/out`. The command binds to `127.0.0.1` and opens the
-production viewer. The `#url=` link requires a viewer release that supports opening runs
-by address. Use the following command once a compatible release is on staging and
-while production still serves an earlier release.
+production viewer. To open the run in the staging viewer instead, pass `--viewer`:
 
 ```bash
 neuroevo-vis view examples/toy-run/out --viewer https://kavinsky-net-staging.web.app/population-field
