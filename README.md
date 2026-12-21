@@ -36,8 +36,8 @@ Each page view is one recorded run (task, algorithm, seed):
   only view of the field.
 - **Periods:** the whole run, or the early, middle and late transitions (27, 26, 26). The
   streamlines of the map are those of the selected period.
-- **Colour:** generation (viridis) or fitness rank over the whole run (top 30% in greens,
-  the rest in reds). Equal fitness values share the mean of the ranks they occupy.
+- **Colour:** generation (viridis) or fitness rank over the whole run (top 30% in oranges,
+  the rest in blues). Equal fitness values share the mean of the ranks they occupy.
 - **Selected individual:** clicking a marker shows its fitness, its rank in the generation
   and in the run, and the recorded parent (SimpleGA only). For the 2D tasks it also draws
   the network and its decision map; for MNIST, the hidden-layer filters, the output

@@ -90,9 +90,9 @@ export function paintFigure(ctx, spec) {
     ctx.strokeStyle = c.fg; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(gx, y - 3); ctx.lineTo(gx, y + 13); ctx.stroke();
   }
   ctx.fillStyle = c.muted; ctx.textAlign = "left";
-  ctx.fillText(o.color === "fit" ? t.legendFitRed : t.generation(0), MARGIN, y + 24);
+  ctx.fillText(o.color === "fit" ? t.legendFitRest : t.generation(0), MARGIN, y + 24);
   ctx.textAlign = "right";
-  ctx.fillText(o.color === "fit" ? t.legendFitGreen : t.generation(D.T - 1), MARGIN + PANEL, y + 24);
+  ctx.fillText(o.color === "fit" ? t.legendFitTop : t.generation(D.T - 1), MARGIN + PANEL, y + 24);
   ctx.textAlign = "left"; ctx.fillStyle = c.muted;
   L.notes.forEach((line, q) => ctx.fillText(line, MARGIN, L.notesTop + 10 + 14 * q));
   return L;

@@ -90,7 +90,7 @@ test("the figure names the run, the period, the generation and the legend, and i
       assert.ok(svg.includes(tl.windows.middle) && svg.includes(tl.windowHelp.span(...periodSpan(D.T - 1, "middle"))));
       assert.ok(svg.includes(tl.generation(3)));
       assert.ok(svg.includes(tl.sel.individual(1, 3)));
-      assert.ok(svg.includes(tl.legendFitGreen));
+      assert.ok(svg.includes(tl.legendFitTop));
       assert.ok(layout.notes.length >= 2);
       assert.ok(layout.height > layout.notesTop);
     }
