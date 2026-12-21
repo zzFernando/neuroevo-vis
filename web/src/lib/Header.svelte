@@ -4,7 +4,7 @@
   // keeps the full title as its name, and the subtitle is shown in the reading guide. With copy
   // (from lg up) the Copy link control is here, with its polite status; below lg it is in the
   // run controls sheet.
-  let { t, lang = $bindable(), dark = $bindable(), copy = false, oncopylink, copyMsg = "" } = $props();
+  let { t, lang = $bindable(), dark = $bindable(), compare = $bindable(false), copy = false, oncopylink, copyMsg = "" } = $props();
 </script>
 
 <header class="viewer-header flex items-center justify-between gap-2 lg:gap-6 mb-1 lg:mb-3">
@@ -13,6 +13,9 @@
     <h1 class="brand-h1 min-w-0 max-lg:line-clamp-2 max-lg:leading-tight text-[15px] lg:text-2xl lg:truncate font-semibold"><span class="lg:hidden" aria-hidden="true">{t.shortTitle}</span><span class="max-lg:sr-only">{t.title}</span></h1>
   </div>
   <div class="flex items-center gap-2 shrink-0">
+    <button type="button" class="card px-3 py-2 text-sm" aria-pressed={compare}
+      style={compare ? "border-color:var(--accent);color:var(--accent)" : ""}
+      onclick={() => (compare = !compare)}>{compare ? t.compare.exit : t.compare.button}</button>
     {#if copy}
       <span class="copy-status text-xs muted max-w-64 text-right leading-snug" role="status" aria-live="polite">{copyMsg}</span>
       <button type="button" class="card px-3 py-2 text-sm" onclick={oncopylink}>{t.link.copy}</button>

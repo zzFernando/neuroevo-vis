@@ -1014,3 +1014,12 @@ test("desktop: the 1280px viewer matches the reference screenshot", {
   assert.equal(actual.height, baseline.height, "Desktop screenshot height");
   assert.ok(changed <= maxChanged, `Desktop screenshot differs in ${changed} pixels (limit ${maxChanged})`);
 }));
+
+test("desktop: choosing CMA-ES and then MNIST falls back to SimpleGA for run A", () =>
+  withProfile({ options: { viewport: { width: 1280, height: 900 } } }, async (page) => {
+    await openViewer(page);
+    await page.getByRole("radio", { name: labels.algos.cma, exact: true }).click();
+    await page.getByRole("radio", { name: labels.tasks.mnist, exact: true }).click();
+    await page.waitForFunction(() => location.hash.includes("run=mnist_ga_42"), null, { timeout });
+  }),
+);

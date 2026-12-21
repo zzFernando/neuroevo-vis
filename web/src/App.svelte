@@ -16,7 +16,7 @@
   import GenerationBar from "./lib/GenerationBar.svelte";
   import Detail from "./lib/Detail.svelte";
   import { readMnist, dequantize } from "./lib/mnist.js";
-  import { checkAgainstRun, decodeView, encodeView, indexedRuns } from "./lib/permalink.js";
+  import { TASKS, ALGOS, SEEDS, checkAgainstRun, decodeView, encodeView, indexedRuns, publishedRun } from "./lib/permalink.js";
   import { detectFeatures, droppedFiles, extremeOf, MNIST_BYTES, openRunFiles, sideFileNames, validDataset } from "./lib/runfile.js";
   import { download, figureName, runStem } from "./lib/export.js";
   import { figureLayout, paintFigure } from "./lib/figure.js";
@@ -44,6 +44,12 @@
   let task = $state(defaultRun.task), algo = $state(defaultRun.algo), seed = $state(defaultRun.seed);
   let color = $state("gen"), win = $state("all"), markers = $state("hex"), flow = $state(true), ancestry = $state(false);
   let gen = $state(0), playing = $state(false), speed = $state("1");
+  let compare = $state(false);
+  let taskB = $state("moons"), algoB = $state("openes"), seedB = $state("42");
+  let DB = $state(null), statusB = $state("idle");
+  let localB = $state.raw(null), openingB = $state(false), openErrorB = $state(null);
+  let mapElB = $state(), flowElB = $state(), curveElB = $state();
+  let mapGeoB = null, curveGeoB = null, flowCtlB = null;
   let D = $state(null), status = $state("loading");
   let sel = $state(null), wbuf = $state(null), dataset = $state(null), mapGeo = null, curveGeo = null, wmn = $state(null), wmnFor = $state(""), wfail = $state(false);
   // dfail: the 2D dataset could not be read or is malformed; only the decision map is then hidden
@@ -162,6 +168,19 @@
   const t = $derived(T[lang]);
   const moons = $derived(task === "moons");
   const lastGen = $derived(D ? D.T - 1 : 0);
+  const genB = $derived(DB ? (D && D.T > 1 ? Math.min(DB.T - 1, Math.max(0, Math.round((gen / (D.T - 1)) * (DB.T - 1)))) : 0) : 0);
+  const lastGenB = $derived(DB ? DB.T - 1 : 0);
+
+  async function openFilesB(list) {
+    if (!list?.length || openingB) return;
+    openingB = true; openErrorB = null;
+    let opened;
+    try { opened = await openRunFiles(list, schema); } catch { opened = { error: { code: "read" } }; }
+    openingB = false;
+    if (opened.error) { openErrorB = opened.error; return; }
+    localB = opened;
+  }
+  function closeLocalB() { localB = null; openErrorB = null; }
 
   $effect(() => {
     document.documentElement.lang = lang === "pt" ? "pt-BR" : "en";
@@ -175,6 +194,22 @@
   $effect(() => {
     if (runs?.has(`${task}_${algo}_${seed}`)) return;
     if ((!moons && algo.startsWith("ga-")) || (task === "mnist" && algo === "cma")) algo = "ga";
+  });
+  $effect(() => {
+    if (runs?.has(`${taskB}_${algoB}_${seedB}`)) return;
+    if ((taskB !== "moons" && algoB.startsWith("ga-")) || (taskB === "mnist" && algoB === "cma")) algoB = "ga";
+  });
+  $effect(() => {
+    if (!compare) return;
+    if (localB) { DB = localB.data; statusB = "ok"; return; }
+    if (!indexReady) return;
+    const id = `${taskB}_${algoB}_${seedB}`;
+    statusB = "loading";
+    const request = new AbortController(), { signal } = request;
+    get(`data/${id}.json`, { signal }).then((r) => r.json()).then((d) => {
+      if (!signal.aborted) { DB = d; statusB = "ok"; }
+    }).catch(() => { if (!signal.aborted) statusB = "error"; });
+    return () => request.abort();
   });
 
   $effect(() => { runKey; sel = null; wbuf = null; dataset = null; wmn = null; wfail = false; dfail = false; });  // a new run clears the selection
@@ -304,7 +339,11 @@
   // browser that limits the rate of these calls is never reached; and not while part of the link
   // waits for its run, so that the link being opened stays in the address bar.
   const viewHash = $derived(encodeView({
-    url: local?.url, run: local ? null : { task, algo, seed }, gen: D ? gen : undefined,
+    url: local?.url,
+    run: local ? null : { task, algo, seed },
+    compare,
+    run2: compare ? (localB ? null : { task: taskB, algo: algoB, seed: seedB }) : undefined,
+    gen: D ? gen : undefined,
     color, win, markers, flow, ancestry, sel,
   }));
   // while part of the link waits for its run, the link is the one in the address bar
@@ -329,6 +368,8 @@
     win = view.win ?? "all";
     markers = view.markers ?? "hex";
     flow = view.flow ?? true;
+    compare = !!view.compare;
+    if (view.run2) { localB = null; ({ task: taskB, algo: algoB, seed: seedB } = view.run2); }
     ancestry = view.ancestry ?? false;
     linked = view.url !== undefined || view.local || view.run ? view : null;
     linkedLocal = !!view.local && !local;
@@ -436,6 +477,34 @@
   function renderCurve() { if (D && curveEl) curveGeo = drawCurve(curveEl, D, { gen, axisName: curveAxisName(D, t), line: dark ? "rgba(255,255,255,.1)" : "#d8d4ca", muted: dark ? "#8a919c" : "#6f6b60", fg: dark ? "#eef1f5" : "#14130f" }); }
   $effect(renderMap);
   $effect(renderCurve);
+  function renderMapB() {
+    if (!compare) return;
+    const run = DB, canvas = mapElB;
+    const options = { gen: genB, color, win, markers, flow, dark, bg, sel: null };
+    if (run && canvas?.clientWidth) mapGeoB = untrack(() => drawMap(canvas, run, options));
+    flowCtlB?.update();
+  }
+  $effect(() => {
+    if (!compare || !mapElB || !flowElB) return;
+    const ctl = startFlow(flowElB, mapElB, () => ({ D: DB, geo: mapGeoB, win, dark, on: flow && markers === "hex" }));
+    flowCtlB = ctl;
+    return () => { ctl.stop(); flowCtlB = null; };
+  });
+  $effect(() => { compare; DB; win; dark; flow; markers; flowCtlB?.update(); });
+  function renderCurveB() { if (compare && DB && curveElB) curveGeoB = drawCurve(curveElB, DB, { gen: genB, axisName: curveAxisName(DB, t), line: dark ? "rgba(255,255,255,.1)" : "#d8d4ca", muted: dark ? "#8a919c" : "#6f6b60", fg: dark ? "#eef1f5" : "#14130f" }); }
+  $effect(renderMapB);
+  $effect(renderCurveB);
+  $effect(() => {
+    if (!compare || !mapElB || !curveElB) return;
+    const draw = new Map([[mapElB, renderMapB], [curveElB, renderCurveB]]);
+    const ro = new ResizeObserver((es) => es.forEach((e) => draw.get(e.target)?.()));
+    draw.forEach((_, el) => ro.observe(el));
+    compactRendering.addEventListener("change", renderMapB);
+    return () => {
+      compactRendering.removeEventListener("change", renderMapB);
+      ro.disconnect();
+    };
+  });
   onMount(() => {
     const draw = new Map([[mapEl, renderMap], [curveEl, renderCurve]]);
     const ro = new ResizeObserver((es) => es.forEach((e) => draw.get(e.target)()));
@@ -537,6 +606,13 @@
     const f = (e.clientX - r.left - padL) / (r.width - padL - padR);
     gen = Math.max(0, Math.min(D.T - 1, Math.round(f * (D.T - 1))));
   }
+  function seekCurveB(e) {
+    if (!D || !DB) return;
+    const r = curveElB.getBoundingClientRect(), padL = curveGeoB?.padL ?? 40, padR = curveGeoB?.padR ?? 12;
+    const f = (e.clientX - r.left - padL) / (r.width - padL - padR);
+    const gB = Math.max(0, Math.min(DB.T - 1, Math.round(f * (DB.T - 1))));
+    gen = DB.T > 1 ? Math.round((gB / (DB.T - 1)) * (D.T - 1)) : 0;
+  }
 </script>
 
 <svelte:window onkeydown={onKey} ondragenter={onDragEnter} ondragleave={onDragLeave} ondragover={onDragOver} ondrop={onDrop} />
@@ -553,7 +629,7 @@
 <div class="mx-auto max-w-[1480px] lg:max-w-[2400px] px-4 sm:px-6 pt-2 pb-4 lg:pt-3 genbar-pad"
   style:padding-bottom={detailOpen && !detailExpanded ? `calc(${barHeight}px + ${PEEK} + 1rem)` : null}
   style:--genbar={barHeight ? `${barHeight}px` : null} style:--peek={wide ? null : PEEK}>
-  <Header {t} bind:lang bind:dark copy={wide} oncopylink={copyLink} {copyMsg} />
+  <Header {t} bind:lang bind:dark bind:compare copy={wide} oncopylink={copyLink} {copyMsg} />
 
   <div class="grid gap-2 lg:gap-3 lg:grid-cols-[232px_1fr] xl:grid-cols-[256px_1fr]" class:with-side={wide && !!sel && !!D}>
     {#if wide}
@@ -576,6 +652,60 @@
 
     <!-- main -->
     <main class="space-y-3 min-w-0">
+      {#if compare}
+        <div class="card px-4 py-3 text-sm" role="note" style="border-color:var(--accent)">{t.compare.caveat}</div>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <div class="space-y-3 min-w-0">
+            <div class="card px-4 py-2 lg:min-h-[2.75rem] flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span class="font-semibold">{t.compare.runA}: {runName}{runSettings}</span>
+              <span class="text-xs muted tabular-nums">{t.compare.genLabel(gen, lastGen)}</span>
+            </div>
+            <div class="relative">
+              {#if status !== "ok"}
+                <div class="absolute inset-0 z-10 grid place-items-center rounded-2xl text-sm muted" style="background:color-mix(in srgb,var(--bg) 70%,transparent)">{status === "error" ? t.error : t.loading}</div>
+              {/if}
+              <MapCard {t} {D} {gen} {color} flowShown={flow && markers === "hex"} {lastGen} bind:mapEl bind:flowEl bind:pickNo onmapclick={onMapClick} onpickindex={pickIndex} onpickextreme={pickExtreme} />
+            </div>
+            <PlayerCard {t} bind:speed bind:curveEl onseek={seekCurve} />
+          </div>
+          <div class="space-y-3 min-w-0">
+            <div class="card px-4 py-2 lg:min-h-[2.75rem] flex flex-wrap items-center justify-between gap-2 text-sm">
+              <div class="flex flex-wrap items-center gap-2 min-w-0">
+                <span class="font-semibold">{t.compare.runB}:</span>
+                {#if localB}
+                  <span class="truncate">{localB.title}</span>
+                  <button type="button" class="card px-2 py-0.5 text-xs" onclick={closeLocalB}>{t.compare.closeLocal}</button>
+                {:else}
+                  <select aria-label={t.task} bind:value={taskB} class="rounded-lg px-2 py-1 text-xs" style="background:var(--canvas);border:1px solid var(--line);color:var(--fg)">
+                    {#each TASKS as k}<option value={k}>{t.tasks[k] ?? k}</option>{/each}
+                  </select>
+                  <select aria-label={t.algo} bind:value={algoB} class="rounded-lg px-2 py-1 text-xs" style="background:var(--canvas);border:1px solid var(--line);color:var(--fg)">
+                    {#each ALGOS as k}{#if publishedRun(taskB, k, seedB)}<option value={k}>{t.algos[k] ?? k}</option>{/if}{/each}
+                  </select>
+                  <select aria-label={t.seed} bind:value={seedB} class="rounded-lg px-2 py-1 text-xs" style="background:var(--canvas);border:1px solid var(--line);color:var(--fg)">
+                    {#each SEEDS as s}<option value={s}>{s}</option>{/each}
+                  </select>
+                  <label class="card px-2 py-1 text-xs cursor-pointer">
+                    {t.compare.openLocal}
+                    <input type="file" multiple class="sr-only" onchange={(e) => openFilesB(e.currentTarget.files)} />
+                  </label>
+                {/if}
+              </div>
+              <span class="text-xs muted tabular-nums">{t.compare.genLabel(genB, lastGenB)}</span>
+            </div>
+            {#if openErrorB}
+              <p class="text-xs" style="color:var(--accent)">{t.local.errors[openErrorB.code] ?? t.error}</p>
+            {/if}
+            <div class="relative">
+              {#if statusB !== "ok"}
+                <div class="absolute inset-0 z-10 grid place-items-center rounded-2xl text-sm muted" style="background:color-mix(in srgb,var(--bg) 70%,transparent)">{statusB === "error" ? t.error : t.loading}</div>
+              {/if}
+              <MapCard {t} D={DB} gen={genB} {color} flowShown={flow && markers === "hex"} lastGen={lastGenB} pick={false} bind:mapEl={mapElB} bind:flowEl={flowElB} pickNo={1} onmapclick={() => {}} onpickindex={(e) => e.preventDefault()} onpickextreme={() => {}} />
+            </div>
+            <PlayerCard {t} bind:speed bind:curveEl={curveElB} onseek={seekCurveB} />
+          </div>
+        </div>
+      {:else}
       <!-- the joint map -->
       <div class="relative">
         {#if status !== "ok"}
@@ -610,6 +740,7 @@
 
       <!-- timeline -->
       <PlayerCard {t} bind:speed bind:curveEl onseek={seekCurve} />
+      {/if}
 
       <!-- reading guide -->
       <ReadingGuide {t} open={wide} run={local?.data} />

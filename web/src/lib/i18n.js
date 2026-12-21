@@ -104,6 +104,16 @@ export const T = {
       localNote: "Uma execução aberta do disco não entra no link; o link guarda o restante da visualização.",
       linkedLocal: "Este link foi feito com uma execução aberta do disco, que ele não contém. Abra a mesma execução para ver a geração e o indivíduo do link.",
     },
+    compare: {
+      button: "Comparar",
+      exit: "Sair da comparação",
+      runA: "Execução A",
+      runB: "Execução B",
+      caveat: "Cada execução tem sua própria projeção UMAP conjunta. Posições e direções não são comparáveis entre os dois mapas; compare as curvas de aptidão e a progressão ao longo das gerações.",
+      openLocal: "Abrir do disco",
+      closeLocal: "Fechar local",
+      genLabel: (g, last) => `Geração ${g} / ${last}`,
+    },
     exp: {
       group: "Exportar",
       buttons: { mapSvg: "Mapa SVG", mapPng: "Mapa PNG" },
@@ -258,6 +268,16 @@ export const T = {
       failed: "The link could not be copied. It is in the address bar.",
       localNote: "A run opened from disk is not part of the link; the link keeps the rest of the view.",
       linkedLocal: "This link was made with a run opened from disk, which it does not contain. Open the same run to see the generation and the individual of the link.",
+    },
+    compare: {
+      button: "Compare",
+      exit: "Exit comparison",
+      runA: "Run A",
+      runB: "Run B",
+      caveat: "Each run has its own joint UMAP projection. Positions and directions are not comparable between the two maps; compare fitness curves and progression over generations.",
+      openLocal: "Open from disk",
+      closeLocal: "Close local",
+      genLabel: (g, last) => `Generation ${g} / ${last}`,
     },
     exp: {
       group: "Export",

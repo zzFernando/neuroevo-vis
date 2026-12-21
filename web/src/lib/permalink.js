@@ -54,6 +54,10 @@ export function encodeView(s) {
   const q = new URLSearchParams();
   if (s.url) q.set("url", s.url);
   else q.set("run", s.run ? `${s.run.task}_${s.run.algo}_${s.run.seed}` : LOCAL);
+  if (s.compare) {
+    q.set("cmp", "1");
+    q.set("run2", s.run2 ? `${s.run2.task}_${s.run2.algo}_${s.run2.seed}` : LOCAL);
+  }
   if (Number.isInteger(s.gen)) q.set("gen", String(s.gen));
   for (const k of Object.keys(KEYS)) q.set(KEYS[k], s[k]);
   q.set("flow", s.flow ? "1" : "0");
@@ -81,6 +85,16 @@ export function decodeView(fragment, runs) {
   }
   const flow = q.get("flow");
   if (flow === "1" || flow === "0") out.flow = flow === "1";
+  if (q.get("cmp") === "1") {
+    out.compare = true;
+    const run2 = q.get("run2");
+    if (run2 === LOCAL) out.local2 = true;
+    else if (runs?.has(run2)) out.run2 = runs.get(run2);
+    else if (run2 && !runs) {
+      const [task, algo, seed, extra] = run2.split("_");
+      if (extra === undefined && publishedRun(task, algo, seed)) out.run2 = { task, algo, seed };
+    }
+  }
   if (q.get("anc") === "1") out.ancestry = true;
   // the generation and the individual belong to the run of the link: without a valid run they
   // are dropped
