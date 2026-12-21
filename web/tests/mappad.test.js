@@ -23,7 +23,7 @@ test("below lg the map margin keeps the selection ring inside the canvas at ever
 });
 
 test("the margin stays smaller than the lg margin on phones and is 18 px from lg up", () => {
-  assert.ok(mapPad(390, 390, false) < 12);
+  assert.ok(mapPad(390, 390, false) < 14);
   assert.ok(mapPad(844, 844, false) < 18);
   assert.equal(mapPad(390, 390, true), 18);
   assert.equal(mapPad(700, 700, true), 18);

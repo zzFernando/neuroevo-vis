@@ -18,7 +18,7 @@
   import { readMnist, dequantize } from "./lib/mnist.js";
   import { publishedWeights2D, publishedWeightsRange, WEIGHTS_2D_COUNT } from "./lib/weights.js";
   import { TASKS, ALGOS, SEEDS, checkAgainstRun, decodeView, encodeView, indexedRuns, publishedRun } from "./lib/permalink.js";
-  import { detectFeatures, droppedFiles, extremeOf, MNIST_BYTES, openRunFiles, sideFileNames, validDataset } from "./lib/runfile.js";
+  import { detectFeatures, droppedFiles, extremeOf, formatOpenError, MNIST_BYTES, openRunFiles, sideFileNames, validDataset } from "./lib/runfile.js";
   import { download, figureName, runStem } from "./lib/export.js";
   import { figureLayout, paintFigure } from "./lib/figure.js";
   import { svgContext } from "./lib/svgctx.js";
@@ -340,9 +340,14 @@
   function restoreLinked(run, fromDisk) {
     if (!linked || (linked.url !== undefined || !!linked.local) !== fromDisk) return;
     const fitRun = linked.run, fit = checkAgainstRun(linked, run);
+    const prev = linked;
     linked = null; linkedLocal = false;
     if (!fromDisk && !samePublishedRun(fitRun, run)) return;
     detailOpener = null;
+    const notices = [];
+    if (prev.gen !== undefined && fit.gen === undefined) notices.push({ kind: "gen", gen: prev.gen, shown: fit.sel?.g ?? run.T - 1 });
+    if (prev.sel !== undefined && fit.sel === undefined) notices.push({ kind: "ind", ind: `${prev.sel.g}.${prev.sel.i + 1}` });
+    if (notices.length) linkNotices = notices;
     sel = fit.sel ?? null;
     gen = fit.gen ?? fit.sel?.g ?? run.T - 1;
   }
@@ -380,11 +385,21 @@
     }, 300);
     return () => clearTimeout(id);
   });
+  let linkNotices = $state([]);
+  const openErrorText = $derived(formatOpenError(openError, t));
+  const linkNoticeTexts = $derived(linkNotices.map((n) => {
+    if (n.kind === "run") return t.local.permalink.runNotFound(n.requested, `${t.tasks[n.shown.task] ?? n.shown.task} · ${t.algos[n.shown.algo] ?? n.shown.algo} · ${n.shown.seed}`);
+    if (n.kind === "gen") return t.local.permalink.genNotFound(n.gen, n.shown);
+    return t.local.permalink.indNotFound(n.ind);
+  }));
+
   function applyHash() {
     openRequest?.abort();
     opening = false;
     openError = null;
+    linkNotices = [];
     const view = decodeView(location.hash, runs);
+    const rawRun = new URLSearchParams(location.hash.replace(/^#/, "")).get("run");
     playing = false;
     color = view.color ?? "gen";
     win = view.win ?? "all";
@@ -406,6 +421,9 @@
     }
     if (view.local) return;
     const target = view.run ?? defaultRun;
+    if (rawRun && rawRun !== "local" && !view.run && view.url === undefined) {
+      linkNotices = [{ kind: "run", requested: rawRun, shown: target }];
+    }
     if (!local && status === "ok" && samePublishedRun(target, D)) {
       if (view.run) restoreLinked(D, false);
       else { sel = null; gen = D.T - 1; }
@@ -491,11 +509,10 @@
   // animated flow on its own canvas, above the map; the map is not redrawn per frame
   $effect(() => {
     if (!mapEl || !flowEl) return;
-    const ctl = startFlow(flowEl, mapEl, () => ({ D, geo: mapGeo, win, dark, on: flow && markers === "hex" }));
+    const ctl = untrack(() => startFlow(flowEl, mapEl, () => ({ D, geo: mapGeo, win, dark, on: flow && markers === "hex" })));
     flowCtl = ctl;
     return () => { ctl.stop(); flowCtl = null; };
   });
-  $effect(() => { D; win; dark; flow; markers; flowCtl?.update(); });
   function renderCurve() { if (D && curveEl) curveGeo = drawCurve(curveEl, D, { gen, axisName: curveAxisName(D, t), line: dark ? "rgba(255,255,255,.1)" : "#d8d4ca", muted: dark ? "#8a919c" : "#6f6b60", fg: dark ? "#eef1f5" : "#14130f" }); }
   $effect(renderMap);
   $effect(renderCurve);
@@ -508,11 +525,10 @@
   }
   $effect(() => {
     if (!compare || !mapElB || !flowElB) return;
-    const ctl = startFlow(flowElB, mapElB, () => ({ D: DB, geo: mapGeoB, win, dark, on: flow && markers === "hex" }));
+    const ctl = untrack(() => startFlow(flowElB, mapElB, () => ({ D: DB, geo: mapGeoB, win, dark, on: flow && markers === "hex" })));
     flowCtlB = ctl;
     return () => { ctl.stop(); flowCtlB = null; };
   });
-  $effect(() => { compare; DB; win; dark; flow; markers; flowCtlB?.update(); });
   function renderCurveB() { if (compare && DB && curveElB) curveGeoB = drawCurve(curveElB, DB, { gen: genB, axisName: curveAxisName(DB, t), line: dark ? "rgba(255,255,255,.1)" : "#d8d4ca", muted: dark ? "#8a919c" : "#6f6b60", fg: dark ? "#eef1f5" : "#14130f" }); }
   $effect(renderMapB);
   $effect(renderCurveB);
@@ -527,9 +543,11 @@
       ro.disconnect();
     };
   });
-  onMount(() => {
+  // observe the current run A canvases; entering or leaving comparison replaces them
+  $effect(() => {
+    if (!mapEl || !curveEl) return;
     const draw = new Map([[mapEl, renderMap], [curveEl, renderCurve]]);
-    const ro = new ResizeObserver((es) => es.forEach((e) => draw.get(e.target)()));
+    const ro = new ResizeObserver((es) => es.forEach((e) => draw.get(e.target)?.()));
     draw.forEach((_, el) => ro.observe(el));
     compactRendering.addEventListener("change", renderMap);
     return () => {
@@ -689,6 +707,23 @@
 
     <!-- main -->
     <main class="space-y-3 min-w-0">
+      {#if openErrorText}
+        <div role="alert" class="card px-4 py-2.5 text-sm flex items-start justify-between gap-3" style="border-color:#c0392b;color:#c0392b">
+          <div class="space-y-0.5 min-w-0">
+            <p>{openErrorText.text}</p>
+            {#each openErrorText.details ?? [] as d}<p class="text-xs font-mono break-all">{d}</p>{/each}
+          </div>
+          <button type="button" class="card px-2.5 py-1 text-xs shrink-0" style="color:var(--fg)" onclick={() => { openError = null; }}>{t.local.permalink.dismiss}</button>
+        </div>
+      {/if}
+      {#if linkNoticeTexts.length}
+        <div role="status" class="card px-4 py-2.5 text-sm flex items-start justify-between gap-3" style="border-color:var(--accent)">
+          <div class="space-y-0.5 min-w-0">
+            {#each linkNoticeTexts as msg}<p>{msg}</p>{/each}
+          </div>
+          <button type="button" class="card px-2.5 py-1 text-xs shrink-0" onclick={() => { linkNotices = []; }}>{t.local.permalink.dismiss}</button>
+        </div>
+      {/if}
       {#if compare}
         <div class="card px-4 py-3 text-sm" role="note" style="border-color:var(--accent)">{t.compare.caveat}</div>
         <!-- from lg up each column is a subgrid, so the headers, maps and curves of the two runs share their rows -->
@@ -748,7 +783,14 @@
         </div>
       </div>
 
-      <!-- selected individual -->
+      {#if D && !sel && !wide}
+        <div class="card px-5 py-4 text-sm muted flex items-center gap-3"><span class="text-lg">☝</span><span class="[@media(pointer:coarse)]:hidden">{t.sel.empty}</span><span class="hidden [@media(pointer:coarse)]:inline">{t.sel.emptyTouch}</span></div>
+      {/if}
+
+      <!-- timeline -->
+      <PlayerCard {t} bind:speed bind:curveEl disabled={!D} onseek={seekCurve} />
+      {/if}
+      <!-- below lg: the detail sheet, for a single run and for the comparison -->
       {#if !wide && D}
         <Sheet bind:open={() => detailOpen, (v) => { if (!v) sel = null; }} modal={detailExpanded} opener={detailOpener} fallback={detailFallback} offset={barHeight}
           title={sel ? t.sel.individual(sel.i, sel.g) : ""} closeLabel={t.sel.clear} height={detailExpanded ? "85dvh" : PEEK} class="detail-sheet">
@@ -758,13 +800,6 @@
           {/snippet}
           {#if sel}<Detail {D} {sel} {features} {dfail} local={!!local} w={wsel} data={dataset} {wfail} {t} {dark} embedded onpick={pick} ongoto={(g) => (gen = g)} onclear={() => (sel = null)} />{/if}
         </Sheet>
-      {/if}
-      {#if D && !sel && !wide}
-        <div class="card px-5 py-4 text-sm muted flex items-center gap-3"><span class="text-lg">☝</span><span class="[@media(pointer:coarse)]:hidden">{t.sel.empty}</span><span class="hidden [@media(pointer:coarse)]:inline">{t.sel.emptyTouch}</span></div>
-      {/if}
-
-      <!-- timeline -->
-      <PlayerCard {t} bind:speed bind:curveEl disabled={!D} onseek={seekCurve} />
       {/if}
       <!-- from lg up: a non-modal panel on the right, above the generation bar; the map, or both maps in comparison, make room for it (.with-side) -->
       {#if wide && D}

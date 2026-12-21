@@ -4,7 +4,7 @@
   import Field from "./Field.svelte";
   import { periodSpan } from "./period.js";
   import Seg from "./Seg.svelte";
-  import { hiddenNotes, runVersion } from "./runfile.js";
+  import { formatOpenError, hiddenNotes, runVersion } from "./runfile.js";
 
   // local: the run opened from disk (App.svelte), which replaces the task, algorithm and seed until
   // it is closed; openError: why the last files could not be opened; copyMsg: the result of the
@@ -32,16 +32,7 @@
     e.currentTarget.value = "";  // the same files can be chosen again
     if (files.length) onopenfiles(files);
   }
-  const errorText = $derived.by(() => {
-    const e = openError, m = t.local.errors;
-    if (!e) return null;
-    if (e.code === "version") return { text: m.version(e.name, e.version, e.supported) };
-    if (e.code === "invalid") return { text: m.invalid(e.name), details: e.errors.slice(0, 3).map((p) => t.local.problem[p.kind](p.path, p)) };
-    if (e.code === "explicit") return { text: m.explicit(e.name) };
-    if (e.code === "several") return { text: m.several(e.names) };
-    if (e.code === "parse") return { text: m.parse(e.name) };
-    return { text: m[e.code] ?? m.read };
-  });
+  const errorText = $derived(formatOpenError(openError, t));
   const notes = $derived(local ? hiddenNotes(local.features).map((n) =>
     n.reason === "file" ? t.local.hiddenFile(t.local.features[n.feature], n.files) : t.local.hiddenBlock[n.feature]) : []);
   const algoOpts = $derived(Object.keys(t.algos).map((k) => ({ v: k, label: t.algos[k], disabled: (k.startsWith("ga-") && !moons) || (task === "mnist" && k === "cma") })));
