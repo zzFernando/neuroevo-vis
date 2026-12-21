@@ -543,9 +543,11 @@
       ro.disconnect();
     };
   });
-  onMount(() => {
+  // observe the current run A canvases; entering or leaving comparison replaces them
+  $effect(() => {
+    if (!mapEl || !curveEl) return;
     const draw = new Map([[mapEl, renderMap], [curveEl, renderCurve]]);
-    const ro = new ResizeObserver((es) => es.forEach((e) => draw.get(e.target)()));
+    const ro = new ResizeObserver((es) => es.forEach((e) => draw.get(e.target)?.()));
     draw.forEach((_, el) => ro.observe(el));
     compactRendering.addEventListener("change", renderMap);
     return () => {
@@ -777,7 +779,14 @@
         </div>
       </div>
 
-      <!-- selected individual -->
+      {#if D && !sel && !wide}
+        <div class="card px-5 py-4 text-sm muted flex items-center gap-3"><span class="text-lg">☝</span><span class="[@media(pointer:coarse)]:hidden">{t.sel.empty}</span><span class="hidden [@media(pointer:coarse)]:inline">{t.sel.emptyTouch}</span></div>
+      {/if}
+
+      <!-- timeline -->
+      <PlayerCard {t} bind:speed bind:curveEl disabled={!D} onseek={seekCurve} />
+      {/if}
+      <!-- below lg: the detail sheet, for a single run and for the comparison -->
       {#if !wide && D}
         <Sheet bind:open={() => detailOpen, (v) => { if (!v) sel = null; }} modal={detailExpanded} offset={barHeight}
           title={sel ? t.sel.individual(sel.i, sel.g) : ""} closeLabel={t.sel.clear} height={detailExpanded ? "85dvh" : PEEK} class="detail-sheet">
@@ -787,13 +796,6 @@
           {/snippet}
           {#if sel}<Detail {D} {sel} {features} {dfail} local={!!local} w={wsel} data={dataset} {wfail} {t} {dark} embedded onpick={pick} ongoto={(g) => (gen = g)} onclear={() => (sel = null)} />{/if}
         </Sheet>
-      {/if}
-      {#if D && !sel && !wide}
-        <div class="card px-5 py-4 text-sm muted flex items-center gap-3"><span class="text-lg">☝</span><span class="[@media(pointer:coarse)]:hidden">{t.sel.empty}</span><span class="hidden [@media(pointer:coarse)]:inline">{t.sel.emptyTouch}</span></div>
-      {/if}
-
-      <!-- timeline -->
-      <PlayerCard {t} bind:speed bind:curveEl disabled={!D} onseek={seekCurve} />
       {/if}
       <!-- from lg up: a non-modal panel on the right, above the generation bar; the map, or both maps in comparison, make room for it (.with-side) -->
       {#if wide && D}
