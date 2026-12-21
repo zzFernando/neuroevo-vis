@@ -36,7 +36,13 @@ neuroevo-vis view evotorch-view
 
 On Linux, to use the CPU-only PyTorch distribution, install
 [`torch` from the PyTorch CPU index](https://pytorch.org/get-started/locally/)
-before installing the extra. [The EvoTorch example](../examples/record_evotorch.py)
+before installing the extra with the same version range.
+
+```bash
+python -m pip install 'torch>=2.5,<2.16' --index-url https://download.pytorch.org/whl/cpu
+```
+
+[The EvoTorch example](../examples/record_evotorch.py)
 constructs a single-objective `Problem` and a `CMAES` searcher. Call
 `record_evotorch(searcher, folder, generations=..., config=..., **metadata)` in
 place of `searcher.run`. The adapter records through the problem's evaluation

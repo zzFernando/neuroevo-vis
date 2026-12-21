@@ -2,9 +2,12 @@ import json
 import subprocess
 import sys
 from importlib.metadata import version
+from pathlib import Path
 
 import numpy as np
 import pytest
+
+import neuroevo_vis
 
 
 def test_adapter_imports_do_not_load_frameworks():
@@ -15,6 +18,7 @@ def test_adapter_imports_do_not_load_frameworks():
             "import sys; import neuroevo_vis.adapters.evosax, neuroevo_vis.adapters.evotorch; "
             "assert not {'jax', 'torch', 'evosax', 'evotorch'}.intersection(sys.modules)",
         ],
+        cwd=Path(neuroevo_vis.__file__).resolve().parents[1],
         check=True,
     )
 
