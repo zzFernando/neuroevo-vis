@@ -9,16 +9,27 @@
   const subId = $props.id();
   // the subtitle is collapsed behind an info button: on the legend row below lg, on the title row from lg up
   let info = $state(false);
+
+  function openReadingGuide(event) {
+    const guide = document.querySelector(event.currentTarget.hash);
+    // The URL fragment stores the run and its view.
+    event.preventDefault();
+    guide.open = true;
+    guide.querySelector("summary").focus({ preventScroll: true });
+    guide.scrollIntoView({ block: "start" });
+  }
 </script>
 
-<!-- Below lg the canvas comes first, so the whole map fits above the generation bar; the heading is
-     kept for screen readers only. -->
+<!-- Below lg the heading is kept for screen readers only. -->
 <section tabindex="-1" aria-labelledby={subId + "-title"} class="card p-4 max-lg:flex max-lg:flex-col lg:px-3 lg:pt-2 lg:pb-3">
   <div class="flex items-center gap-1 lg:mb-1">
     <h2 id={subId + "-title"} class="font-semibold max-lg:sr-only">{t.map}</h2>
     <button type="button" class="max-lg:hidden h-7 w-7 shrink-0 grid place-items-center rounded-full text-sm" style="color:{info ? 'var(--accent)' : 'var(--muted)'}"
       aria-expanded={info} aria-controls={subId} aria-label={t.mapInfo} onclick={() => (info = !info)}>ⓘ</button>
   </div>
+  <p class="text-xs muted leading-4">
+    {t.readingLimit} <a class="inline-link whitespace-nowrap underline" href="#reading-guide" onclick={openReadingGuide}>{t.reading}</a>
+  </p>
   <p id={subId} class="text-sm muted mb-2 max-lg:order-2 max-lg:mb-0 max-lg:mt-1 {info ? '' : 'hidden'}">{t.mapSub}</p>
   <canvas bind:this={mapEl} class="view-canvas w-full aspect-square rounded-xl cursor-crosshair" style="background:var(--canvas);border:1px solid var(--line)" style:visibility={D ? null : "hidden"} onclick={onmapclick}></canvas>
   <canvas bind:this={flowEl} aria-hidden="true" class="absolute pointer-events-none" style="margin:0" style:visibility={D ? null : "hidden"}></canvas>

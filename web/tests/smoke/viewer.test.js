@@ -172,7 +172,7 @@ async function checkTouchTargets(page) {
   const undersized = await page.evaluate(() => {
     const root = document.querySelector("dialog:modal") ?? document;
     const controls = root.querySelectorAll([
-      'button, a[href], summary, input:not([type="hidden"]), select, textarea',
+      'button, a[href]:not(.inline-link), summary, input:not([type="hidden"]), select, textarea',
       '[role="button"], [role="checkbox"], [role="radio"], [role="slider"], [tabindex]:not([tabindex="-1"])',
       'canvas.cursor-crosshair, canvas.cursor-pointer, .file-target',
     ].join(","));
@@ -1121,3 +1121,116 @@ test("desktop: a failed run B can be retried independently", () =>
     assert.equal(await page.getByRole("button", { name: labels.retry, exact: true }).count(), 0);
   }),
 );
+
+test("desktop: an unknown run id in the permalink shows a dismissible notice near the map", () =>
+  withProfile(profiles[0], async (page) => {
+    await openViewer(page);
+    await page.evaluate(() => { location.hash = "#run=nonexistent_run&gen=999&ind=1.1"; });
+    const notice = page.locator("main").getByRole("status").filter({ hasText: "nonexistent_run" });
+    await notice.waitFor();
+    await notice.getByRole("button", { name: labels.local.permalink.dismiss, exact: true }).click();
+    assert.equal(await notice.count(), 0);
+  }),
+);
+
+test("desktop: a malformed JSON file shows an alert near the map naming the file and cause", () =>
+  withProfile(profiles[0], async (page) => {
+    await openViewer(page);
+    await page.locator('input[data-open="files"]').setInputFiles({
+      name: "broken.json",
+      mimeType: "application/json",
+      buffer: Buffer.from("{not valid json"),
+    });
+    const alert = page.locator("main").getByRole("alert").filter({ hasText: labels.local.errors.parse("broken.json") });
+    await alert.waitFor();
+    await alert.getByRole("button", { name: labels.local.permalink.dismiss, exact: true }).click();
+    assert.equal(await alert.count(), 0);
+  }),
+);
+
+// Every canvas of the comparison keeps the bitmap at its CSS width times the device pixel ratio.
+async function checkCanvasWidths(page) {
+  await page.waitForFunction(() => [...document.querySelectorAll("main canvas")].every((c) => {
+    const dpr = window.devicePixelRatio, w = c.clientWidth;
+    return !w || Math.abs(c.width - Math.round(w * dpr)) <= 1;
+  }), null, { timeout });
+}
+
+for (const profile of profiles) {
+  test(`${profile.name}: each map links to the reading guide`, () =>
+    withProfile(profile, async (page) => {
+      await openViewer(page);
+      const touch = profile.options.hasTouch;
+      const action = touch ? "tap" : "click";
+      const guide = page.locator("#reading-guide");
+      const summary = guide.locator("summary");
+      const links = page.getByRole("link", { name: labels.reading, exact: true });
+      const map = canvasAfterHeading(page, labels.map);
+      const caveat = links.locator("..");
+      assert.match(await caveat.innerText(), /^A wind map, not the path of each network\./);
+      const [lineBox, mapBox] = await Promise.all([caveat.boundingBox(), map.boundingBox()]);
+      assert.equal(lineBox.height, 16, "Give the caveat one line");
+      assert.ok(lineBox.y + lineBox.height <= mapBox.y, "Place the caveat above the canvas");
+
+      if (!touch) {
+        await summary.click();
+        await page.getByRole("button", { name: labels.mapInfo, exact: true }).focus();
+        await page.keyboard.press("Tab");
+        assert.ok(await links.evaluate((el) => el === document.activeElement));
+      }
+      assert.equal(await guide.evaluate((el) => el.open), false);
+      await page.waitForURL((url) => url.hash.includes("run=moons_ga_42"));
+      const url = page.url();
+      if (touch) await links.tap();
+      else await page.keyboard.press("Enter");
+      assert.equal(await guide.evaluate((el) => el.open), true);
+      assert.ok(await summary.evaluate((el) => el === document.activeElement));
+      const summaryBox = await summary.boundingBox();
+      assert.ok(summaryBox.y >= 0 && summaryBox.y + summaryBox.height <= profile.options.viewport.height);
+      assert.equal(page.url(), url, "Keep the run permalink when following the reading link");
+
+      await page.getByRole("button", { name: labels.compare.button, exact: true })[action]();
+      await links.nth(1).waitFor();
+      assert.equal(await links.count(), 2);
+      assert.equal(await page.getByText(labels.readingLimit, { exact: false }).filter({ has: links }).count(), 2);
+      await page.getByRole("button", { name: `${labels.language}: ${labels.langName}`, exact: true })[action]();
+      const portuguese = page.getByRole("link", { name: T.pt.reading, exact: true });
+      assert.deepEqual((await portuguese.locator("..").allTextContents()).map((line) => line.trim()), [
+        `${T.pt.readingLimit} ${T.pt.reading}`,
+        `${T.pt.readingLimit} ${T.pt.reading}`,
+      ]);
+      await waitForPaint(canvasAfterHeading(page, T.pt.map).nth(1));
+      if (await guide.evaluate((el) => el.open)) await summary[action]();
+      await portuguese.nth(1)[action]();
+      assert.equal(await guide.evaluate((el) => el.open), true);
+    }),
+  );
+}
+
+test("desktop: run A canvases follow a resize after entering and after leaving comparison", () =>
+  withProfile({ options: { viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 } }, async (page) => {
+    await openLink(page, "moons_ga_42", "run=moons_ga_42&gen=41&ind=41.12");
+    await page.getByRole("button", { name: labels.compare.button, exact: true }).click();
+    await page.getByText(labels.compare.runB, { exact: false }).first().waitFor({ timeout });
+    await page.setViewportSize({ width: 1460, height: 900 });
+    await checkCanvasWidths(page);
+    await page.getByRole("button", { name: labels.compare.exit, exact: true }).click();
+    await page.getByRole("button", { name: labels.compare.button, exact: true }).waitFor({ timeout });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await checkCanvasWidths(page);
+  }),
+);
+
+for (const profile of profiles.filter((p) => p.options.hasTouch)) {
+  test(`${profile.name}: the detail sheet stays open for a selection in comparison mode`, () =>
+    withProfile(profile, async (page) => {
+      await openLink(page, "moons_ga_42", "run=moons_ga_42&gen=41&ind=41.12");
+      const sheet = page.getByRole("dialog", { name: labels.sel.individual(11, 41), exact: true });
+      await sheet.waitFor({ timeout });
+      await page.getByRole("button", { name: labels.compare.button, exact: true }).tap();
+      await page.getByText(labels.compare.runB, { exact: false }).first().waitFor({ timeout });
+      await sheet.waitFor({ timeout });
+      await sheet.getByRole("button", { name: labels.sel.expand, exact: true }).waitFor({ timeout });
+    }),
+  );
+}

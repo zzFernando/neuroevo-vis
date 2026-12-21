@@ -59,10 +59,10 @@ test("the SVG of the joint map has one marker per individual, the outlines of th
   paintMap(ctx, 600, 600, D, o);
   const circles = elements(String(ctx), "circle");
   const filled = circles.filter((c) => attr(c, "fill") !== "none"), outlines = circles.filter((c) => attr(c, "fill") === "none");
-  // T x N markers, plus the dot of the selection
-  assert.equal(filled.length, D.T * D.N + 1);
-  // N outlines of the generation shown, plus the selection ring
-  assert.equal(outlines.length, D.N + 1);
+  // T x N markers, plus the dot of the selection and its contrasting halo
+  assert.equal(filled.length, D.T * D.N + 2);
+  // N outlines of the generation shown, plus the selection ring and its halo
+  assert.equal(outlines.length, D.N + 2);
   const m = mapper(600, 600, bounds(D.hex), 18);
   for (let k = 0; k < D.T; k++) for (let i = 0; i < D.N; i++) {
     const c = filled[k * D.N + i];
