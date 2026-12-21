@@ -3,22 +3,70 @@ from functools import partial
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 from threading import Thread
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
 from neuroevo_vis.cli import main
-from neuroevo_vis.view import RunHandler, built_files
+from neuroevo_vis.view import VIEWER, RunHandler, built_files
 
 
 def test_view_arguments(monkeypatch, tmp_path):
     calls = []
-    monkeypatch.setattr("neuroevo_vis.view.view", lambda directory, no_browser: calls.append((directory, no_browser)))
+    def capture(directory, no_browser, viewer):
+        calls.append((directory, no_browser, viewer))
+
+    monkeypatch.setattr("neuroevo_vis.view.view", capture)
     assert main(["view", str(tmp_path)]) == 0
     assert main(["view", str(tmp_path), "--no-browser"]) == 0
-    assert calls == [(tmp_path, False), (tmp_path, True)]
+    assert calls == [(tmp_path, False, VIEWER), (tmp_path, True, VIEWER)]
     with pytest.raises(SystemExit) as error:
         main(["view"])
     assert error.value.code == 2
+
+
+@pytest.mark.parametrize("viewer", [
+    "https://kavinsky.net:443/population-field",
+    "https://kavinsky-net-staging.web.app/population-field?mode=preview",
+    "https://kavinsky-net-staging--pr-171-abc.web.app/population-field",
+    "http://localhost:5173/",
+    "http://127.0.0.1:4173/",
+])
+def test_view_override(viewer, tmp_path, monkeypatch, capsys):
+    (tmp_path / "test.json").write_text(json.dumps({"run": {"id": "test"}, "files": {}}))
+    opened = []
+    monkeypatch.setattr(ThreadingHTTPServer, "serve_forever", lambda self: None)
+    monkeypatch.setattr("neuroevo_vis.view.webbrowser.open", opened.append)
+    assert main(["view", str(tmp_path), "--viewer", viewer + "#old"]) == 0
+    printed = capsys.readouterr().out.strip()
+    assert opened == [printed]
+    destination = urlsplit(printed)
+    assert destination._replace(fragment="").geturl() == viewer
+    [source] = parse_qs(destination.fragment)["url"]
+    run_url = urlsplit(source)
+    assert (run_url.scheme, run_url.hostname, run_url.path) == ("http", "127.0.0.1", "/test.json")
+
+
+@pytest.mark.parametrize("viewer", [
+    "",
+    "file:///tmp/viewer",
+    "http://kavinsky.net/population-field",
+    "https://kavinsky.net.example/population-field",
+    "https://kavinsky.net@other.example/population-field",
+    "https://user@kavinsky.net/population-field",
+    "https://kavinsky.net:8443/population-field",
+    "https://kavinsky-net-staging--other-171-abc.web.app/population-field",
+    "http://127.1:4173/",
+    "http://localhost:99999/",
+    "http://localhost.evil.example:5173/",
+    "https://other.example\\@kavinsky.net/population-field",
+])
+def test_view_rejects_unapproved_destination(viewer, tmp_path, capsys):
+    assert main(["view", str(tmp_path), "--viewer", viewer]) == 1
+    result = capsys.readouterr()
+    assert result.out == ""
+    assert result.err.startswith("error:")
+    assert "expected exactly one built run JSON" not in result.err
 
 
 def test_view_headers_and_served_files(tmp_path):

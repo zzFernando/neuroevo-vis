@@ -238,9 +238,20 @@ pixi run neuroevo-vis build examples/toy-run --out examples/toy-run/out
 
 Open the three files in `examples/toy-run/out` with the Open run control, or run
 `neuroevo-vis view examples/toy-run/out`. The command binds to `127.0.0.1` and opens the
-hosted viewer. Use `--no-browser` to print the viewer address without opening it. Allow
-local network access if the browser asks, and keep the command running while the viewer
-loads the files. The browser reads the files from your machine and nothing is uploaded.
+production viewer. The `#url=` link requires a viewer release that supports opening runs
+by address. Use the following command once a compatible release is on staging and
+while production still serves an earlier release.
+
+```bash
+neuroevo-vis view examples/toy-run/out --viewer https://kavinsky-net-staging.web.app/population-field
+```
+
+The command also accepts pull request preview addresses and HTTP addresses on
+`localhost` or `127.0.0.1` for a local Vite viewer. Use `--no-browser` to print the
+address without opening it. Loopback loading was verified in Chromium. Browsers may
+request permission to reach a local address or block the request. Keep the command
+running while the viewer loads the files. The browser reads them from your machine
+and nothing is uploaded.
 
 ## Release and deploy
 

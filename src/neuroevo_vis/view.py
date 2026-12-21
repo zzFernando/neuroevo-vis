@@ -5,12 +5,27 @@ import re
 import webbrowser
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import quote, unquote, urlencode
+from urllib.parse import quote, unquote, urlencode, urlsplit
 
 VIEWER = "https://kavinsky.net/population-field"
 VIEWER_ORIGINS = {"https://kavinsky.net", "https://kavinsky-net-staging.web.app"}
 LOCAL_ORIGIN = re.compile(r"http://(?:localhost|127\.0\.0\.1)(?::[0-9]{1,5})?")
 PREVIEW_ORIGIN = re.compile(r"https://kavinsky-net-staging--pr-[0-9]+-[a-z0-9]+\.web\.app")
+
+
+def allowed_origin(origin):
+    return origin in VIEWER_ORIGINS or bool(LOCAL_ORIGIN.fullmatch(origin) or PREVIEW_ORIGIN.fullmatch(origin))
+
+
+def viewer_url(address):
+    url = urlsplit(address)
+    authority = url.netloc.lower()
+    if url.scheme == "https":
+        authority = authority.removesuffix(":443")
+    origin = f"{url.scheme}://{authority}"
+    if re.search(r"[\s\x00-\x1f\x7f\\]", address) or not allowed_origin(origin) or url.port == 0:
+        raise ValueError("--viewer must be an HTTPS URL on a viewer origin or an HTTP URL on localhost or 127.0.0.1")
+    return url
 
 
 class RunHandler(SimpleHTTPRequestHandler):
@@ -24,9 +39,7 @@ class RunHandler(SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         host = f"127.0.0.1:{self.server.server_port}"
-        if self.headers.get("Host") == host and (
-            origin in VIEWER_ORIGINS or LOCAL_ORIGIN.fullmatch(origin) or PREVIEW_ORIGIN.fullmatch(origin)
-        ):
+        if self.headers.get("Host") == host and allowed_origin(origin):
             self.send_header("Access-Control-Allow-Origin", origin)
         super().end_headers()
 
@@ -70,11 +83,12 @@ def built_files(directory):
     return path.name, files
 
 
-def view(directory, no_browser):
+def view(directory, no_browser, viewer=VIEWER):
+    destination = viewer_url(viewer)
     name, files = built_files(directory.resolve())
     with ThreadingHTTPServer(("127.0.0.1", 0), partial(RunHandler, files=files)) as server:
         source = f"http://127.0.0.1:{server.server_port}/{quote(name)}"
-        address = f"{VIEWER}#{urlencode({'url': source})}"
+        address = destination._replace(fragment=urlencode({"url": source})).geturl()
         print(address, flush=True)
         if not no_browser:
             webbrowser.open(address)
