@@ -72,8 +72,16 @@ commit and data tag).
    Promote then dispatches the PyPI workflow (`pypi.yml`) for the same tag. It builds the
    sdist and the wheel from the tag, checks that their version is the tag, and publishes
    them to <https://pypi.org/project/neuroevo-vis/> by trusted publishing, in the GitHub
-   environment `pypi`. Only promoted releases reach PyPI. A change to the package alone
-   creates no release (step 2), so it is published with the next promoted release.
+   environment `pypi`. Only promoted releases reach PyPI as final versions. A change to the
+   package alone creates no release (step 2), so it is published with the next promoted
+   release. Before promoting, a staging release can be published by hand as a release
+   candidate: run the PyPI workflow with `version` set to its tag and `kind` set to `rc`.
+   It publishes `<version>rcN`, where N is one more than the candidates of that version
+   already on PyPI, from the same commit. pip installs a candidate only when asked
+   (`pip install --pre neuroevo-vis`, or `neuroevo-vis==<version>rcN`), and the `view`
+   command of a candidate or of a development build opens the staging viewer by default,
+   since production still serves the previous release. Promoting the tag later publishes
+   `<version>` itself.
 5. **Deploy:** the sync then dispatches the Firebase workflow of kavinsky.net (its own
    commit starts no workflow, because it is pushed with `GITHUB_TOKEN`). That workflow
    runs one production deploy at a time, so the latest `main` always ends up live.

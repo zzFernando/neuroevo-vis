@@ -8,7 +8,18 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, unquote, urlencode, urlsplit
 
-VIEWER = "https://kavinsky.net/population-field"
+from neuroevo_vis import __version__
+
+PRODUCTION = "https://kavinsky.net/population-field"
+STAGING = "https://kavinsky-net-staging.web.app/population-field"
+
+
+def default_viewer(version):
+    """A release candidate or a development build matches the viewer on staging, not production."""
+    return STAGING if re.search(r"(rc|\.dev)[0-9]+", version) else PRODUCTION
+
+
+VIEWER = default_viewer(__version__)
 VIEWER_ORIGINS = {"https://kavinsky.net", "https://kavinsky-net-staging.web.app"}
 LOCAL_ORIGIN = re.compile(r"http://(?:localhost|127\.0\.0\.1)(?::[0-9]{1,5})?")
 PREVIEW_ORIGIN = re.compile(r"https://kavinsky-net-staging--pr-[0-9]+-[a-z0-9]+\.web\.app")

@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from neuroevo_vis.cli import main
-from neuroevo_vis.view import VIEWER, RunHandler, built_files
+from neuroevo_vis.view import PRODUCTION, STAGING, VIEWER, RunHandler, built_files, default_viewer
 
 
 def test_view_arguments(monkeypatch, tmp_path):
@@ -123,3 +123,11 @@ def test_view_headers_and_served_files(tmp_path):
             conn.close()
             server.shutdown()
             worker.join()
+
+
+@pytest.mark.parametrize("version, viewer", [
+    ("1.0.67", PRODUCTION), ("1.1.0", PRODUCTION), ("unknown", PRODUCTION), ("0.0.0+unknown", PRODUCTION),
+    ("1.0.67rc1", STAGING), ("1.0.67rc12", STAGING), ("1.0.68.dev3+g35fc37e", STAGING),
+])
+def test_default_viewer_follows_the_version(version, viewer):
+    assert default_viewer(version) == viewer
