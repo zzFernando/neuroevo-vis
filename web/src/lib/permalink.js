@@ -57,6 +57,7 @@ export function encodeView(s) {
   if (Number.isInteger(s.gen)) q.set("gen", String(s.gen));
   for (const k of Object.keys(KEYS)) q.set(KEYS[k], s[k]);
   q.set("flow", s.flow ? "1" : "0");
+  if (s.ancestry) q.set("anc", "1");
   if (s.sel) q.set("ind", `${s.sel.g}.${s.sel.i + 1}`);
   return q.toString();
 }
@@ -80,6 +81,7 @@ export function decodeView(fragment, runs) {
   }
   const flow = q.get("flow");
   if (flow === "1" || flow === "0") out.flow = flow === "1";
+  if (q.get("anc") === "1") out.ancestry = true;
   // the generation and the individual belong to the run of the link: without a valid run they
   // are dropped
   if (!out.run && !out.local && out.url === undefined) return out;

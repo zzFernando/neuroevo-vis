@@ -42,7 +42,7 @@
   let runs, indexReady = $state(false);
   let linked = $state.raw(null), linkedLocal = $state(false);
   let task = $state(defaultRun.task), algo = $state(defaultRun.algo), seed = $state(defaultRun.seed);
-  let color = $state("gen"), win = $state("all"), markers = $state("hex"), flow = $state(true);
+  let color = $state("gen"), win = $state("all"), markers = $state("hex"), flow = $state(true), ancestry = $state(false);
   let gen = $state(0), playing = $state(false), speed = $state("1");
   let D = $state(null), status = $state("loading");
   let sel = $state(null), wbuf = $state(null), dataset = $state(null), mapGeo = null, curveGeo = null, wmn = $state(null), wmnFor = $state(""), wfail = $state(false);
@@ -305,7 +305,7 @@
   // waits for its run, so that the link being opened stays in the address bar.
   const viewHash = $derived(encodeView({
     url: local?.url, run: local ? null : { task, algo, seed }, gen: D ? gen : undefined,
-    color, win, markers, flow, sel,
+    color, win, markers, flow, ancestry, sel,
   }));
   // while part of the link waits for its run, the link is the one in the address bar
   const linkUrl = () => { if (linked) return location.href; const u = new URL(location.href); u.hash = viewHash; return u.href; };
@@ -329,6 +329,7 @@
     win = view.win ?? "all";
     markers = view.markers ?? "hex";
     flow = view.flow ?? true;
+    ancestry = view.ancestry ?? false;
     linked = view.url !== undefined || view.local || view.run ? view : null;
     linkedLocal = !!view.local && !local;
     if (view.url !== undefined) {
@@ -391,7 +392,7 @@
     try {
       let name, blob;
       const format = what.endsWith("Svg") ? "svg" : "png";
-      const o = { gen, color, win, markers, flow, dark, bg, sel };
+      const o = { gen, color, win, markers, flow, ancestry, dark, bg, sel };
       const runLabel = local ? `${local.title} (${stem})` : `${t.tasks[run.task] ?? run.task} · ${t.algos[run.algo] ?? run.algo} · ${t.seed} ${run.seed}`;
       const spec = { D: run, o, t, runLabel }, layout = figureLayout(spec);
       name = figureName(stem, win, gen, format);
@@ -420,7 +421,7 @@
   // each canvas is redrawn only when one of its own inputs changes
   function renderMap() {
     const run = D, canvas = mapEl;
-    const options = { gen, color, win, markers, flow, dark, bg, sel };
+    const options = { gen, color, win, markers, flow, ancestry, dark, bg, sel };
     if (run && canvas?.clientWidth) mapGeo = untrack(() => drawMap(canvas, run, options));
     flowCtl?.update();
   }
@@ -558,7 +559,7 @@
     {#if wide}
       <!-- sidebar: kept in view above the generation bar; it scrolls on its own when taller -->
       <aside class="sidebar card p-4 space-y-4 h-fit overflow-y-auto" aria-label={t.controls}>
-        <RunControls {t} {D} grouped {local} {opening} {openError} onopenfiles={openFiles} oncloselocal={closeLocal} copy={false} {linkedLocal} onexport={exportFile} {exportMsg} bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:flow />
+        <RunControls {t} {D} grouped {local} {opening} {openError} onopenfiles={openFiles} oncloselocal={closeLocal} copy={false} {linkedLocal} onexport={exportFile} {exportMsg} bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:flow bind:ancestry />
       </aside>
     {:else}
       <!-- below lg: a button that summarises the run and opens the controls in a sheet -->
@@ -568,7 +569,7 @@
       </button>
       <Sheet bind:open={controlsOpen} opener={controlsButton} title={t.controls} closeLabel={t.close} height="50dvh">
         <div class="space-y-5">
-          <RunControls {t} {D} {local} {opening} {openError} onopenfiles={openFiles} oncloselocal={closeLocal} oncopylink={copyLink} {copyMsg} {linkedLocal} onexport={exportFile} {exportMsg} bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:flow />
+          <RunControls {t} {D} {local} {opening} {openError} onopenfiles={openFiles} oncloselocal={closeLocal} oncopylink={copyLink} {copyMsg} {linkedLocal} onexport={exportFile} {exportMsg} bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:flow bind:ancestry />
         </div>
       </Sheet>
     {/if}
