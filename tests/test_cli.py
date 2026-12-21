@@ -491,7 +491,7 @@ def test_the_schema_has_a_single_source():
     tracked = subprocess.run(["git", "ls-files", "*run.schema.json"], cwd=ROOT, capture_output=True, text=True,
                              check=True).stdout.split()
     assert tracked == ["src/neuroevo_vis/run.schema.json"]
-    assert Path(str(packaged)).resolve() == (ROOT / tracked[0]).resolve()
+    assert packaged.read_bytes() == (ROOT / tracked[0]).read_bytes()
     for name in ("web/src/App.svelte", "web/tests/runfile.test.js"):
         assert '"../../src/neuroevo_vis/run.schema.json"' in (ROOT / name).read_text(encoding="utf-8")
     assert json.loads(packaged.read_text(encoding="utf-8")) == nf._schema()

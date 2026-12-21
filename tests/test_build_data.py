@@ -348,14 +348,16 @@ def test_generator_reads_git_only_in_a_checkout_of_this_repository(monkeypatch, 
         return type("Done", (), {"stdout": out + "\n"})()
 
     monkeypatch.setattr(export.subprocess, "run", run)
-    top, describe = export.PACKAGE.parent.parent, "v9.9.9"  # a checkout: <top>/src/neuroevo_vis
+    top, describe = tmp_path.resolve(), "v9.9.9"
+    monkeypatch.setattr(export, "PACKAGE", top / "src" / "neuroevo_vis")
     export.generator.cache_clear()
     assert export.generator() == {"name": "neuroevo-vis", "version": "9.9.9", "commit": "abc"}
     describe = None  # a checkout without a reachable v* tag: no version, the commit still holds
     monkeypatch.setattr(export.metadata, "version", lambda name: "1.2.3")
     export.generator.cache_clear()
     assert export.generator() == {"name": "neuroevo-vis", "version": "unknown", "commit": "abc"}
-    top = tmp_path  # installed inside another repository: its git metadata is not ours
+    # A wheel installed inside a checkout must ignore the enclosing repository.
+    monkeypatch.setattr(export, "PACKAGE", top / ".venv" / "site-packages" / "neuroevo_vis")
     export.generator.cache_clear()
     assert export.generator() == {"name": "neuroevo-vis", "version": "1.2.3"}
     assert calls[-1] == ["rev-parse", "--show-toplevel"]

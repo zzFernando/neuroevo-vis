@@ -9,7 +9,7 @@ description = "See how a neuroevolution population moves through weight space: r
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-requires-python = ">=3.11,<3.13"
+requires-python = ">=3.11,<3.15"
 authors = [{ name = "Fernando Souza da Silveira" }]
 keywords = ["neuroevolution", "evolutionary algorithms", "visualization", "weight space", "optimal transport", "UMAP"]
 classifiers = [
@@ -18,17 +18,26 @@ classifiers = [
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Topic :: Scientific/Engineering :: Visualization",
 ]
-# The versions of pixi.toml, under which the published data were computed.
+# The pixi environment pins the versions used to compute the published data.
+# The package accepts tested dependency ranges, retaining the established NumPy,
+# scikit-learn and UMAP versions on Python 3.11 and 3.12.
 dependencies = [
-    "numpy==1.26.4",
-    "scikit-learn==1.4.2",
+    "numpy>=1.26.4,<2; python_version < '3.13'",
+    "numpy>=2.3.3,<3; python_version >= '3.13'",
+    "scikit-learn>=1.4.2,<1.5; python_version < '3.13'",
+    "scikit-learn>=1.7.2,<2; python_version >= '3.13'",
     "scipy>=1.17,<1.18",
-    "umap-learn==0.5.7",
-    "numba>=0.60,<1",
-    "jsonschema>=4.18",
+    "umap-learn>=0.5.7,<0.5.8; python_version < '3.13'",
+    "umap-learn>=0.5.11,<1; python_version >= '3.13'",
+    "numba>=0.60,<1; python_version < '3.13'",
+    "numba>=0.62,<1; python_version == '3.13'",
+    "numba>=0.64,<1; python_version >= '3.14'",
+    "jsonschema>=4.18,<5",
 ]
 
 [project.optional-dependencies]
