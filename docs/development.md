@@ -116,10 +116,12 @@ pixi run neuroevo-vis build examples/toy-run --out examples/toy-run/out
 
 Open the three files in `examples/toy-run/out` with the Open run control, or run
 `neuroevo-vis view examples/toy-run/out`. The command binds to `127.0.0.1` and opens the
-production viewer. To open the run in the staging viewer instead, pass `--viewer`:
+default viewer: staging for a release candidate or a development build (including a
+checkout run through pixi or a git install), and production for a final release. Pass
+`--viewer` to choose another viewer, such as production or a pull request preview:
 
 ```bash
-neuroevo-vis view examples/toy-run/out --viewer https://kavinsky-net-staging.web.app/population-field
+neuroevo-vis view examples/toy-run/out --viewer https://kavinsky.net/population-field
 ```
 
 The command also accepts pull request preview addresses and HTTP addresses on
