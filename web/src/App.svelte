@@ -16,6 +16,7 @@
   import GenerationBar from "./lib/GenerationBar.svelte";
   import Detail from "./lib/Detail.svelte";
   import { readMnist, dequantize } from "./lib/mnist.js";
+  import { publishedWeights2D, publishedWeightsRange, WEIGHTS_2D_COUNT } from "./lib/weights.js";
   import { TASKS, ALGOS, SEEDS, checkAgainstRun, decodeView, encodeView, indexedRuns, publishedRun } from "./lib/permalink.js";
   import { detectFeatures, droppedFiles, extremeOf, MNIST_BYTES, openRunFiles, sideFileNames, validDataset } from "./lib/runfile.js";
   import { download, figureName, runStem } from "./lib/export.js";
@@ -227,10 +228,14 @@
   $effect(() => {
     if (!sel || !D || mnistRun) return;  // MNIST is handled below
     if (local) return readLocalSideFiles();
-    const id = committed.key, did = `${D.task}_${D.seed}`;
+    const run = D, id = committed.key, did = `${run.task}_${run.seed}`;
     let live = true; wfail = false; dfail = false;
     const fail = () => { if (live) wfail = true; };
-    (wcache.has(id) ? Promise.resolve(wcache.get(id)) : get(`data/${id}.w.bin`).then((r) => r.arrayBuffer()).then((b) => { const a = new Int16Array(b); wcache.set(id, a); return a; }))
+    (wcache.has(id) ? Promise.resolve(wcache.get(id)) : get(`data/${id}.w.bin`).then((r) => r.arrayBuffer()).then((b) => {
+      const a = publishedWeights2D(b, run.T, run.N);
+      wcache.set(id, a);
+      return a;
+    }))
       .then((a) => { if (live) wbuf = a; }).catch(fail);
     (dcache.has(did) ? Promise.resolve(dcache.get(did)) : get(`data/data_${did}.json`).then((r) => r.json()).then((d) => {
       if (!validDataset(d)) throw new Error("malformed dataset");
@@ -281,15 +286,12 @@
       return () => (live = false);
     }
     fetch(`${WB}${id}.w8.bin`, { signal: weightsRequest.signal, headers: { Range: `bytes=${off}-${off + d - 1}` } })
-      .then((r) => {
-        if (r.status !== 206) {
-          weightsRequest.abort();
-          throw new Error("range not honoured");
-        }
-        return r.arrayBuffer();
-      })
+      .then((r) => publishedWeightsRange(r, off, d))
       .then(keep)
-      .catch(() => { if (live) wfail = true; });
+      .catch(() => {
+        weightsRequest.abort();
+        if (live) wfail = true;
+      });
     loadMnistDataset(run.seed)
       .then((p) => { if (live) dataset = p; }).catch(() => { if (live) wfail = true; });
     return () => {
@@ -301,8 +303,8 @@
     // only the weights of the current selection, so a stale record is never evaluated under a new one
     if (mnistRun) return sel && wmnFor === `${runKey}/${sel.g}/${sel.i}` ? wmn : null;
     if (!sel || !wbuf || !D) return null;
-    const o = (sel.g * D.N + sel.i) * 48, out = new Float64Array(48);
-    for (let q = 0; q < 48; q++) out[q] = wbuf[o + q] * D.wscale;
+    const o = (sel.g * D.N + sel.i) * WEIGHTS_2D_COUNT, out = new Float64Array(WEIGHTS_2D_COUNT);
+    for (let q = 0; q < WEIGHTS_2D_COUNT; q++) out[q] = wbuf[o + q] * D.wscale;
     return out;
   });
 
