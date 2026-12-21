@@ -94,3 +94,35 @@ test("the generation and the individual are checked against the loaded run", () 
   assert.deepEqual(checkAgainstRun({ sel: { g: 0, i: 5 } }, run), {});
   assert.deepEqual(checkAgainstRun({}, run), {});
 });
+
+test("comparison mode round-trips a pair of runs and handles local or invalid second runs", () => {
+  const view = {
+    run: { task: "moons", algo: "ga", seed: "42" },
+    compare: true,
+    run2: { task: "moons", algo: "openes", seed: "42" },
+    gen: 10,
+    color: "gen",
+    win: "all",
+    markers: "hex",
+    flow: true,
+  };
+  const decoded = decodeView(encodeView(view));
+  assert.equal(decoded.compare, true);
+  assert.deepEqual(decoded.run, view.run);
+  assert.deepEqual(decoded.run2, view.run2);
+  assert.equal(decoded.gen, 10);
+
+  const localSecond = decodeView(encodeView({ ...view, run2: null }));
+  assert.equal(localSecond.compare, true);
+  assert.equal(localSecond.local2, true);
+  assert.equal(localSecond.run2, undefined);
+
+  const invalidSecond = decodeView("run=moons_ga_42&cmp=1&run2=mnist_cma_42&gen=5");
+  assert.equal(invalidSecond.compare, true);
+  assert.equal(invalidSecond.run2, undefined);
+
+  // without cmp=1, run2 is ignored
+  const noCmp = decodeView("run=moons_ga_42&run2=moons_openes_42&gen=5");
+  assert.equal(noCmp.compare, undefined);
+  assert.equal(noCmp.run2, undefined);
+});
