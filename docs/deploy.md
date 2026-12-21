@@ -69,6 +69,11 @@ commit and data tag).
    Without the secret, or if the dispatch fails, the daily run of the sync (06:17 UTC)
    deploys the latest release instead. The job runs in the GitHub environment
    `production`, which can require a reviewer.
+   Promote then dispatches the PyPI workflow (`pypi.yml`) for the same tag. It builds the
+   sdist and the wheel from the tag, checks that their version is the tag, and publishes
+   them to <https://pypi.org/project/neuroevo-vis/> by trusted publishing, in the GitHub
+   environment `pypi`. Only promoted releases reach PyPI. A change to the package alone
+   creates no release (step 2), so it is published with the next promoted release.
 5. **Deploy:** the sync then dispatches the Firebase workflow of kavinsky.net (its own
    commit starts no workflow, because it is pushed with `GITHUB_TOKEN`). That workflow
    runs one production deploy at a time, so the latest `main` always ends up live.
@@ -155,6 +160,9 @@ release.
 - This repository: the GitHub environments `staging` and `production`, created by the
   first run of Release and Promote. Add a required reviewer to `production`
   (Settings, Environments) to make each promotion wait for an approval.
+- PyPI: the project `neuroevo-vis` trusts this repository's workflow `pypi.yml` in the
+  environment `pypi` (a pending publisher until the first upload creates the project). No
+  token is stored. The environment `pypi` is created by the first run.
 - This repository: the `main` ruleset requires a pull request and both CI checks, and
   blocks force pushes and deletion; `v*` and `data-v*` tags cannot be moved or deleted.
 - kavinsky.net: `main` is not protected, which lets the sync push to it.

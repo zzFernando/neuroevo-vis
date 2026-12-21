@@ -1,0 +1,70 @@
+name: PyPI
+
+# Publishes the neuroevo-vis package of a promoted release to PyPI by trusted publishing
+# (no stored token). Promote dispatches it after marking a release as the latest; it can
+# also be run by hand from the Actions tab for a tag that is already in production.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release tag to publish (v*); it must be the latest, promoted release"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pypi
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Check that the tag is a promoted release
+        run: |
+          case "$TAG" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "::error::not a release tag: $TAG"; exit 1 ;; esac
+          test "$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)" = false \
+            || { echo "::error::$TAG is a pre-release; promote it first"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.version }}
+          fetch-depth: 0  # setuptools-scm derives the version from the tag
+          persist-credentials: false
+      - name: Build the sdist and the wheel
+        run: |
+          python3 -m venv "$RUNNER_TEMP/build-env"
+          "$RUNNER_TEMP/build-env/bin/pip" install --quiet build twine
+          "$RUNNER_TEMP/build-env/bin/python" -m build --outdir dist
+          "$RUNNER_TEMP/build-env/bin/twine" check --strict dist/*
+      - name: Check that the version is the tag
+        run: |
+          ls dist
+          test -f "dist/neuroevo_vis-${TAG#v}-py3-none-any.whl" || { echo "::error::the wheel does not carry version ${TAG#v}"; exit 1; }
+          test -f "dist/neuroevo_vis-${TAG#v}.tar.gz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/neuroevo-vis/
+    permissions:
+      id-token: write  # trusted publishing
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          skip-existing: true  # promoting an earlier release again (rollback) is not an error
