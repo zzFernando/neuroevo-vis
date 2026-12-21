@@ -68,7 +68,8 @@ commit and data tag).
    replaces `public/population-field` and opens or updates the pull request
    `sync/population-field` in kavinsky.net. Without the secret, or if the dispatch fails,
    the daily run of the sync (06:17 UTC) opens that pull request for the latest release
-   instead. The job runs in the GitHub environment `production`, which can require a
+   instead; to open it at once, dispatch the sync by hand:
+   `gh workflow run sync-population-field.yml --repo zzFernando/kavinsky.net -f version=vX.Y.Z`. The job runs in the GitHub environment `production`, which can require a
    reviewer, and its summary lists the next two steps.
 5. **Deploy:** merge the pull request `sync/population-field` in kavinsky.net. Its merge
    to `main` starts the Firebase workflow of kavinsky.net, which runs one production
@@ -168,8 +169,9 @@ release.
   production site; keep it only in this repository's secrets.
 - This repository: secret `KAVINSKY_NET_DISPATCH`, a fine-grained personal access token
   limited to the kavinsky.net repository with the permission Actions: read and write.
-  It expires; when it does, Promote still marks the release as the latest, warns, and the
-  daily sync deploys it. Renew it with `gh secret set KAVINSKY_NET_DISPATCH --repo zzFernando/neuroevo-vis`.
+  It expires; when it does, or while it is not set, Promote still marks the release as the
+  latest and warns; the sync then runs by hand (step 4) or on its daily schedule, and
+  production changes when its pull request is merged. Renew it with `gh secret set KAVINSKY_NET_DISPATCH --repo zzFernando/neuroevo-vis`.
 - This repository: the GitHub environments `staging` and `production`, created by the
   first run of Release and Promote. Add a required reviewer to `production`
   (Settings, Environments) to make each promotion wait for an approval.
