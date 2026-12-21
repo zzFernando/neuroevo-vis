@@ -602,8 +602,9 @@ def build(checked: Checked, algo=None, names=None):
     if checked.errors:
         raise ValueError("the run has validation errors")
     manifest, arrays = checked.manifest, checked.arrays
-    pops32 = np.asarray(arrays["populations"], dtype=np.float32)
-    pops, fit = arrays["populations"].astype(float), arrays["fitnesses"].astype(float)
+    # The populations keep the recorded precision: UMAP reads them as float32, and a float64 copy
+    # of every weight would triple the memory of a float32 run.
+    pops, fit = arrays["populations"], arrays["fitnesses"].astype(float)
     run, record = export.run_block(manifest)
     params = export.parameters(pops.shape[0] - 1, manifest["seed"], manifest.get("parameters"),
                                points=pops.shape[0] * pops.shape[1])
@@ -621,14 +622,14 @@ def build(checked: Checked, algo=None, names=None):
     dataset = checked.dataset if feature and manifest.get("dataset", {}).get("kind") == feature else None
     if feature == "points2d":
         files["weights"] = f"{rid}.w.bin"
-        blobs[files["weights"]], out["wscale"] = export.int16_weights(pops32)
+        blobs[files["weights"]], out["wscale"] = export.int16_weights(np.asarray(pops, dtype=np.float32))
         if dataset is not None:
             files["dataset"] = f"{rid}.data.json"
             blobs[files["dataset"]] = export.dataset_json(dataset["X"], dataset["y"]).encode()
     elif feature == "mnist":
         out["hid"] = manifest["network"]["layers"][1]
         files["weights_int8"] = f"{rid}.w8.bin"
-        blobs[files["weights_int8"]], out["wq"] = export.int8_weights(pops32, out["hid"])
+        blobs[files["weights_int8"]], out["wq"] = export.int8_weights(np.asarray(pops, dtype=np.float32), out["hid"])
         if dataset is not None:
             files["mnist"] = f"{rid}.mnist.bin"
             blobs[files["mnist"]] = export.mnist_bytes(dataset["X"], dataset["y"])

@@ -249,3 +249,49 @@ of the `22 × 22` cells, and its support is divided by its maximum rather than b
 percentile clipped to 1. The dissertation applies the bootstrap to the whole run only; the
 tool applies the same test, with the same seed, to the early, middle and late periods as
 well.
+
+## 8. Cost of a build
+
+The table reports one measurement per size of `neuroevo-vis build` on synthetic runs, with
+the script `benchmarks/build_cost.py`, on a MacBook with an Apple M4 processor and 16 GB of
+memory (macOS 27.2.1, the pixi environment with UMAP 0.5.7). The time includes the
+validation, the start of the process and the compilation of the numba functions. The memory
+is the peak physical footprint of the process, which counts compressed and swapped pages.
+The input is the size of `populations` in float32.
+
+| `T × N × d` | Points `T × N` | Input | Time | of which UMAP | Peak memory |
+|---|---|---|---|---|---|
+| 100 × 50 × 100 | 5,000 | 2 MB | 14 s | 10 s | 0.9 GB |
+| 100 × 50 × 1,000 | 5,000 | 19 MB | 19 s | 16 s | 1.0 GB |
+| 100 × 50 × 10,000 | 5,000 | 0.19 GB | 24 s | 18 s | 1.5 GB |
+| 100 × 50 × 30,000 | 5,000 | 0.56 GB | 36 s | 22 s | 2.6 GB |
+| 100 × 50 × 100,000 | 5,000 | 1.86 GB | 3.4 min | 2.7 min | 7.9 GB |
+| 100 × 200 × 1,000 | 20,000 | 0.07 GB | 30 s | 25 s | 1.0 GB |
+| 100 × 200 × 10,000 | 20,000 | 0.75 GB | 41 s | 33 s | 3.9 GB |
+| 100 × 500 × 1,000 | 50,000 | 0.19 GB | 1.7 min | 1.6 min | 1.6 GB |
+| 1,000 × 50 × 1,000 | 50,000 | 0.19 GB | 2.9 min | 2.8 min | 1.6 GB |
+| 100 × 500 × 10,000 | 50,000 | 1.86 GB | stopped | | above 11 GB |
+| 100 × 1,000 × 1,000 | 100,000 | 0.37 GB | 5.1 min | 4.8 min | 3.2 GB |
+| 100 × 2,000 × 100 | 200,000 | 0.07 GB | stopped after 20 min | | not recorded |
+
+In these measurements the joint UMAP takes most of the time, and the number of points
+affects the time more than the dimension does: at 5,000 points, going from 100 to 30,000
+weights multiplied the time by 2.6. The dimension mainly affects the memory. For inputs
+above 0.5 GB that completed, the peak was between 4 and 6 times the size of the input. The
+run with 100,000 weights was measured on a machine with other programs open, and paging may
+account for part of its time.
+
+As a guide for a machine with 16 GB, runs of up to 20,000 points with 10,000 weights, or
+100,000 points with 1,000 weights, completed in about 5 minutes or less. Beyond the measured
+sizes, the options are a machine with more memory or a recorded run with fewer generations,
+which changes the meaning of a transition ([docs/run-format.md](run-format.md), Section 1).
+The tool has no reduction of the weights before UMAP.
+
+The synthetic populations follow a toy evolution, in which each child copies a parent and
+adds Gaussian noise. The cost of a recorded run of the same size can differ, since the
+neighbour search and the assignment depend on the data. To measure other sizes or another
+machine, run from the root of the repository:
+
+```bash
+PYTHONPATH=src pixi run python benchmarks/build_cost.py 100x50x1000 100x200x10000 --csv cost.csv
+```

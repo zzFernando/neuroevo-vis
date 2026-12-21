@@ -49,8 +49,9 @@ The following extensions are left out of version 1, for the reasons given:
   side file does not record it. A run evaluated on another subset can be built and opened,
   but its `mnist` dataset block is rejected (V22), so the MNIST evaluation is not shown.
 - *Very large networks.* The joint UMAP holds `T × N × d` values in memory; the MNIST runs
-  with 16 hidden units already hold 80 × 50 × 12,704, about 50.8 million weights. For
-  larger runs, a researcher may subsample generations or reduce the weights with PCA before
+  with 16 hidden units already hold 80 × 50 × 12,704, about 50.8 million weights. The
+  [measured cost](method.md#8-cost-of-a-build) gives the time and memory of larger runs. When a
+  run does not fit in memory, a researcher may subsample generations or reduce the weights with PCA before
   building. Both choices change the input of the pipeline: a transition then joins
   recorded generations that are not consecutive, or the map is fitted to principal
   components instead of weights. Version 1 does not record either choice

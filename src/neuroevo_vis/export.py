@@ -267,6 +267,7 @@ def neighbourhood_preservation(pops, z, k):
         rng = np.random.default_rng(NEIGHBOURHOOD_SAMPLE_SEED)
         sample = np.sort(rng.choice(len(weights), size=n, replace=False))
         weights, projected = weights[sample], projected[sample]
+    weights = weights.astype(float)  # distances in float64; at most NEIGHBOURHOOD_SAMPLE_LIMIT rows
     return {
         "trustworthiness": float(trustworthiness(weights, projected, n_neighbors=k)),
         # Reversing the spaces penalizes original neighbours by their rank in the projection.
