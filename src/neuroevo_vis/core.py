@@ -10,6 +10,7 @@ a lineage record and its vectors are not individual trajectories.
 
 from __future__ import annotations
 
+import inspect
 from dataclasses import dataclass
 
 import numpy as np
@@ -28,8 +29,14 @@ def joint_umap(weights: np.ndarray, seed: int = 42, n_neighbors: int = 15, min_d
     import umap
 
     T, N, d = weights.shape
+    kwargs = {}
+    # umap-learn 0.6 keeps the 0.5 pipeline (neighbours, initialization, layout) only while
+    # compatibility_layout is True, and warns that its default will change; 0.5 has no such
+    # parameter. The dissertation's runs were embedded with the 0.5 pipeline.
+    if "compatibility_layout" in inspect.signature(umap.UMAP).parameters:
+        kwargs["compatibility_layout"] = True
     z = umap.UMAP(n_neighbors=n_neighbors, min_dist=min_dist, metric=metric,
-                  random_state=int(seed)).fit_transform(weights.reshape(T * N, d))
+                  random_state=int(seed), **kwargs).fit_transform(weights.reshape(T * N, d))
     return z.reshape(T, N, 2)
 
 
