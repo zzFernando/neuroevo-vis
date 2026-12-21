@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Population redistribution fields</title>
+  <title>neuroevo-vis · Population redistribution fields</title>
   <meta name="theme-color" content="#07090d" />
   <meta name="description" content="Interactive viewer of population redistribution fields in neuroevolution runs (UFRGS/PPGC)." />
   <script>
@@ -11,8 +11,8 @@
     if (!/\/$|\.html$/.test(location.pathname)) document.write('<base href="' + location.pathname + '/">');
     try { if (localStorage.theme !== 'light') document.documentElement.classList.add('dark'); } catch (e) {}
   </script>
-  <!-- after the base element above, so that the icon resolves inside /population-field -->
-  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <!-- Vite bundles the icon into assets/ (publicDir is ../site); the base element above makes it resolve inside /population-field -->
+  <link rel="icon" type="image/svg+xml" href="/src/favicon.svg" />
 </head>
 <body>
   <div id="app"></div>

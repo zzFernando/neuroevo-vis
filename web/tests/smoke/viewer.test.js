@@ -114,7 +114,7 @@ async function runControls(page, phone, action) {
 async function openViewer(page) {
   const [run, document] = await Promise.all([readRun(page, "moons_ga_42"), page.goto(origin)]);
   assert.equal(document.status(), 200, "Load the viewer from Vite preview");
-  await page.getByRole("heading", { name: labels.title, exact: true }).waitFor({ timeout });
+  await page.getByRole("heading", { name: `neuroevo-vis: ${labels.title}`, exact: true }).waitFor({ timeout });
   await waitForPaint(canvasAfterHeading(page, labels.map));
   return run;
 }
@@ -149,7 +149,7 @@ async function checkPeek(page, run, wholeMap) {
 async function openLink(page, id, fragment) {
   const [run, document] = await Promise.all([readRun(page, id), page.goto(`${origin}/#${fragment}`)]);
   assert.equal(document.status(), 200, "Load the viewer from Vite preview");
-  await page.getByRole("heading", { name: labels.title, exact: true }).waitFor({ timeout });
+  await page.getByRole("heading", { name: `neuroevo-vis: ${labels.title}`, exact: true }).waitFor({ timeout });
   return run;
 }
 
@@ -290,7 +290,7 @@ if (!updateDesktop) {
       assert.equal(await page.evaluate(() => innerWidth), 390);
       await checkTouchTargets(page);
       await page.keyboard.press("Tab");
-      assert.ok(await page.locator("header a:focus").count(), "A linked peek leaves the header first in the tab order");
+      assert.ok(await page.locator("header :is(a, button):focus").count(), "A linked peek leaves the header first in the tab order");
 
       const expand = sheet.getByRole("button", { name: labels.sel.expand, exact: true });
       const clear = sheet.getByLabel(labels.sel.clear, { exact: true });
