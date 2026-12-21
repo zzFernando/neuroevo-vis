@@ -47,43 +47,97 @@ export function paintFlow(ctx, lines, ms, dark) {
   }
 }
 
-// Keeps `overlay` over `map` and animates while `state()` asks for it. Stops for
-// prefers-reduced-motion and while the document is hidden. Returns { update, stop, stats }.
+// Keeps the overlay aligned with the map and schedules frames only while there are
+// visible streamlines to animate. Returns { update, stop, stats }.
 export function startFlow(overlay, map, state, win = globalThis) {
   const reduce = win.matchMedia?.("(prefers-reduced-motion: reduce)");
   const ctx = overlay.getContext("2d");
   let raf = 0, built = null, key = "", t0 = 0;
+  let visible = !win.IntersectionObserver, stopped = false;
+  let w, h, dark, placement;
   const stats = { frames: 0, work: 0 };
-  const wanted = () => { const s = state(); return s && s.D && s.geo && s.on && !reduce?.matches && !win.document.hidden ? s : null; };
-  function clear() { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, overlay.width, overlay.height); }
-  function place() {
-    const dpr = Math.min(2, win.devicePixelRatio || 1), w = map.clientWidth, h = map.clientHeight;
-    overlay.style.left = `${map.offsetLeft + map.clientLeft}px`; overlay.style.top = `${map.offsetTop + map.clientTop}px`;
-    overlay.style.width = `${w}px`; overlay.style.height = `${h}px`;
-    if (overlay.width !== Math.round(w * dpr) || overlay.height !== Math.round(h * dpr)) { overlay.width = Math.round(w * dpr); overlay.height = Math.round(h * dpr); }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    return { w, h };
-  }
-  function frame(ms) {
+
+  function pause() {
+    if (!raf) return;
+    win.cancelAnimationFrame(raf);
     raf = 0;
-    const s = wanted();
-    if (!s) { clear(); return; }
-    const { w, h } = place(), m = s.geo.m, k = `${s.win}/${w}/${h}/${m.s}/${m.ox}/${m.oy}`;
-    if (key !== k || built?.D !== s.D) {
-      built = { D: s.D, lines: traceStreamlines(s.D, s.win).map((l) => pixelLine(l, m)).filter(Boolean) };
-      key = k;
-    }
+    ctx.clearRect(0, 0, w, h);
+  }
+
+  function place() {
+    const dpr = Math.min(2, win.devicePixelRatio || 1);
+    w = map.clientWidth;
+    h = map.clientHeight;
+    const left = map.offsetLeft + map.clientLeft;
+    const top = map.offsetTop + map.clientTop;
+    const next = `${left}/${top}/${w}/${h}/${dpr}`;
+    if (next === placement) return;
+    placement = next;
+    overlay.style.left = `${left}px`;
+    overlay.style.top = `${top}px`;
+    overlay.style.width = `${w}px`;
+    overlay.style.height = `${h}px`;
+    const width = Math.round(w * dpr), height = Math.round(h * dpr);
+    if (overlay.width !== width) overlay.width = width;
+    if (overlay.height !== height) overlay.height = height;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function frame() {
     const t = win.performance.now();
     t0 ||= t;
     ctx.clearRect(0, 0, w, h);
-    paintFlow(ctx, built.lines, t - t0, s.dark);
-    stats.frames++; stats.work += win.performance.now() - t;
+    paintFlow(ctx, built.lines, t - t0, dark);
+    stats.frames++;
+    stats.work += win.performance.now() - t;
     raf = win.requestAnimationFrame(frame);
   }
-  function update() { if (!raf) { if (wanted()) raf = win.requestAnimationFrame(frame); else clear(); } }
-  const onVisible = () => { if (win.document.hidden) { win.cancelAnimationFrame(raf); raf = 0; } else update(); };
-  win.document.addEventListener("visibilitychange", onVisible);
-  reduce?.addEventListener?.("change", () => { win.cancelAnimationFrame(raf); raf = 0; update(); });
+
+  function update() {
+    if (stopped) return;
+    const s = state();
+    if (!visible || win.document.hidden || reduce?.matches || !s?.D || !s.geo || !s.on) {
+      pause();
+      return;
+    }
+
+    place();
+    const m = s.geo.m, k = `${s.win}/${w}/${h}/${m.s}/${m.ox}/${m.oy}`;
+    if (k !== key || built?.D !== s.D) {
+      built = { D: s.D, lines: traceStreamlines(s.D, s.win).map((line) => pixelLine(line, m)).filter(Boolean) };
+      key = k;
+    }
+
+    dark = s.dark;
+    if (!w || !h || !built.lines.length) pause();
+    else if (!raf) raf = win.requestAnimationFrame(frame);
+  }
+
+  const intersection = win.IntersectionObserver && new win.IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    update();
+  });
+  const resize = win.ResizeObserver && new win.ResizeObserver(update);
+  intersection?.observe(map);
+  resize?.observe(map);
+  // Expanding the map card's description can shift the canvas without resizing it.
+  if (map.parentElement) resize?.observe(map.parentElement);
+  win.addEventListener("resize", update);
+  win.document.addEventListener("visibilitychange", update);
+  reduce?.addEventListener?.("change", update);
   update();
-  return { update, stats, stop() { win.cancelAnimationFrame(raf); raf = 0; win.document.removeEventListener("visibilitychange", onVisible); clear(); } };
+
+  return {
+    update,
+    stats,
+    stop() {
+      stopped = true;
+      pause();
+      intersection?.disconnect();
+      resize?.disconnect();
+      win.removeEventListener("resize", update);
+      win.document.removeEventListener("visibilitychange", update);
+      reduce?.removeEventListener?.("change", update);
+    },
+  };
 }

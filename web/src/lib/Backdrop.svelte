@@ -5,7 +5,7 @@
   let { dark = true } = $props();
   let el;
   onMount(() => {
-    const x = el.getContext("2d"), reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const x = el.getContext("2d"), reduce = matchMedia("(prefers-reduced-motion: reduce)");
     let W, H, D = Math.min(devicePixelRatio || 1, 2), raf, P = [];
     const A = [[.2, .25], [.8, .45], [.45, .8]];
     const bg = () => (dark ? "7,9,13" : "243,241,234");
@@ -36,11 +36,16 @@
       size();
       addEventListener("resize", size);
       P = Array.from({ length: 110 }, () => ({ x: Math.random() * W, y: Math.random() * H, vx: 0, vy: 0, h: 200 + Math.random() * 60 }));
-      if (reduce) for (let i = 0; i < 200; i++) step(i * 16); else raf = requestAnimationFrame(loop);
+      if (reduce.matches) for (let i = 0; i < 200; i++) step(i * 16); else raf = requestAnimationFrame(loop);
     }
     sync();
     compactRendering.addEventListener("change", sync);
-    return () => { stop(); compactRendering.removeEventListener("change", sync); };
+    reduce.addEventListener("change", sync);
+    return () => {
+      stop();
+      compactRendering.removeEventListener("change", sync);
+      reduce.removeEventListener("change", sync);
+    };
   });
   $effect(() => { dark; if (el) { const x = el.getContext("2d"); x.fillStyle = dark ? "rgb(7,9,13)" : "rgb(243,241,234)"; x.fillRect(0, 0, el.width, el.height); } });
 </script>
