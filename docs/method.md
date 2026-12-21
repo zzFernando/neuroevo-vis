@@ -235,7 +235,7 @@ pixi run web-dev                                           # then Open run and s
 
 The build writes `toy_moons_ga_0.json`, `toy_moons_ga_0.w.bin` and
 `toy_moons_ga_0.data.json`. In the viewer, the Open run control, or a drop onto the page,
-reads the three files together, or the folder that holds them (README, What it shows).
+reads the three files together, or the folder that holds them ([docs/viewer.md](viewer.md)).
 `examples/toy-run/` is ignored by git.
 
 ## 7. Differences from the dissertation
