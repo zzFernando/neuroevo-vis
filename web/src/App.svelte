@@ -656,7 +656,7 @@
         <div class="card px-4 py-3 text-sm" role="note" style="border-color:var(--accent)">{t.compare.caveat}</div>
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
           <div class="space-y-3 min-w-0">
-            <div class="card px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+            <div class="card px-4 py-2 lg:min-h-[2.75rem] flex flex-wrap items-center justify-between gap-2 text-sm">
               <span class="font-semibold">{t.compare.runA}: {runName}{runSettings}</span>
               <span class="text-xs muted tabular-nums">{t.compare.genLabel(gen, lastGen)}</span>
             </div>
@@ -669,7 +669,7 @@
             <PlayerCard {t} bind:speed bind:curveEl onseek={seekCurve} />
           </div>
           <div class="space-y-3 min-w-0">
-            <div class="card px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+            <div class="card px-4 py-2 lg:min-h-[2.75rem] flex flex-wrap items-center justify-between gap-2 text-sm">
               <div class="flex flex-wrap items-center gap-2 min-w-0">
                 <span class="font-semibold">{t.compare.runB}:</span>
                 {#if localB}
@@ -700,7 +700,7 @@
               {#if statusB !== "ok"}
                 <div class="absolute inset-0 z-10 grid place-items-center rounded-2xl text-sm muted" style="background:color-mix(in srgb,var(--bg) 70%,transparent)">{statusB === "error" ? t.error : t.loading}</div>
               {/if}
-              <MapCard {t} D={DB} gen={genB} {color} flowShown={flow && markers === "hex"} lastGen={lastGenB} bind:mapEl={mapElB} bind:flowEl={flowElB} pickNo={1} onmapclick={() => {}} onpickindex={(e) => e.preventDefault()} onpickextreme={() => {}} />
+              <MapCard {t} D={DB} gen={genB} {color} flowShown={flow && markers === "hex"} lastGen={lastGenB} pick={false} bind:mapEl={mapElB} bind:flowEl={flowElB} pickNo={1} onmapclick={() => {}} onpickindex={(e) => e.preventDefault()} onpickextreme={() => {}} />
             </div>
             <PlayerCard {t} bind:speed bind:curveEl={curveElB} onseek={seekCurveB} />
           </div>
