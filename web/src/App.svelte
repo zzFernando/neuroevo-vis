@@ -193,7 +193,7 @@
 
   $effect(() => {
     document.documentElement.lang = lang === "pt" ? "pt-BR" : "en";
-    document.title = t.title;
+    document.title = `neuroevo-vis · ${t.title}`;
     try { localStorage.lang = lang; } catch {}
   });
   $effect(() => {
@@ -815,10 +815,18 @@
       <!-- about this run -->
       <AboutRun {D} {t} />
 
-      <footer class="text-xs muted pb-6">
-        {t.links}:
-        <a class="underline" href="https://github.com/zzFernando/beyond-fitness-curves" target="_blank" rel="noopener">beyond-fitness-curves</a> ·
-        <a class="underline" href="https://doi.org/10.5281/zenodo.24443810" target="_blank" rel="noopener">Zenodo</a>
+      <footer class="text-xs muted pb-6 space-y-1">
+        <p>
+          neuroevo-vis:
+          <a class="underline" href="https://github.com/zzFernando/neuroevo-vis#readme" target="_blank" rel="noopener">{t.docs}</a> ·
+          <a class="underline" href="https://github.com/zzFernando/neuroevo-vis" target="_blank" rel="noopener">GitHub</a>
+        </p>
+        <p>
+          {t.companion} <i>Beyond Fitness Curves</i> (UFRGS/PPGC, 2026):
+          <a class="underline" href="https://github.com/zzFernando/beyond-fitness-curves" target="_blank" rel="noopener">beyond-fitness-curves</a> ·
+          <a class="underline" href="https://doi.org/10.5281/zenodo.24443810" target="_blank" rel="noopener">Zenodo</a> ·
+          <a class="underline" href="https://kavinsky.net" target="_blank" rel="noopener">kavinsky.net</a>
+        </p>
       </footer>
     </main>
   </div>
