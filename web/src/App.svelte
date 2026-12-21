@@ -151,7 +151,8 @@
   let wide = $state(wideLayout.matches), controlsOpen = $state(false), controlsButton = $state();
   // below lg the selected individual is shown in a sheet: a non-modal peek above the generation
   // bar, which keeps the map and the bar usable, or expanded to a modal sheet
-  let detailExpanded = $state(false), barHeight = $state(0);
+  let detailExpanded = $state(false), detailOpener = $state(null), barHeight = $state(0);
+  const detailFallback = () => mapEl?.closest("section");
   // peek height: a third of the small viewport, but at least the sheet header and the actions
   const PEEK = "max(36svh, 10rem)";
   const detailOpen = $derived(!wide && !!sel && !!D);
@@ -342,6 +343,7 @@
     const prev = linked;
     linked = null; linkedLocal = false;
     if (!fromDisk && !samePublishedRun(fitRun, run)) return;
+    detailOpener = null;
     const notices = [];
     if (prev.gen !== undefined && fit.gen === undefined) notices.push({ kind: "gen", gen: prev.gen, shown: fit.sel?.g ?? run.T - 1 });
     if (prev.sel !== undefined && fit.sel === undefined) notices.push({ kind: "ind", ind: `${prev.sel.g}.${prev.sel.i + 1}` });
@@ -597,9 +599,13 @@
       }
     }
     if (highlighted && (coarse || highlightedDistance - bestDistance <= tieTolerance)) best = highlighted;
-    if (best) { sel = best; gen = best.g; }
+    if (best) pick(best.g, best.i, detailFallback());
   }
-  function pick(g, i) { sel = { g, i }; gen = g; }
+  function pick(g, i, opener) {
+    if (opener) detailOpener = opener;
+    sel = { g, i };
+    gen = g;
+  }
 
   // At peek height the joint map is scrolled into the space above the detail sheet when the sheet
   // opens and on each new selection. When the whole map fits there it is shown whole; otherwise
@@ -630,12 +636,12 @@
   }
   // keyboard path to a selection: an index in the current generation, or its best or worst member
   let pickNo = $state(1);
-  function pickExtreme(best) {
-    if (D) pick(gen, extremeOf(D, gen, best));
+  function pickExtreme(best, opener) {
+    if (D) pick(gen, extremeOf(D, gen, best), opener);
   }
   function pickIndex(e) {
     e.preventDefault();
-    if (D && Number.isInteger(pickNo) && pickNo >= 1 && pickNo <= D.N) pick(gen, pickNo - 1);
+    if (D && Number.isInteger(pickNo) && pickNo >= 1 && pickNo <= D.N) pick(gen, pickNo - 1, e.submitter ?? e.currentTarget.querySelector("input"));
   }
 
   function seekCurve(e) {
@@ -692,7 +698,7 @@
         <span class="muted text-lg leading-none" aria-hidden="true">☰</span>
         <span class="min-w-0 flex text-sm font-medium"><span class="sr-only">{t.controls}: </span><span class="truncate">{runName}</span><span class="shrink-0 whitespace-pre">{runSettings}</span></span>
       </button>
-      <Sheet bind:open={controlsOpen} opener={controlsButton} title={t.controls} closeLabel={t.close} height="50dvh">
+      <Sheet bind:open={controlsOpen} opener={controlsButton} fallback={detailFallback} title={t.controls} closeLabel={t.close} height="50dvh">
         <div class="space-y-5">
           <RunControls {t} {D} {local} {opening} {openError} onopenfiles={openFiles} oncloselocal={closeLocal} oncopylink={copyLink} {copyMsg} {linkedLocal} onexport={exportFile} {exportMsg} bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:flow bind:ancestry />
         </div>
@@ -750,7 +756,7 @@
                   <select aria-label={t.seed} bind:value={seedB} class="rounded-lg px-2 py-1 text-xs" style="background:var(--canvas);border:1px solid var(--line);color:var(--fg)">
                     {#each SEEDS as s}<option value={s}>{s}</option>{/each}
                   </select>
-                  <label class="card px-2 py-1 text-xs cursor-pointer">
+                  <label class="card px-2 py-1 text-xs cursor-pointer file-target">
                     {t.compare.openLocal}
                     <input type="file" multiple class="sr-only" onchange={(e) => openFilesB(e.currentTarget.files)} />
                   </label>
@@ -786,7 +792,7 @@
       {/if}
       <!-- below lg: the detail sheet, for a single run and for the comparison -->
       {#if !wide && D}
-        <Sheet bind:open={() => detailOpen, (v) => { if (!v) sel = null; }} modal={detailExpanded} offset={barHeight}
+        <Sheet bind:open={() => detailOpen, (v) => { if (!v) sel = null; }} modal={detailExpanded} opener={detailOpener} fallback={detailFallback} offset={barHeight}
           title={sel ? t.sel.individual(sel.i, sel.g) : ""} closeLabel={t.sel.clear} height={detailExpanded ? "85dvh" : PEEK} class="detail-sheet">
           {#snippet actions()}
             <button type="button" class="sheet-close card" aria-expanded={detailExpanded} aria-label={detailExpanded ? t.sel.collapse : t.sel.expand}
@@ -797,7 +803,7 @@
       {/if}
       <!-- from lg up: a non-modal panel on the right, above the generation bar; the map, or both maps in comparison, make room for it (.with-side) -->
       {#if wide && D}
-        <Sheet bind:open={() => !!sel, (v) => { if (!v) sel = null; }} modal={false} side offset={barHeight + 12}
+        <Sheet bind:open={() => !!sel, (v) => { if (!v) sel = null; }} modal={false} side opener={detailOpener} fallback={detailFallback} offset={barHeight + 12}
           title={sel ? t.sel.individual(sel.i, sel.g) : ""} closeLabel={t.sel.clear} class="detail-sheet">
           {#if sel}<Detail {D} {sel} {features} {dfail} local={!!local} w={wsel} data={dataset} {wfail} {t} {dark} embedded side onpick={pick} ongoto={(g) => (gen = g)} onclear={() => (sel = null)} />{/if}
         </Sheet>

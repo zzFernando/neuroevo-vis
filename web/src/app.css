@@ -58,12 +58,12 @@ input[type="range"].touch-range::-moz-range-thumb { width: 18px; height: 18px; b
 
 @media (pointer: coarse) {
   /* Inline links follow the line height of the surrounding text. */
-  button, a[href]:not(footer a, .inline-link), summary, input:not([type="hidden"]), select, textarea, .seg-opt, .switch {
+  button, a[href]:not(.inline-link), summary, input:not([type="hidden"]), select, textarea, .seg-opt, .switch, .file-target {
     min-width: 44px;
     min-height: 44px;
   }
 
-  a[href]:not(footer a, .inline-link) {
+  a[href]:not(.inline-link), .file-target {
     display: inline-flex;
     align-items: center;
   }
