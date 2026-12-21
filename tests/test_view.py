@@ -27,9 +27,9 @@ def test_view_arguments(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize("viewer", [
-    "https://kavinsky.net:443/population-field",
-    "https://kavinsky-net-staging.web.app/population-field?mode=preview",
-    "https://kavinsky-net-staging--pr-171-abc.web.app/population-field",
+    "https://kavinsky.net:443/neuroevo-vis",
+    "https://kavinsky-net-staging.web.app/neuroevo-vis?mode=preview",
+    "https://kavinsky-net-staging--pr-171-abc.web.app/neuroevo-vis",
     "http://localhost:5173/",
     "http://127.0.0.1:4173/",
 ])
@@ -51,16 +51,16 @@ def test_view_override(viewer, tmp_path, monkeypatch, capsys):
 @pytest.mark.parametrize("viewer", [
     "",
     "file:///tmp/viewer",
-    "http://kavinsky.net/population-field",
-    "https://kavinsky.net.example/population-field",
-    "https://kavinsky.net@other.example/population-field",
-    "https://user@kavinsky.net/population-field",
-    "https://kavinsky.net:8443/population-field",
-    "https://kavinsky-net-staging--other-171-abc.web.app/population-field",
+    "http://kavinsky.net/neuroevo-vis",
+    "https://kavinsky.net.example/neuroevo-vis",
+    "https://kavinsky.net@other.example/neuroevo-vis",
+    "https://user@kavinsky.net/neuroevo-vis",
+    "https://kavinsky.net:8443/neuroevo-vis",
+    "https://kavinsky-net-staging--other-171-abc.web.app/neuroevo-vis",
     "http://127.1:4173/",
     "http://localhost:99999/",
     "http://localhost.evil.example:5173/",
-    "https://other.example\\@kavinsky.net/population-field",
+    "https://other.example\\@kavinsky.net/neuroevo-vis",
 ])
 def test_view_rejects_unapproved_destination(viewer, tmp_path, capsys):
     assert main(["view", str(tmp_path), "--viewer", viewer]) == 1

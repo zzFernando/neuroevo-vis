@@ -40,7 +40,9 @@ jobs:
           pre="$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)"
           if [ "$KIND" = final ]; then
             test "$pre" = false || { echo "::error::$TAG is a pre-release; promote it first"; exit 1; }
-            served="$(curl -fsSL https://kavinsky.net/population-field/VERSION | tr -d '[:space:]')" || served=unknown
+            # /population-field redirects to /neuroevo-vis once the redirect is deployed, and curl follows it
+            served="$(curl -fsSL https://kavinsky.net/neuroevo-vis/VERSION | tr -d '[:space:]')" \
+              || served="$(curl -fsSL https://kavinsky.net/population-field/VERSION | tr -d '[:space:]')" || served=unknown
             test "$served" = "$TAG" || { echo "::error::production serves $served, not $TAG; merge the sync pull request in kavinsky.net and wait for its deploy"; exit 1; }
             echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
           else

@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: production
-      url: https://kavinsky.net/population-field
+      url: https://kavinsky.net/neuroevo-vis
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -63,6 +63,6 @@ jobs:
         run: |
           {
             echo "### $TAG promoted"
-            echo "1. Merge the pull request sync/population-field in zzFernando/kavinsky.net; its merge deploys production."
-            echo "2. When https://kavinsky.net/population-field/VERSION reads $TAG, run the PyPI workflow with version $TAG and kind final."
+            echo "1. Merge the pull request sync/neuroevo-vis in zzFernando/kavinsky.net; its merge deploys production."
+            echo "2. When https://kavinsky.net/neuroevo-vis/VERSION reads $TAG, run the PyPI workflow with version $TAG and kind final."
           } >> "$GITHUB_STEP_SUMMARY"

@@ -121,7 +121,7 @@ checkout run through pixi or a git install), and production for a final release.
 `--viewer` to choose another viewer, such as production or a pull request preview:
 
 ```bash
-neuroevo-vis view examples/toy-run/out --viewer https://kavinsky.net/population-field
+neuroevo-vis view examples/toy-run/out --viewer https://kavinsky.net/neuroevo-vis
 ```
 
 The command also accepts pull request preview addresses and HTTP addresses on
@@ -137,7 +137,7 @@ and nothing is uploaded.
 
 Each pull request that touches the viewer gets a preview URL. A merge into `main` that
 touches `web/` or `data.lock` releases the next patch version as a pre-release and deploys
-it to the staging site <https://kavinsky-net-staging.web.app/population-field>. Production
+it to the staging site <https://kavinsky-net-staging.web.app/neuroevo-vis>. Production
 receives a version only when it is promoted with the Promote workflow, which commits the
 release to [kavinsky.net](https://github.com/zzFernando/kavinsky.net). The steps, the role
 of `data.lock`, rollback and how to publish new data are

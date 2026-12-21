@@ -11,7 +11,7 @@ inputs:
     required: false
     default: ""
   base:
-    description: Value of VITE_BASE, the public path the build is served at (for example /population-field/). Empty keeps relative URLs.
+    description: Value of VITE_BASE, the public path the build is served at (for example /neuroevo-vis/). Empty keeps relative URLs.
     required: false
     default: ""
 runs:
