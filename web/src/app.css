@@ -11,9 +11,9 @@
 }
 
 :root { --bg: #f3f1ea; --card: rgba(251,250,247,.82); --line: #d8d4ca; --fg: #14130f; --muted: #6f6b60; --canvas: #fbfaf7;
-  --accent: #1f4fb4; --accent-fg: #ffffff; --on: #14130f; --on-fg: #ffffff; }
+  --danger: #b3261e; --accent: #1f4fb4; --accent-fg: #ffffff; --on: #14130f; --on-fg: #ffffff; }
 .dark { --bg: #07090d; --card: rgba(14,18,25,.62); --line: rgba(255,255,255,.1); --fg: #eef1f5; --muted: #8a919c; --canvas: #0c1016;
-  --accent: #7aa7ff; --accent-fg: #07090d; --on: rgba(255,255,255,.12); --on-fg: #ffffff; }
+  --danger: #ff8a80; --accent: #7aa7ff; --accent-fg: #07090d; --on: rgba(255,255,255,.12); --on-fg: #ffffff; }
 
 html { background: var(--bg); color: var(--fg); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 /* viewport-fit=cover: keep the page clear of the notch and rounded corners (all insets are 0 on desktop) */

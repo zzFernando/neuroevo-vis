@@ -63,7 +63,7 @@
   <input bind:this={folderInput} type="file" webkitdirectory class="hidden" data-open="folder" onchange={chosen} />
   <p class="text-xs muted leading-snug">{t.local.hint}</p>
   {#if errorText}
-    <div role="alert" class="text-xs leading-snug" style="color:#c0392b">
+    <div role="alert" class="text-xs leading-snug" style="color:var(--danger)">
       <p>{errorText.text}</p>
       {#each errorText.details ?? [] as d}<p class="font-mono break-all">{d}</p>{/each}
     </div>
