@@ -1,5 +1,6 @@
 // Canvas rendering of the joint map with its streamlines, and of the fitness curve.
 import { CURVE_PAD, curveAxis } from "./curveaxis.js";
+import { ancestryChain } from "./ancestry.js";
 import { compactRendering, wideLayout } from "./device.js";
 
 const VIR = ["#440154", "#3b528b", "#21918c", "#5ec962", "#fde725"];
@@ -218,6 +219,18 @@ export function paintMap(ctx, w, h, D, o, pad = 18, layers = null) {
   }
   ctx.strokeStyle = o.dark ? "#ffffff" : "#14130f"; ctx.lineWidth = 1.3;
   for (let i = 0; i < N; i++) { ctx.beginPath(); ctx.arc(m.X(P[(g * N + i) * 2]), m.Y(P[(g * N + i) * 2 + 1]), rad * 1.4, 0, 7); ctx.stroke(); }
+  if (o.ancestry && o.sel && D.parent) {
+    // the recorded ancestry of the selected individual: one thin line through the positions of its ancestors, drawn above the markers and the streamlines
+    const chain = ancestryChain(D.parent, N, o.sel), at = (c) => [m.X(P[(c.g * N + c.i) * 2]), m.Y(P[(c.g * N + c.i) * 2 + 1])];
+    const ink = o.dark ? "#ffffff" : "#14130f";
+    ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = ink; ctx.globalAlpha = 0.75; ctx.lineWidth = 1;
+    ctx.beginPath();
+    chain.forEach((c, q) => { const [x, y] = at(c); if (q) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+    ctx.stroke();
+    ctx.globalAlpha = 0.45; ctx.fillStyle = ink;
+    for (const c of chain.slice(1)) { const [x, y] = at(c); ctx.beginPath(); ctx.arc(x, y, Math.max(2, rad * 0.9), 0, 7); ctx.fill(); }
+    ctx.globalAlpha = 1;
+  }
   if (o.sel) {
     const x = m.X(P[(o.sel.g * N + o.sel.i) * 2]), y = m.Y(P[(o.sel.g * N + o.sel.i) * 2 + 1]);
     ctx.strokeStyle = "#e76f51"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, rad * 1.4 + 5, 0, 7); ctx.stroke();
