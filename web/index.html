@@ -11,6 +11,8 @@
     if (!/\/$|\.html$/.test(location.pathname)) document.write('<base href="' + location.pathname + '/">');
     try { if (localStorage.theme !== 'light') document.documentElement.classList.add('dark'); } catch (e) {}
   </script>
+  <!-- after the base element above, so that the icon resolves inside /population-field -->
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
 </head>
 <body>
   <div id="app"></div>

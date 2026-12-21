@@ -1,18 +1,128 @@
-# neuroevo-vis: population redistribution fields viewer
+<p align="center">
+  <img src="https://raw.githubusercontent.com/zzFernando/neuroevo-vis/main/.github/assets/logo.png" width="112" alt="neuroevo-vis logo: a double helix whose nodes go from purple to yellow">
+</p>
 
-Static web viewer of the recorded runs of the dissertation *Beyond Fitness Curves:
-Visualizing Neuroevolutionary Search through Projected Population Redistribution
-Fields* (UFRGS/PPGC, 2026). The full reproduction package is
-[beyond-fitness-curves](https://github.com/zzFernando/beyond-fitness-curves); this
-repository is a small explorable companion and is not part of the evaluated results.
+<h1 align="center">neuroevo-vis</h1>
 
-Live: <https://kavinsky.net/population-field>
+<p align="center">
+  <b>See how a neuroevolution population moves through weight space.</b><br>
+  Record a run, compute its population redistribution field, and explore it in the browser.
+</p>
 
-It replaces an earlier Streamlit prototype that used a per-generation aligned UMAP with
-a temporal-alignment parameter (lambda). That method was removed from the dissertation,
-and so was the app that implemented it.
+<p align="center">
+  <a href="https://github.com/zzFernando/neuroevo-vis/actions/workflows/ci.yml"><img src="https://github.com/zzFernando/neuroevo-vis/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <img src="https://img.shields.io/badge/python-3.11%20%7C%203.12-3776ab" alt="Python 3.11 and 3.12">
+  <a href="https://github.com/zzFernando/neuroevo-vis/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-21918c" alt="MIT license"></a>
+  <a href="https://kavinsky.net/population-field"><img src="https://img.shields.io/badge/viewer-live-5ec962" alt="Live viewer"></a>
+</p>
 
-## What it shows
+<p align="center">
+  <img src="https://raw.githubusercontent.com/zzFernando/neuroevo-vis/main/.github/assets/hero.gif" width="400" alt="Joint UMAP map of a Make Moons SimpleGA run: markers coloured by generation from purple to yellow, with animated streamlines">
+</p>
+
+neuroevo-vis places every individual of every generation of a neuroevolution run in one
+shared map (a joint UMAP of the raw weights), pairs consecutive generations by optimal
+transport, and draws where the population moved on average in each region of the map. It
+consists of a Python package and command, `neuroevo-vis`, which validates a recorded run and
+computes its field, and a static web viewer that explores the result: the map, the
+streamlines, the fitness curve and any individual network.
+
+It is the companion software of the master's dissertation *Beyond Fitness Curves: Visualizing
+Neuroevolutionary Search through Projected Population Redistribution Fields* (UFRGS/PPGC,
+2026). The viewer at <https://kavinsky.net/population-field> holds the recorded runs of the
+dissertation; the full reproduction package is
+[beyond-fitness-curves](https://github.com/zzFernando/beyond-fitness-curves), and this
+repository is not part of the evaluated results.
+
+## Install
+
+```bash
+pip install neuroevo-vis          # or run it without installing: uvx neuroevo-vis --help
+```
+
+Python 3.11 or 3.12. Until the first release reaches PyPI, install from GitHub with
+`pip install git+https://github.com/zzFernando/neuroevo-vis`.
+
+## Quickstart
+
+**1. Record** the population and the fitness of every generation from your own loop:
+
+```python
+from neuroevo_vis.record import RunRecorder
+
+recorder = RunRecorder(
+    id="sphere_es_42",
+    title="Sphere objective, evolution strategy",
+    algorithm={"name": "example_es"},
+    seed=42,
+    fitness_name="sum of squared coordinates",
+    direction="minimize",
+)
+for _ in range(20):
+    population = optimizer.ask()                       # N x d array of weights
+    scores = [sum(w * w for w in ind) for ind in population]
+    recorder.log(population, scores)                   # optional: parents=...
+    optimizer.tell(population, scores)
+recorder.save("recorded-run")                          # writes run.json and run.npz
+```
+
+**2. Build** the field (joint UMAP, optimal transport, streamlines) and **3. view** it:
+
+```bash
+neuroevo-vis validate recorded-run
+neuroevo-vis build recorded-run --out out/
+neuroevo-vis view out/            # serves the files on 127.0.0.1 and opens the viewer
+```
+
+The files are read by your browser from your machine; nothing is uploaded. A run can also be
+dropped onto the viewer page, or opened from an address with `#url=`. The format of a
+recorded run is specified in [docs/run-format.md](https://github.com/zzFernando/neuroevo-vis/blob/main/docs/run-format.md), and
+`examples/make_example_run.py` writes a small synthetic run to try the commands on.
+
+## Features
+
+<table>
+  <tr>
+    <td width="50%"><img src="https://raw.githubusercontent.com/zzFernando/neuroevo-vis/main/.github/assets/overview.jpg" alt="The viewer with a Make Moons run: run controls, the joint map with streamlines and the generation bar"></td>
+    <td width="50%"><img src="https://raw.githubusercontent.com/zzFernando/neuroevo-vis/main/.github/assets/individual.jpg" alt="An MNIST individual selected on the map, with its hidden-layer filters and output weights in a side panel"></td>
+  </tr>
+  <tr>
+    <td><b>Joint map and streamlines.</b> All generations in one frame, coloured by generation or by fitness rank, with the streamlines of the whole run or of its early, middle or late transitions.</td>
+    <td><b>Any individual.</b> Fitness and rank, the network and its decision map for 2D tasks, and for MNIST the filters, output weights, accuracy and confusion matrix, computed in the browser.</td>
+  </tr>
+  <tr>
+    <td><img src="https://raw.githubusercontent.com/zzFernando/neuroevo-vis/main/.github/assets/compare.jpg" alt="Comparison mode with two runs side by side and a shared generation position"></td>
+    <td>
+      <ul>
+        <li><b>Compare two runs</b> side by side at the same relative generation.</li>
+        <li><b>Recorded ancestry</b> of a selected individual, when the run records parents.</li>
+        <li><b>Your own run</b> from disk, from an address or with <code>neuroevo-vis view</code>.</li>
+        <li><b>Export</b> the map as SVG or PNG, and <b>link</b> to any view.</li>
+        <li>Provenance of each run, light and dark themes, Portuguese and English.</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+**Reading limits.** The streamlines are a wind map, not the path of each network: a regional,
+retrospective summary under the chosen projection and transport cost. They do not say who
+descends from whom. Each run has its own joint UMAP, so positions and directions are not
+comparable across runs. What the pipeline computes, its parameters and these limits are
+described in [docs/method.md](https://github.com/zzFernando/neuroevo-vis/blob/main/docs/method.md).
+
+## Documentation
+
+- [docs/method.md](https://github.com/zzFernando/neuroevo-vis/blob/main/docs/method.md): the pipeline, its parameters and defaults, and how to read the outputs.
+- [docs/run-format.md](https://github.com/zzFernando/neuroevo-vis/blob/main/docs/run-format.md): the recorded run and the run JSON, with the JSON Schema.
+- [docs/deploy.md](https://github.com/zzFernando/neuroevo-vis/blob/main/docs/deploy.md): previews, staging, releases and PyPI publishing.
+- The sections below: what the viewer shows in detail, the published data, and how to build them.
+
+## Citation
+
+If you use neuroevo-vis, please cite it with the metadata in
+[CITATION.cff](https://github.com/zzFernando/neuroevo-vis/blob/main/CITATION.cff) (GitHub shows it under "Cite this repository").
+
+## What the viewer shows
 
 Each page view is one recorded run (task, algorithm, seed):
 
@@ -28,11 +138,11 @@ Each page view is one recorded run (task, algorithm, seed):
   grid over the decluttered display coordinates; in an elongated map it therefore covers
   more of these cells along the shorter axis than along the longer one. This
   display-coordinate grid is not the cell grid of the field in
-  [docs/method.md](docs/method.md), which is laid over the UMAP coordinates.
+  [docs/method.md](https://github.com/zzFernando/neuroevo-vis/blob/main/docs/method.md), which is laid over the UMAP coordinates.
 - **What the pipeline also computes:** the viewer does not draw the displacement field, the
   evidence tiers (supported, eligible and stable cells), the bootstrap or the summary
   statistics, but the pipeline computes them and the run JSON carries them. They are
-  described in [docs/method.md](docs/method.md). The streamlines drawn over the map are the
+  described in [docs/method.md](https://github.com/zzFernando/neuroevo-vis/blob/main/docs/method.md). The streamlines drawn over the map are the
   only view of the field.
 - **Periods:** the whole run, or the early, middle and late transitions (27, 26, 26). The
   streamlines of the map are those of the selected period.
@@ -46,10 +156,10 @@ Each page view is one recorded run (task, algorithm, seed):
 - Fitness curve with a draggable cursor, playback (space bar, arrow keys), light and dark
   themes, Portuguese and English.
 - **A run from disk:** the Open run control, or a drop onto the page, reads a run JSON in
-  the format of [docs/run-format.md](docs/run-format.md) (version 1.0.0 or 1.1.0) together
+  the format of [docs/run-format.md](https://github.com/zzFernando/neuroevo-vis/blob/main/docs/run-format.md) (version 1.0.0 or 1.1.0) together
   with its side files or a folder that holds them. The files are read in the browser with
   the File API and are not uploaded. The file is checked against
-  [src/neuroevo_vis/run.schema.json](src/neuroevo_vis/run.schema.json) and the array lengths of Section 4.6 of
+  [src/neuroevo_vis/run.schema.json](https://github.com/zzFernando/neuroevo-vis/blob/main/src/neuroevo_vis/run.schema.json) and the array lengths of Section 4.6 of
   the specification; a file of another major version is refused. Features whose block or
   side file is missing are hidden with a message naming the cause, and the best and worst
   individuals follow `run.fitness.direction`. Closing the local run returns to the
@@ -57,7 +167,7 @@ Each page view is one recorded run (task, algorithm, seed):
 - **A run from an address:** open the viewer with `#url=` followed by the percent-encoded
   address of a run JSON. The browser fetches it and its side files from the same directory,
   applies the disk-loading checks, and shows the source address on the run card. The link
-  retains that address and the view parameters. See [docs/run-format.md](docs/run-format.md)
+  retains that address and the view parameters. See [docs/run-format.md](https://github.com/zzFernando/neuroevo-vis/blob/main/docs/run-format.md)
   for hosting requirements and limits.
 - **Link to a view:** the fragment of the URL records the run, the generation, the period,
   the colour, the markers, the streamlines and the selected individual, for example
@@ -143,8 +253,8 @@ of runs and imports the package. Each run is described by its manifest in
 (below). `pixi run build-data --write-manifests` regenerates the manifests
 from the tables of `build_data.py` and the metadata of the archives. The format of the run JSON that the
 viewer reads, and of the recorded run from which it is computed, is specified in
-[docs/run-format.md](docs/run-format.md), with the JSON Schema
-[src/neuroevo_vis/run.schema.json](src/neuroevo_vis/run.schema.json), which the package ships
+[docs/run-format.md](https://github.com/zzFernando/neuroevo-vis/blob/main/docs/run-format.md), with the JSON Schema
+[src/neuroevo_vis/run.schema.json](https://github.com/zzFernando/neuroevo-vis/blob/main/src/neuroevo_vis/run.schema.json), which the package ships
 and the viewer imports. The MNIST runs also
 need `beyond-fitness-curves/src/mnist_raw.py`, found next to the `runs/` directory, to
 export the training subset. The browser only draws precomputed data; nothing is computed
@@ -172,7 +282,7 @@ exports to be present.
 
 `neuroevo-vis` computes the field of a run recorded outside the dissertation with the same
 pipeline and the same output code as `build_data.py`. It installs without a clone of this
-repository (Python 3.11 or 3.12; the package is not published on PyPI):
+repository (Python 3.11 or 3.12). Until the first release reaches PyPI, install it from GitHub:
 
 ```bash
 pip install git+https://github.com/zzFernando/neuroevo-vis
@@ -224,7 +334,7 @@ schema and the invariants of the specification, and writes nothing if either che
 output records every parameter used. Each run has its own joint UMAP, so the maps of two runs
 are not comparable.
 
-[docs/method.md](docs/method.md) describes, for users of their own runs, what the pipeline
+[docs/method.md](https://github.com/zzFernando/neuroevo-vis/blob/main/docs/method.md) describes, for users of their own runs, what the pipeline
 computes, its parameters and defaults, the meaning of the outputs and the reading limits.
 `examples/make_example_run.py` writes a small synthetic run (a toy evolution of a 2 -> 16 -> 1
 network on a generated two-moons dataset, not a run of the dissertation) on which these
@@ -261,4 +371,4 @@ it to the staging site <https://kavinsky-net-staging.web.app/population-field>. 
 receives a version only when it is promoted with the Promote workflow, which commits the
 release to [kavinsky.net](https://github.com/zzFernando/kavinsky.net). The steps, the role
 of `data.lock`, rollback and how to publish new data are
-described in [docs/deploy.md](docs/deploy.md).
+described in [docs/deploy.md](https://github.com/zzFernando/neuroevo-vis/blob/main/docs/deploy.md).
