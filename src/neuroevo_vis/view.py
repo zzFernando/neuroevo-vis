@@ -1,0 +1,84 @@
+"""Serve files from a built run to the browser on the loopback interface."""
+
+import json
+import re
+import webbrowser
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import quote, unquote, urlencode
+
+VIEWER = "https://kavinsky.net/population-field"
+VIEWER_ORIGINS = {"https://kavinsky.net", "https://kavinsky-net-staging.web.app"}
+LOCAL_ORIGIN = re.compile(r"http://(?:localhost|127\.0\.0\.1)(?::[0-9]{1,5})?")
+PREVIEW_ORIGIN = re.compile(r"https://kavinsky-net-staging--pr-[0-9]+-[a-z0-9]+\.web\.app")
+
+
+class RunHandler(SimpleHTTPRequestHandler):
+    def __init__(self, *args, files, **kwargs):
+        self.files = files
+        super().__init__(*args, **kwargs)
+
+    def end_headers(self):
+        origin = self.headers.get("Origin", "")
+        self.send_header("Vary", "Origin")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        host = f"127.0.0.1:{self.server.server_port}"
+        if self.headers.get("Host") == host and (
+            origin in VIEWER_ORIGINS or LOCAL_ORIGIN.fullmatch(origin) or PREVIEW_ORIGIN.fullmatch(origin)
+        ):
+            self.send_header("Access-Control-Allow-Origin", origin)
+        super().end_headers()
+
+    def send_head(self):
+        host = f"127.0.0.1:{self.server.server_port}"
+        if self.headers.get("Host") != host:
+            self.send_error(403)
+            return None
+        path = self.files.get(unquote(self.path.partition("?")[0]))
+        if path is None or path.is_symlink() or not path.is_file():
+            self.send_error(404)
+            return None
+        return super().send_head()
+
+    def guess_type(self, path):
+        return "application/octet-stream"
+
+    def translate_path(self, path):
+        return str(self.files[unquote(path.partition("?")[0])])
+
+
+def built_files(directory):
+    candidates = []
+    for path in directory.glob("*.json"):
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 16 * 1024**2:
+            continue
+        try:
+            run = json.loads(path.read_bytes())
+        except (UnicodeError, ValueError):
+            continue
+        metadata = run.get("run") if isinstance(run, dict) else None
+        if isinstance(metadata, dict) and metadata.get("id") == path.stem and isinstance(run.get("files"), dict):
+            candidates.append((path, run["files"]))
+    if len(candidates) != 1:
+        raise ValueError(f"{directory}: expected exactly one built run JSON")
+    path, sides = candidates[0]
+    files = {f"/{path.name}": path}
+    for name in sides.values():
+        if isinstance(name, str) and name not in {"", ".", ".."} and "/" not in name and "\\" not in name:
+            files[f"/{name}"] = directory / name
+    return path.name, files
+
+
+def view(directory, no_browser):
+    name, files = built_files(directory.resolve())
+    with ThreadingHTTPServer(("127.0.0.1", 0), partial(RunHandler, files=files)) as server:
+        source = f"http://127.0.0.1:{server.server_port}/{quote(name)}"
+        address = f"{VIEWER}#{urlencode({'url': source})}"
+        print(address, flush=True)
+        if not no_browser:
+            webbrowser.open(address)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass

@@ -49,10 +49,10 @@
 
 {#if grouped}<h2 class="group-head">{t.run}</h2>{/if}
 {#if local}
-  <section class="local-run rounded-xl p-3 text-sm space-y-1" style="background:var(--bg);border:1px solid var(--line)" aria-label={t.local.label}>
-    <div class="text-[11px] font-semibold uppercase tracking-wider muted">{t.local.label}</div>
+  <section class="local-run rounded-xl p-3 text-sm space-y-1" style="background:var(--bg);border:1px solid var(--line)" aria-label={local.url ? t.local.remote : t.local.label}>
+    <div class="text-[11px] font-semibold uppercase tracking-wider muted">{local.url ? t.local.remote : t.local.label}</div>
     <div class="font-medium break-words">{local.title}</div>
-    <div class="text-xs muted [overflow-wrap:anywhere]">{local.name} · {t.local.version(runVersion(local.data))}</div>
+    <div class="text-xs muted [overflow-wrap:anywhere]">{local.url ?? local.name} · {t.local.version(runVersion(local.data))}</div>
     {#each notes as n}<p class="text-xs muted">{n}</p>{/each}
     <button type="button" class="card w-full min-h-11 lg:min-h-9 px-3 py-1.5 mt-1 text-left" onclick={oncloselocal}>{t.local.close}</button>
   </section>
@@ -92,7 +92,7 @@
 
 <div class="copy-link space-y-1.5">
   {#if copy}<button type="button" class="card min-h-11 lg:min-h-9 px-3 py-1.5 text-sm" onclick={oncopylink}>{t.link.copy}</button>{/if}
-  {#if local}<p class="text-xs muted leading-snug">{t.link.localNote}</p>{/if}
+  {#if local && !local.url}<p class="text-xs muted leading-snug">{t.link.localNote}</p>{/if}
   {#if linkedLocal && !local}<p class="text-xs muted leading-snug">{t.link.linkedLocal}</p>{/if}
   {#if copy}<p class="text-xs leading-snug" role="status" aria-live="polite">{copyMsg}</p>{/if}
 </div>

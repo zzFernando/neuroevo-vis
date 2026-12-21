@@ -54,6 +54,11 @@ Each page view is one recorded run (task, algorithm, seed):
   side file is missing are hidden with a message naming the cause, and the best and worst
   individuals follow `run.fitness.direction`. Closing the local run returns to the
   published runs.
+- **A run from an address:** open the viewer with `#url=` followed by the percent-encoded
+  address of a run JSON. The browser fetches it and its side files from the same directory,
+  applies the disk-loading checks, and shows the source address on the run card. The link
+  retains that address and the view parameters. See [docs/run-format.md](docs/run-format.md)
+  for hosting requirements and limits.
 - **Link to a view:** the fragment of the URL records the run, the generation, the period,
   the colour, the markers, the streamlines and the selected individual, for example
   `#run=moons_ga_7&gen=12&period=early&ind=10.4` (individuals numbered from 1, generations
@@ -173,6 +178,7 @@ repository (Python 3.11 or 3.12; the package is not published on PyPI):
 pip install git+https://github.com/zzFernando/neuroevo-vis
 neuroevo-vis validate path/to/run            # rules V1 to V23 and W1 to W5 (build adds W6)
 neuroevo-vis build path/to/run --out out/    # writes out/<id>.json and its side files
+neuroevo-vis view out/                      # prints and opens the viewer address
 ```
 
 or runs without an installation with
@@ -230,7 +236,11 @@ pixi run neuroevo-vis validate examples/toy-run
 pixi run neuroevo-vis build examples/toy-run --out examples/toy-run/out
 ```
 
-The three files written to `examples/toy-run/out` open in the viewer with the Open run control.
+Open the three files in `examples/toy-run/out` with the Open run control, or run
+`neuroevo-vis view examples/toy-run/out`. The command binds to `127.0.0.1` and opens the
+hosted viewer. Use `--no-browser` to print the viewer address without opening it. Allow
+local network access if the browser asks, and keep the command running while the viewer
+loads the files. The browser reads the files from your machine and nothing is uploaded.
 
 ## Release and deploy
 

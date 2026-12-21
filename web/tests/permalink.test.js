@@ -94,3 +94,9 @@ test("the generation and the individual are checked against the loaded run", () 
   assert.deepEqual(checkAgainstRun({ sel: { g: 0, i: 5 } }, run), {});
   assert.deepEqual(checkAgainstRun({}, run), {});
 });
+
+test("an address takes precedence over a published run and preserves all view parameters", () => {
+  const { run, ...rest } = view;
+  const linked = { ...rest, url: "https://example.org/results/run.json?first=1&second=2" };
+  assert.deepEqual(decodeView(`${encodeView(linked)}&run=moons_ga_42`), linked);
+});
