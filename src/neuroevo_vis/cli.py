@@ -3,7 +3,8 @@
     neuroevo-vis validate RUN          # RUN is a run.json manifest or the folder that holds it
     neuroevo-vis build RUN --out DIR   # writes DIR/<id>.json and its side files
 
-    neuroevo-vis view DIR [--viewer URL]  # serves the built output on loopback
+    neuroevo-vis view DIR [--viewer URL]  # serves the built output on loopback; a recorded
+                                          # run is built first into a temporary folder
 
 The input format, the validation rules V1 to V23 and W1 to W6, the output format (version
 1.1.0) and its invariants are specified in docs/run-format.md. The field is computed with
@@ -16,6 +17,7 @@ import argparse
 import json
 import re
 import sys
+import tempfile
 import warnings
 from dataclasses import dataclass, field
 from importlib import resources
@@ -673,8 +675,63 @@ def _report(checked, stream):
         print(f"{issue}", file=stream)
 
 
+STEPS = """steps:
+  1. record  the training loop saves each generation with neuroevo_vis.record.RunRecorder,
+             which writes run.json and run.npz into a folder, here recorded-run/
+  2. build   neuroevo-vis build recorded-run --out out
+  3. view    neuroevo-vis view out
+
+view also takes the recorded run and builds it first: neuroevo-vis view recorded-run
+"""
+
+
+def write_build(checked, out_dir, stream=sys.stdout):
+    """Build a validated run, write <id>.json and its side files into out_dir, and return their paths.
+    The decluttering report goes to stream."""
+    out, blobs = build(checked)
+    mean, peak, pad, issue = declutter_report(out)
+    print(f"decluttering: mean displacement {mean:.4f} and maximum {peak:.4f} of the extent, lattice padding "
+          f"{pad:.3f} of the extent, marker_frac {out['parameters']['declutter']['marker_frac']}", file=stream)
+    if issue:
+        print(issue, file=sys.stderr)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / f"{checked.manifest['id']}.json"
+    path.write_text(json.dumps(out, separators=(",", ":")))
+    for name, data in blobs.items():
+        (out_dir / name).write_bytes(data)
+    return [path, *(out_dir / name for name in blobs)]
+
+
+def _checked(run, data_dir):
+    checked = validate(run, data_dir)
+    _report(checked, sys.stderr)
+    errors, warnings = len(checked.errors), len(checked.warnings)
+    if errors:
+        print(f"{checked.manifest_path}: {errors} error(s), {warnings} warning(s)", file=sys.stderr)
+    return checked, errors, warnings
+
+
+def _view(args):
+    view.viewer_url(args.viewer)
+    try:
+        view.built_files(args.directory.resolve())
+    except ValueError:
+        if not manifest_file(args.directory).is_file():
+            raise
+    else:
+        return view.view(args.directory, args.no_browser, args.viewer)
+    print(f"{manifest_file(args.directory)}: a recorded run; building it first", file=sys.stderr)
+    checked, errors, _ = _checked(args.directory, None)
+    if errors:
+        raise ValueError(f"{checked.manifest_path} has errors; see above")
+    with tempfile.TemporaryDirectory(prefix="neuroevo-vis-") as out_dir:
+        write_build(checked, Path(out_dir), sys.stderr)
+        return view.view(Path(out_dir), args.no_browser, args.viewer)
+
+
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="neuroevo-vis", description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(prog="neuroevo-vis", description=__doc__.splitlines()[0], epilog=STEPS,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="command", required=True)
     v = sub.add_parser("validate", help="check a recorded run against rules V1 to V23 and W1 to W5")
     v.add_argument("run", type=Path, help="run.json manifest, or the folder that holds it")
@@ -683,47 +740,35 @@ def main(argv=None):
     b.add_argument("run", type=Path, help="run.json manifest, or the folder that holds it")
     b.add_argument("--data-dir", type=Path, help="folder of the files the manifest names (default: its own folder)")
     b.add_argument("--out", type=Path, required=True, help="output folder of <id>.json and its side files")
-    v = sub.add_parser("view", help="serve a built run on loopback and open the viewer")
-    v.add_argument("directory", type=Path, help="output folder of neuroevo-vis build")
+    v = sub.add_parser("view", help="serve a built run on loopback and open the viewer", epilog=STEPS,
+                       formatter_class=argparse.RawDescriptionHelpFormatter)
+    v.add_argument("directory", type=Path, nargs="?", default=Path("."),
+                   help="output folder of neuroevo-vis build, or the folder of a recorded run (default: .)")
     v.add_argument("--viewer", metavar="URL", default=view.VIEWER, help="viewer address (default: %(default)s)")
     v.add_argument("--no-browser", action="store_true", help="print the viewer address without opening it")
     args = ap.parse_args(argv)
 
     if args.command == "view":
         try:
-            view.view(args.directory, args.no_browser, args.viewer)
+            _view(args)
         except (OSError, ValueError) as e:
             print(f"error: {e}", file=sys.stderr)
             return 1
         return 0
 
-    checked = validate(args.run, args.data_dir)
-    _report(checked, sys.stderr)
-    errors, warnings = len(checked.errors), len(checked.warnings)
+    checked, errors, warnings = _checked(args.run, args.data_dir)
     if errors:
-        print(f"{checked.manifest_path}: {errors} error(s), {warnings} warning(s)", file=sys.stderr)
         return 1
     if args.command == "validate":
         print(f"{checked.manifest_path}: valid, {warnings} warning(s)")
         return 0
     try:
-        out, blobs = build(checked)
+        paths = write_build(checked, args.out)
     except ValueError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
-    mean, peak, pad, issue = declutter_report(out)
-    print(f"decluttering: mean displacement {mean:.4f} and maximum {peak:.4f} of the extent, lattice padding "
-          f"{pad:.3f} of the extent, marker_frac {out['parameters']['declutter']['marker_frac']}")
-    if issue:
-        print(issue, file=sys.stderr)
-    args.out.mkdir(parents=True, exist_ok=True)
-    path = args.out / f"{checked.manifest['id']}.json"
-    path.write_text(json.dumps(out, separators=(",", ":")))
-    for name, data in blobs.items():
-        (args.out / name).write_bytes(data)
-    print(path)
-    for name in blobs:
-        print(args.out / name)
+    for path in paths:
+        print(path)
     return 0
 
 

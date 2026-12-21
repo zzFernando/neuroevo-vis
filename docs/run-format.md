@@ -415,7 +415,10 @@ is present (W4, W5). `parent` is written when the archive holds `parent_index`.
 
 ### 3.2 Opening a built run
 
-Run `neuroevo-vis view DIR` with a build output directory containing one run JSON.
+Run `neuroevo-vis view DIR` with a build output directory containing one run JSON. When `DIR`
+holds no built run but a recorded run (`run.json`), the command validates it, builds it into a
+temporary directory that is removed when the command stops, and serves that. `DIR` defaults to
+the current directory.
 The command serves the run and its declared side files on `127.0.0.1` using an available
 port. It prints the viewer address and opens it unless `--no-browser` is given.
 The default is the production viewer at `https://kavinsky.net/population-field`.

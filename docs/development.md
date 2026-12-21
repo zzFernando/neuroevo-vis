@@ -126,7 +126,9 @@ neuroevo-vis view examples/toy-run/out --viewer https://kavinsky-net-staging.web
 The command also accepts pull request preview addresses and HTTP addresses on
 `localhost` or `127.0.0.1` for a local Vite viewer. Use `--no-browser` to print the
 address without opening it. Loopback loading was verified in Chromium. Browsers may
-request permission to reach a local address or block the request. Keep the command
+request permission to reach a local address or block the request; the server answers the
+Private Network Access preflight, and when the request fails the viewer names the permission
+and the stopped server as the likely causes. Keep the command
 running while the viewer loads the files. The browser reads them from your machine
 and nothing is uploaded.
 

@@ -2,6 +2,7 @@ import json
 from functools import partial
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
+from pathlib import Path
 from threading import Thread
 from urllib.parse import parse_qs, urlsplit
 
@@ -17,12 +18,12 @@ def test_view_arguments(monkeypatch, tmp_path):
         calls.append((directory, no_browser, viewer))
 
     monkeypatch.setattr("neuroevo_vis.view.view", capture)
+    (tmp_path / "test.json").write_text(json.dumps({"run": {"id": "test"}, "files": {}}))
     assert main(["view", str(tmp_path)]) == 0
     assert main(["view", str(tmp_path), "--no-browser"]) == 0
-    assert calls == [(tmp_path, False, VIEWER), (tmp_path, True, VIEWER)]
-    with pytest.raises(SystemExit) as error:
-        main(["view"])
-    assert error.value.code == 2
+    monkeypatch.chdir(tmp_path)
+    assert main(["view"]) == 0
+    assert calls == [(tmp_path, False, VIEWER), (tmp_path, True, VIEWER), (Path("."), False, VIEWER)]
 
 
 @pytest.mark.parametrize("viewer", [
@@ -66,7 +67,7 @@ def test_view_rejects_unapproved_destination(viewer, tmp_path, capsys):
     result = capsys.readouterr()
     assert result.out == ""
     assert result.err.startswith("error:")
-    assert "expected exactly one built run JSON" not in result.err
+    assert "no built run JSON" not in result.err
 
 
 def test_view_headers_and_served_files(tmp_path):
@@ -98,6 +99,21 @@ def test_view_headers_and_served_files(tmp_path):
                 res = conn.getresponse()
                 assert res.status == status
                 res.read()
+            conn.request("OPTIONS", "/test.json", headers={
+                "Origin": "https://kavinsky.net", "Access-Control-Request-Method": "GET",
+                "Access-Control-Request-Private-Network": "true"})
+            res = conn.getresponse()
+            assert res.status == 204
+            assert res.getheader("Access-Control-Allow-Origin") == "https://kavinsky.net"
+            assert res.getheader("Access-Control-Allow-Private-Network") == "true"
+            assert res.getheader("Access-Control-Allow-Methods") == "GET"
+            res.read()
+            conn.request("OPTIONS", "/test.json", headers={"Origin": "https://kavinsky.net.example",
+                                                         "Access-Control-Request-Private-Network": "true"})
+            res = conn.getresponse()
+            assert res.status == 403
+            assert res.getheader("Access-Control-Allow-Private-Network") is None
+            res.read()
             conn.request("GET", "/test.json", headers={"Host": "example.org", "Origin": "https://kavinsky.net"})
             res = conn.getresponse()
             assert res.status == 403

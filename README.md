@@ -74,6 +74,10 @@ neuroevo-vis build recorded-run --out out/
 neuroevo-vis view out/            # serves the files on 127.0.0.1 and opens the viewer
 ```
 
+`neuroevo-vis view recorded-run` also accepts the recorded run and builds it first. The browser
+may ask for access to devices on the local network: allow it, since the viewer reads the run
+from your machine.
+
 The files are read by your browser from your machine; nothing is uploaded. A run can also be
 dropped onto the viewer page, or opened from an address with `#url=`. The format of a
 recorded run is specified in [docs/run-format.md](https://github.com/zzFernando/neuroevo-vis/blob/main/docs/run-format.md), and
