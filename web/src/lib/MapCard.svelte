@@ -13,9 +13,9 @@
 
 <!-- Below lg the canvas comes first, so the whole map fits above the generation bar; the heading is
      kept for screen readers only. -->
-<section class="card p-4 max-lg:flex max-lg:flex-col lg:px-3 lg:pt-2 lg:pb-3">
+<section tabindex="-1" aria-labelledby={subId + "-title"} class="card p-4 max-lg:flex max-lg:flex-col lg:px-3 lg:pt-2 lg:pb-3">
   <div class="flex items-center gap-1 lg:mb-1">
-    <h2 class="font-semibold max-lg:sr-only">{t.map}</h2>
+    <h2 id={subId + "-title"} class="font-semibold max-lg:sr-only">{t.map}</h2>
     <button type="button" class="max-lg:hidden h-7 w-7 shrink-0 grid place-items-center rounded-full text-sm" style="color:{info ? 'var(--accent)' : 'var(--muted)'}"
       aria-expanded={info} aria-controls={subId} aria-label={t.mapInfo} onclick={() => (info = !info)}>ⓘ</button>
   </div>
@@ -41,8 +41,8 @@
     <button type="submit" class="card px-3 py-1">{t.pickGo}</button>
     <span id="pick-hint" class="text-xs muted lg:sr-only">{t.pickHint(gen, D.N)}</span>
     <span class="flex gap-2 sm:ml-auto lg:ml-auto">
-      <button type="button" class="card px-3 py-1" onclick={() => onpickextreme(true)}>{t.sel.best}</button>
-      <button type="button" class="card px-3 py-1" onclick={() => onpickextreme(false)}>{t.sel.worst}</button>
+      <button type="button" class="card px-3 py-1" onclick={(e) => onpickextreme(true, e.currentTarget)}>{t.sel.best}</button>
+      <button type="button" class="card px-3 py-1" onclick={(e) => onpickextreme(false, e.currentTarget)}>{t.sel.worst}</button>
     </span>
   </form>
   {/if}

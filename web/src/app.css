@@ -57,12 +57,12 @@ input[type="range"].touch-range::-webkit-slider-thumb { appearance: none; width:
 input[type="range"].touch-range::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--accent); border: 3px solid var(--canvas); }
 
 @media (pointer: coarse) {
-  button, a[href]:not(footer a), summary, input:not([type="hidden"]), select, textarea, .seg-opt, .switch {
+  button, a[href], summary, input:not([type="hidden"]), select, textarea, .seg-opt, .switch, .file-target {
     min-width: 44px;
     min-height: 44px;
   }
 
-  a[href]:not(footer a) {
+  a[href], .file-target {
     display: inline-flex;
     align-items: center;
   }

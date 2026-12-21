@@ -172,13 +172,13 @@ async function checkTouchTargets(page) {
   const undersized = await page.evaluate(() => {
     const root = document.querySelector("dialog:modal") ?? document;
     const controls = root.querySelectorAll([
-      'button, a[href]:not(footer a), summary, input:not([type="hidden"]), select, textarea',
+      'button, a[href], summary, input:not([type="hidden"]), select, textarea',
       '[role="button"], [role="checkbox"], [role="radio"], [role="slider"], [tabindex]:not([tabindex="-1"])',
-      'canvas.cursor-crosshair, canvas.cursor-pointer',
+      'canvas.cursor-crosshair, canvas.cursor-pointer, .file-target',
     ].join(","));
     return [...controls].flatMap((control) => {
       if (control.matches(':disabled, [aria-disabled="true"]') || control.closest("[inert], [aria-hidden=true]")) return [];
-      if (!control.checkVisibility({ visibilityProperty: true })) return [];
+      if (!control.checkVisibility({ visibilityProperty: true }) || control.matches(".file-target input")) return [];
       if (control.closest("details:not([open])") && !control.closest("summary")) return [];
       const { width, height } = control.getBoundingClientRect();
       if (width >= 44 && height >= 44) return [];
@@ -279,6 +279,51 @@ if (!updateDesktop) {
       await page.evaluate(() => window.scrollTo(0, 700));
       const box = await sidebar.boundingBox();
       assert.ok(box.y >= 0 && box.y + box.height <= bar.y + 1, `Keep the sidebar in view after a scroll (${box.y}..${box.y + box.height})`);
+    }),
+  );
+
+  test("iPhone 13 (390 px): targets meet the touch minimum and detail focus returns to the opener or map", () =>
+    withProfile(profiles[1], async (page) => {
+      await page.goto(`${origin}#run=moons_ga_42&gen=12&ind=10.4`);
+      const sheet = page.getByRole("dialog", { name: labels.sel.individual(3, 10), exact: true });
+      await sheet.waitFor({ timeout });
+      assert.equal(await page.evaluate(() => innerWidth), 390);
+      await checkTouchTargets(page);
+      await page.keyboard.press("Tab");
+      assert.ok(await page.locator("header a:focus").count(), "A linked peek leaves the header first in the tab order");
+
+      const expand = sheet.getByRole("button", { name: labels.sel.expand, exact: true });
+      const clear = sheet.getByLabel(labels.sel.clear, { exact: true });
+      await expand.tap();
+      await page.locator("dialog.detail-sheet:modal").waitFor({ timeout });
+      const collapse = sheet.getByRole("button", { name: labels.sel.collapse, exact: true });
+      await collapse.focus();
+      await page.keyboard.press("Tab");
+      assert.equal(await clear.evaluate((el) => el === document.activeElement), true);
+      await page.keyboard.press("Shift+Tab");
+      assert.equal(await collapse.evaluate((el) => el === document.activeElement), true);
+      await page.keyboard.press("Shift+Tab");
+      assert.ok(await sheet.evaluate((el) => document.activeElement === document.body || el.contains(document.activeElement)),
+        "Reverse tabbing at the boundary cannot focus a background control");
+      await collapse.focus();
+      await page.keyboard.press("Escape");
+      await sheet.waitFor({ state: "hidden", timeout });
+      await page.locator("section:focus").filter({ has: page.getByRole("heading", { name: labels.map, exact: true }) }).waitFor({ timeout });
+
+      const best = page.getByRole("button", { name: labels.sel.best, exact: true });
+      await best.tap();
+      const detail = page.locator("dialog.detail-sheet[open]");
+      await detail.getByRole("button", { name: labels.sel.expand, exact: true }).tap();
+      await page.locator("dialog.detail-sheet:modal").waitFor({ timeout });
+      await page.keyboard.press("Escape");
+      await detail.waitFor({ state: "hidden", timeout });
+      await best.and(page.locator(":focus")).waitFor({ timeout });
+
+      const controls = page.getByRole("button", { name: new RegExp(`^${labels.controls}`) });
+      await controls.tap();
+      await page.locator("dialog:modal").waitFor({ timeout });
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.locator("section:focus").filter({ has: page.getByRole("heading", { name: labels.map, exact: true }) }).waitFor({ timeout });
     }),
   );
 
