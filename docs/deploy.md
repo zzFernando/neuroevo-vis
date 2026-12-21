@@ -65,32 +65,37 @@ commit and data tag).
    newest `v*` release). It verifies the tarball checksum, marks the release as the latest
    and dispatches `sync-population-field` in kavinsky.net with that version, using the
    secret `KAVINSKY_NET_DISPATCH`. The sync downloads the release, verifies its checksum,
-   replaces `public/population-field` and commits it to `main` as github-actions[bot].
-   Without the secret, or if the dispatch fails, the daily run of the sync (06:17 UTC)
-   deploys the latest release instead. The job runs in the GitHub environment
-   `production`, which can require a reviewer.
-   Promote then dispatches the PyPI workflow (`pypi.yml`) for the same tag. It builds the
-   sdist and the wheel from the tag, checks that their version is the tag, and publishes
-   them to <https://pypi.org/project/neuroevo-vis/> by trusted publishing, in the GitHub
+   replaces `public/population-field` and opens or updates the pull request
+   `sync/population-field` in kavinsky.net. Without the secret, or if the dispatch fails,
+   the daily run of the sync (06:17 UTC) opens that pull request for the latest release
+   instead. The job runs in the GitHub environment `production`, which can require a
+   reviewer, and its summary lists the next two steps.
+5. **Deploy:** merge the pull request `sync/population-field` in kavinsky.net. Its merge
+   to `main` starts the Firebase workflow of kavinsky.net, which runs one production
+   deploy at a time, so the latest `main` always ends up live. Production's `VERSION`
+   file then names the release.
+6. **PyPI:** when <https://kavinsky.net/population-field/VERSION> names the release, run
+   the PyPI workflow (`pypi.yml`) with `version` set to its tag and `kind` set to `final`.
+   It checks that the tag is a promoted release and that production serves it (the `view`
+   command of a final release opens the production viewer), builds the sdist and the wheel
+   from the tag, checks that their version is the tag, and publishes them to
+   <https://pypi.org/project/neuroevo-vis/> by trusted publishing, in the GitHub
    environment `pypi`. Only promoted releases reach PyPI as final versions. A change to the
    package alone creates no release (step 2), so it is published with the next promoted
-   release. Before promoting, a staging release can be published by hand as a release
-   candidate: run the PyPI workflow with `version` set to its tag and `kind` set to `rc`.
-   It publishes `<version>rcN`, where N is one more than the candidates of that version
+   release. Before promoting, a staging release can be published as a release candidate:
+   run the PyPI workflow with `version` set to its tag and `kind` set to `rc`. It
+   publishes `<version>rcN`, where N is one more than the candidates of that version
    already on PyPI, from the same commit. pip installs a candidate only when asked
    (`pip install --pre neuroevo-vis`, or `neuroevo-vis==<version>rcN`), and the `view`
-   command of a candidate or of a development build opens the staging viewer by default,
-   since production still serves the previous release. Promoting the tag later publishes
-   `<version>` itself.
-5. **Deploy:** the sync then dispatches the Firebase workflow of kavinsky.net (its own
-   commit starts no workflow, because it is pushed with `GITHUB_TOKEN`). That workflow
-   runs one production deploy at a time, so the latest `main` always ends up live.
-6. **Rollback:** promote the previous version (Promote with `version` set to it). It
-   becomes the latest release, so the daily sync keeps it. Version numbers are never
+   command of a candidate or of a development build opens the staging viewer by default.
+7. **Rollback:** promote the previous version (Promote with `version` set to it) and
+   merge the pull request that the sync opens for it in kavinsky.net. It becomes the latest
+   release, so the daily sync keeps proposing it. PyPI keeps every published version; a
+   faulty one can be yanked on PyPI, and the fix is published with the next promotion. Version numbers are never
    reused, because the next release follows the highest tag. Revert the faulty change
    here as usual; its release goes to staging and waits for promotion.
 
-Pre-releases are never "latest" on GitHub, so the daily sync of kavinsky.net cannot deploy
+Pre-releases are never "latest" on GitHub, so the daily sync of kavinsky.net cannot propose
 a version that was not promoted.
 
 Versions follow semantic versioning from the reader's point of view: a patch fixes the
