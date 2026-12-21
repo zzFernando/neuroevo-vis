@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/zzFernando/neuroevo-vis/actions/workflows/ci.yml"><img src="https://github.com/zzFernando/neuroevo-vis/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://pypi.org/project/neuroevo-vis/"><img src="https://img.shields.io/pypi/v/neuroevo-vis?color=3b528b" alt="PyPI version"></a>
   <img src="https://img.shields.io/badge/python-3.11%20%7C%203.12-3776ab" alt="Python 3.11 and 3.12">
   <a href="https://github.com/zzFernando/neuroevo-vis/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-21918c" alt="MIT license"></a>
   <a href="https://kavinsky.net/population-field"><img src="https://img.shields.io/badge/viewer-live-5ec962" alt="Live viewer"></a>
