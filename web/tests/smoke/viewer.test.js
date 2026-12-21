@@ -172,7 +172,7 @@ async function checkTouchTargets(page) {
   const undersized = await page.evaluate(() => {
     const root = document.querySelector("dialog:modal") ?? document;
     const controls = root.querySelectorAll([
-      'button, a[href]:not(footer a), summary, input:not([type="hidden"]), select, textarea',
+      'button, a[href]:not(footer a, .inline-link), summary, input:not([type="hidden"]), select, textarea',
       '[role="button"], [role="checkbox"], [role="radio"], [role="slider"], [tabindex]:not([tabindex="-1"])',
       'canvas.cursor-crosshair, canvas.cursor-pointer',
     ].join(","));
@@ -1109,6 +1109,57 @@ async function checkCanvasWidths(page) {
     const dpr = window.devicePixelRatio, w = c.clientWidth;
     return !w || Math.abs(c.width - Math.round(w * dpr)) <= 1;
   }), null, { timeout });
+}
+
+for (const profile of profiles) {
+  test(`${profile.name}: each map links to the reading guide`, () =>
+    withProfile(profile, async (page) => {
+      await openViewer(page);
+      const touch = profile.options.hasTouch;
+      const action = touch ? "tap" : "click";
+      const guide = page.locator("#reading-guide");
+      const summary = guide.locator("summary");
+      const links = page.getByRole("link", { name: labels.reading, exact: true });
+      const map = canvasAfterHeading(page, labels.map);
+      const caveat = links.locator("..");
+      assert.match(await caveat.innerText(), /^A wind map, not the path of each network\./);
+      const [lineBox, mapBox] = await Promise.all([caveat.boundingBox(), map.boundingBox()]);
+      assert.equal(lineBox.height, 16, "Give the caveat one line");
+      assert.ok(lineBox.y + lineBox.height <= mapBox.y, "Place the caveat above the canvas");
+
+      if (!touch) {
+        await summary.click();
+        await page.getByRole("button", { name: labels.mapInfo, exact: true }).focus();
+        await page.keyboard.press("Tab");
+        assert.ok(await links.evaluate((el) => el === document.activeElement));
+      }
+      assert.equal(await guide.evaluate((el) => el.open), false);
+      await page.waitForURL((url) => url.hash.includes("run=moons_ga_42"));
+      const url = page.url();
+      if (touch) await links.tap();
+      else await page.keyboard.press("Enter");
+      assert.equal(await guide.evaluate((el) => el.open), true);
+      assert.ok(await summary.evaluate((el) => el === document.activeElement));
+      const summaryBox = await summary.boundingBox();
+      assert.ok(summaryBox.y >= 0 && summaryBox.y + summaryBox.height <= profile.options.viewport.height);
+      assert.equal(page.url(), url, "Keep the run permalink when following the reading link");
+
+      await page.getByRole("button", { name: labels.compare.button, exact: true })[action]();
+      await links.nth(1).waitFor();
+      assert.equal(await links.count(), 2);
+      assert.equal(await page.getByText(labels.readingLimit, { exact: false }).filter({ has: links }).count(), 2);
+      await page.getByRole("button", { name: `${labels.language}: ${labels.langName}`, exact: true })[action]();
+      const portuguese = page.getByRole("link", { name: T.pt.reading, exact: true });
+      assert.deepEqual((await portuguese.locator("..").allTextContents()).map((line) => line.trim()), [
+        `${T.pt.readingLimit} ${T.pt.reading}`,
+        `${T.pt.readingLimit} ${T.pt.reading}`,
+      ]);
+      await waitForPaint(canvasAfterHeading(page, T.pt.map).nth(1));
+      if (await guide.evaluate((el) => el.open)) await summary[action]();
+      await portuguese.nth(1)[action]();
+      assert.equal(await guide.evaluate((el) => el.open), true);
+    }),
+  );
 }
 
 test("desktop: run A canvases follow a resize after entering and after leaving comparison", () =>

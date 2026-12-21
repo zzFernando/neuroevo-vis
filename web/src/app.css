@@ -57,12 +57,13 @@ input[type="range"].touch-range::-webkit-slider-thumb { appearance: none; width:
 input[type="range"].touch-range::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--accent); border: 3px solid var(--canvas); }
 
 @media (pointer: coarse) {
-  button, a[href]:not(footer a), summary, input:not([type="hidden"]), select, textarea, .seg-opt, .switch {
+  /* Inline links follow the line height of the surrounding text. */
+  button, a[href]:not(footer a, .inline-link), summary, input:not([type="hidden"]), select, textarea, .seg-opt, .switch {
     min-width: 44px;
     min-height: 44px;
   }
 
-  a[href]:not(footer a) {
+  a[href]:not(footer a, .inline-link) {
     display: inline-flex;
     align-items: center;
   }
@@ -127,7 +128,7 @@ input[type="range"].touch-range::-moz-range-thumb { width: 18px; height: 18px; b
      bar: --panel-chrome is the height of the header and the card title, legend
      and selector around the canvas. */
   .view > section > .view-canvas {
-    width: 100%; aspect-ratio: auto; height: max(20rem, calc(100dvh - var(--genbar, 3.5rem) - var(--panel-chrome, 218px)));
+    width: 100%; aspect-ratio: auto; height: max(20rem, calc(100dvh - var(--genbar, 3.5rem) - var(--panel-chrome, 234px)));
   }
   /* the run controls stay in view beside the panels and scroll on their own when taller */
   /* .card sets position: relative outside the Tailwind layers, so sticky is set here */
