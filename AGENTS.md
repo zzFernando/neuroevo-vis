@@ -1,7 +1,7 @@
 # AGENTS.md
 
-Guidance for coding agents working in this repository. Read README.md for what the viewer
-shows and docs/deploy.md for releases.
+Guidance for coding agents working in this repository. Read README.md and docs/viewer.md for
+what the viewer shows and docs/deploy.md for releases.
 
 ## Layout
 
