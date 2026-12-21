@@ -94,7 +94,8 @@ opens, or one that you open from disk. The format of a
 recorded run is specified in [docs/run-format.md](https://github.com/zzFernando/neuroevo-vis/blob/main/docs/run-format.md), and
 `examples/make_example_run.py` writes a small synthetic run to try the commands on.
 
-For existing experiments, see the [evosax and EvoTorch recording tutorials](https://github.com/zzFernando/neuroevo-vis/blob/main/docs/recording-adapters.md).
+The [CartPole tutorial](https://github.com/zzFernando/neuroevo-vis/wiki/CartPole-Tutorial) records and
+reads a small neuroevolution run on a control task. For existing experiments, see the [evosax and EvoTorch recording tutorials](https://github.com/zzFernando/neuroevo-vis/blob/main/docs/recording-adapters.md).
 
 ## Features
 
