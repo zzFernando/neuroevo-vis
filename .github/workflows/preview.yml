@@ -1,7 +1,9 @@
 # Deploys each pull request that touches the viewer to a preview channel of the staging
 # site (kavinsky-net-staging), built exactly as a release: the data pinned in data.lock
 # and the MNIST weights base. The action comments the URL on the pull request; the
-# viewer is at <url>/population-field. Channels expire after 7 days. See docs/deploy.md.
+# viewer is at <url>/population-field. Channels expire after 7 days, and the cleanup job
+# deletes a pull request's channel when it is closed, since the site holds at most 50
+# channels. See docs/deploy.md.
 #
 # Pull requests from forks and from Dependabot receive no secrets, so they get no
 # preview; without the secret the job ends with a warning instead of failing.
@@ -9,6 +11,7 @@ name: Preview
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths:
       - "web/**"
       - "data.lock"
@@ -27,7 +30,7 @@ concurrency:
 
 jobs:
   preview:
-    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    if: github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     env:
       FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_STAGING }}
@@ -56,3 +59,31 @@ jobs:
           entryPoint: staging
           channelId: pr-${{ github.event.pull_request.number }}
           expires: 7d
+
+  cleanup:
+    if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    env:
+      FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_STAGING }}
+      CHANNEL: pr-${{ github.event.pull_request.number }}
+    steps:
+      # firebase-tools reads the project configuration from staging/firebase.json.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: staging
+      - name: Delete the preview channel of the closed pull request
+        if: env.FIREBASE_SA != ''
+        working-directory: staging
+        run: |
+          printf '%s' "$FIREBASE_SA" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          if out=$(npx --yes firebase-tools@15.22.1 hosting:channel:delete "$CHANNEL" \
+              --project kavinsky-net --site kavinsky-net-staging --force 2>&1); then
+            echo "$out"
+          elif grep -qi "not found\|does not exist" <<<"$out"; then
+            echo "Channel $CHANNEL does not exist; nothing to delete."
+          else
+            echo "$out"
+            exit 1
+          fi
+          rm -f "$RUNNER_TEMP/sa.json"

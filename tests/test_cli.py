@@ -321,6 +321,37 @@ def test_build_writes_a_valid_file_with_its_side_files(tmp_path):
                                         "manifest_sha256": sha(folder / "run.json"), "record": "10.5281/zenodo.1"}
 
 
+def test_neighbourhood_diagnostic_leaves_the_rest_of_the_build_unchanged(tmp_path, monkeypatch):
+    checked = nf.validate(_write(tmp_path / "run"))
+    result, blobs = nf.build(checked)
+    scores = result.pop("neighbourhood_preservation")
+    assert scores["k"] == 15
+    assert scores["sample_size"] == 192
+    assert all(0 <= scores[name] <= 1 for name in ("trustworthiness", "continuity"))
+    monkeypatch.setattr(export, "neighbourhood_preservation", lambda *args: None)
+    assert (result, blobs) == nf.build(checked)
+
+
+def test_neighbourhood_uses_the_same_fixed_sample_in_both_spaces(monkeypatch):
+    monkeypatch.setattr(export, "NEIGHBOURHOOD_SAMPLE_LIMIT", 5)
+    ranks = []
+
+    def score(x, y, *, n_neighbors):
+        assert n_neighbors == 2
+        ranks.append((x[:, 0].tolist(), y[:, 0].tolist()))
+        return 0.8 if len(ranks) == 1 else 0.9
+
+    monkeypatch.setattr(export, "trustworthiness", score)
+    weights = np.arange(24).reshape(2, 6, 2)
+    projected = weights + 100
+    diagnostic = export.neighbourhood_preservation(weights, projected, 2)
+    assert diagnostic == dict(trustworthiness=0.8, continuity=0.9, k=2, sample_size=5, sample_seed=42)
+    indices = np.sort(np.random.default_rng(42).choice(12, size=5, replace=False))
+    assert ranks == [(list(2 * indices), list(2 * indices + 100)),
+                     (list(2 * indices + 100), list(2 * indices))]
+    assert export.neighbourhood_preservation(weights, projected, 3) is None
+
+
 def test_build_with_default_parameters_equals_build_data(tmp_path):
     """The tool and build_data.py share the output code: same arrays, same field."""
     d, folder, _ = _build(tmp_path)
@@ -490,7 +521,8 @@ def test_build_takes_the_algo_and_the_side_file_names_of_the_caller(tmp_path):
     assert {k: v for k, v in d.items() if k not in ("algo", "files")} == \
         {k: v for k, v in ref.items() if k not in ("algo", "files")}
     # the key order of the published runs (data-v2), with run after provenance
-    assert list(d)[-7:] == ["parameters", "provenance", "run", "fitness", "wscale", "parent", "files"]
+    existing_keys = [key for key in d if key != "neighbourhood_preservation"]
+    assert existing_keys[-7:] == ["parameters", "provenance", "run", "fitness", "wscale", "parent", "files"]
 
 
 def test_w6_is_reported_for_a_padded_lattice_only():

@@ -13,12 +13,15 @@ from pathlib import Path
 
 import numpy as np
 from scipy.stats import rankdata
+from sklearn.manifold import trustworthiness
 
 from neuroevo_vis import core
 
 GRID = 22
 SCHEMA_VERSION = "1.1.0"  # docs/run-format.md, section 4.5
 UMAP_SEED = 42
+NEIGHBOURHOOD_SAMPLE_LIMIT = 5000
+NEIGHBOURHOOD_SAMPLE_SEED = 42
 FLOW_N = 32
 # Field, stability and decluttering parameters passed to core.py; they equal its defaults,
 # which are those of the dissertation (tests/test_build_data.py checks both).
@@ -253,6 +256,27 @@ def _sign(direction):
     return 1 if direction == "maximize" else -1
 
 
+def neighbourhood_preservation(pops, z, k):
+    """Euclidean neighbourhood scores for the joint embedding, before export rounding."""
+    weights = pops.reshape(-1, pops.shape[-1])
+    projected = z.reshape(-1, 2)
+    n = min(len(weights), NEIGHBOURHOOD_SAMPLE_LIMIT)
+    if 2 * k >= n:
+        return None
+    if n < len(weights):
+        rng = np.random.default_rng(NEIGHBOURHOOD_SAMPLE_SEED)
+        sample = np.sort(rng.choice(len(weights), size=n, replace=False))
+        weights, projected = weights[sample], projected[sample]
+    return {
+        "trustworthiness": float(trustworthiness(weights, projected, n_neighbors=k)),
+        # Reversing the spaces penalizes original neighbours by their rank in the projection.
+        "continuity": float(trustworthiness(projected, weights, n_neighbors=k)),
+        "k": k,
+        "sample_size": n,
+        "sample_seed": NEIGHBOURHOOD_SAMPLE_SEED,
+    }
+
+
 def build_run(pops, fit, *, task, algo, seed, source, params, direction="maximize", record=None, run=None,
               manifest=None):
     """Run JSON of version 1.1.0 for the populations pops (T x N x d) and fitnesses fit (T x N),
@@ -304,4 +328,7 @@ def build_run(pops, fit, *, task, algo, seed, source, params, direction="maximiz
     }
     if run is not None:
         out["run"] = run
+    neighbourhood = neighbourhood_preservation(pops, z, um["n_neighbors"])
+    if neighbourhood is not None:
+        out["neighbourhood_preservation"] = neighbourhood
     return out

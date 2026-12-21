@@ -48,10 +48,13 @@ export function figureLayout({ D, o, t, runLabel }) {
   if (o.markers === "hex" && o.flow) parts.push(t.flow);
   const details = wrap(parts.join(" · "), 12);
   if (o.sel) details.push(t.exp.selected(t.sel.individual(o.sel.i, o.sel.g)));
+  const ancestryOn = !!(o.ancestry && o.sel && D.parent);
+  if (ancestryOn) parts.push(t.ancestry);
   const flowNote = o.markers === "hex" && o.flow ? wrap(t.legendFlow, 11) : [];
   const provLine = formatProvenanceLine(D, t);
   const provNote = provLine ? wrap(provLine, 11) : [];
-  const notes = [...flowNote, ...wrap(t.exp.limits, 11), ...provNote], run = runLines(runLabel);
+  const ancestryNote = ancestryOn ? wrap(t.legendAncestry, 11) : [];
+  const notes = [...flowNote, ...ancestryNote, ...wrap(t.exp.limits, 11), ...provNote], run = runLines(runLabel);
   const detailsTop = MARGIN + 48 + 16 * (run.length - 1);
   const header = detailsTop - 14 + 16 * details.length;
   const panelTop = header + 10, legendTop = panelTop + PANEL + 16;
@@ -90,9 +93,9 @@ export function paintFigure(ctx, spec) {
     ctx.strokeStyle = c.fg; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(gx, y - 3); ctx.lineTo(gx, y + 13); ctx.stroke();
   }
   ctx.fillStyle = c.muted; ctx.textAlign = "left";
-  ctx.fillText(o.color === "fit" ? t.legendFitRed : t.generation(0), MARGIN, y + 24);
+  ctx.fillText(o.color === "fit" ? t.legendFitRest : t.generation(0), MARGIN, y + 24);
   ctx.textAlign = "right";
-  ctx.fillText(o.color === "fit" ? t.legendFitGreen : t.generation(D.T - 1), MARGIN + PANEL, y + 24);
+  ctx.fillText(o.color === "fit" ? t.legendFitTop : t.generation(D.T - 1), MARGIN + PANEL, y + 24);
   ctx.textAlign = "left"; ctx.fillStyle = c.muted;
   L.notes.forEach((line, q) => ctx.fillText(line, MARGIN, L.notesTop + 10 + 14 * q));
   return L;

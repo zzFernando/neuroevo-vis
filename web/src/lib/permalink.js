@@ -52,7 +52,8 @@ function pair(s) {
 // linked; the fragment then says so with run=local and keeps the rest of the state.
 export function encodeView(s) {
   const q = new URLSearchParams();
-  q.set("run", s.run ? `${s.run.task}_${s.run.algo}_${s.run.seed}` : LOCAL);
+  if (s.url) q.set("url", s.url);
+  else q.set("run", s.run ? `${s.run.task}_${s.run.algo}_${s.run.seed}` : LOCAL);
   if (s.compare) {
     q.set("cmp", "1");
     q.set("run2", s.run2 ? `${s.run2.task}_${s.run2.algo}_${s.run2.seed}` : LOCAL);
@@ -60,6 +61,7 @@ export function encodeView(s) {
   if (Number.isInteger(s.gen)) q.set("gen", String(s.gen));
   for (const k of Object.keys(KEYS)) q.set(KEYS[k], s[k]);
   q.set("flow", s.flow ? "1" : "0");
+  if (s.ancestry) q.set("anc", "1");
   if (s.sel) q.set("ind", `${s.sel.g}.${s.sel.i + 1}`);
   return q.toString();
 }
@@ -70,7 +72,8 @@ export function decodeView(fragment, runs) {
   const q = new URLSearchParams(String(fragment ?? "").replace(/^#/, ""));
   const out = {};
   const run = q.get("run");
-  if (run === LOCAL) out.local = true;
+  if (q.has("url")) out.url = q.get("url");
+  else if (run === LOCAL) out.local = true;
   else if (runs?.has(run)) out.run = runs.get(run);
   else if (run && !runs) {
     const [task, algo, seed, extra] = run.split("_");
@@ -92,9 +95,10 @@ export function decodeView(fragment, runs) {
       if (extra === undefined && publishedRun(task, algo, seed)) out.run2 = { task, algo, seed };
     }
   }
+  if (q.get("anc") === "1") out.ancestry = true;
   // the generation and the individual belong to the run of the link: without a valid run they
   // are dropped
-  if (!out.run && !out.local) return out;
+  if (!out.run && !out.local && out.url === undefined) return out;
   const gen = natural(q.get("gen"));
   if (gen !== null) out.gen = gen;
   // the selected individual: its generation (from 0) and its number in it (from 1)

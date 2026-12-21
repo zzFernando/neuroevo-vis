@@ -90,7 +90,7 @@ test("the figure names the run, the period, the generation and the legend, and i
       assert.ok(svg.includes(tl.windows.middle) && svg.includes(tl.windowHelp.span(...periodSpan(D.T - 1, "middle"))));
       assert.ok(svg.includes(tl.generation(3)));
       assert.ok(svg.includes(tl.sel.individual(1, 3)));
-      assert.ok(svg.includes(tl.legendFitGreen));
+      assert.ok(svg.includes(tl.legendFitTop));
       assert.ok(layout.notes.length >= 2);
       assert.ok(layout.height > layout.notesTop);
     }
@@ -175,4 +175,19 @@ test("flow highlights move forward along a pixel line", async () => {
   assert.deepEqual(calls[0], [100, 4]);   // highlight at d = 120, tail from d = 104
   assert.deepEqual(later[0], [6, 0]);     // after 1 s it is at d = 22, 22 px further along the line
   assert.deepEqual(later[1], [100, 26]);  // and the one ahead has left the corner
+});
+
+test("the ancestry line is drawn and noted in the figure only when on, selected and recorded", () => {
+  const D = structuredClone(fixture), N = D.N, g = D.T - 1;
+  D.parent = Array.from({ length: D.T * N }, (_, k) => (k < N ? -1 : k % N));
+  const base = { gen: g, color: "gen", win: "all", markers: "hex", flow: false, dark: false, bg: "#fbfaf7", sel: { g, i: 1 } };
+  const render = (o, run = D) => { const ctx = svgContext(600, 600); paintMap(ctx, 600, 600, run, o); return String(ctx); };
+  const off = render(base), on = render({ ...base, ancestry: true });
+  assert.notEqual(on, off);
+  assert.equal(render({ ...base, ancestry: true, sel: null }), render({ ...base, sel: null }));
+  const bare = structuredClone(fixture); delete bare.parent;
+  assert.equal(render({ ...base, ancestry: true }, bare), render(base, bare));
+  const spec = (o, run = D) => ({ D: run, o, t, runLabel: "run" });
+  assert.ok(figureLayout(spec({ ...base, ancestry: true })).notes.join(" ").includes("recorded ancestry"));
+  assert.ok(!figureLayout(spec(base)).notes.join(" ").includes("recorded ancestry"));
 });

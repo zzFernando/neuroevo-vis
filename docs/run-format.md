@@ -88,7 +88,10 @@ padding with copies of individuals would be read as real individuals.
 create each individual from one sampled parent (in the dissertation, SimpleGA with a
 crossover rate of 0). Distribution-based algorithms (OpenES, CMA-ES, sep-CMA-ES) have no
 recorded parent and leave the array out. The viewer shows the parent and lets the user
-select it; it does not draw lineages over the map, and the field does not use the array.
+select it. On request (off by default) it also draws the recorded ancestry of the selected
+individual as one thin line through the positions of its ancestors; this line is the recorded
+parentage of that individual only, and the streamlines remain a regional summary, not
+trajectories of individuals. The field does not use the array.
 
 Any other array is ignored with warning W3. The dissertation bundle contains such arrays,
 listed below.
@@ -410,6 +413,35 @@ for a network that the viewer renders: `<id>.w.bin` for `[2, 16, 1]`, `<id>.w8.b
 `[784, h, 10]`, and `<id>.data.json` or `<id>.mnist.bin` when a dataset of the matching kind
 is present (W4, W5). `parent` is written when the archive holds `parent_index`.
 
+### 3.2 Opening a built run
+
+Run `neuroevo-vis view DIR` with a build output directory containing one run JSON.
+The command serves the run and its declared side files on `127.0.0.1` using an available
+port. It prints the viewer address and opens it unless `--no-browser` is given.
+The default is the production viewer at `https://kavinsky.net/population-field`.
+The `#url=` fragment requires a viewer release that supports opening runs by address.
+Once such a release is on staging, use
+`--viewer https://kavinsky-net-staging.web.app/population-field` until production is updated.
+The option also accepts
+HTTPS addresses on the production, staging and pull request preview origins and HTTP
+addresses on `localhost` or `127.0.0.1` for `npm run dev` or `npm run preview`.
+
+Loopback loading was verified in Chromium. Browsers may request permission to reach a
+local address or block the request. Keep the server running while the files load.
+The viewer fetches the files from your machine and nothing is uploaded. Stop the server
+with Ctrl+C.
+
+For a run published independently, put the run JSON and its side files in the same
+directory and configure the host to allow cross-origin reads from the viewer origin
+using CORS. For example, open the viewer with the fragment
+`#url=https%3A%2F%2Fexample.org%2Fresults%2Frun.json&gen=12`.
+The address is percent-encoded as a fragment parameter. The viewer accepts HTTPS and
+HTTP on `localhost` or `127.0.0.1`. Requests omit credentials and require direct file
+addresses. The download limits are 16 MiB per file, with 128 MiB for the int8 weights.
+The viewer applies the same validation and feature detection as for files opened from
+disk. The run card shows the source address, and the copied link retains that address
+and the view parameters. A loopback link works on the machine serving the files.
+
 ## 4. Output: the run JSON
 
 The output is one JSON object per run, written compactly (`separators=(",", ":")`) to
@@ -551,6 +583,15 @@ least 1.
 proposes. The existing counts of `summary` remain those of `all`, so a 1.0.0 reader reads
 the same numbers as before. In `data-v2`, `moons_ga_42` has 18, 15 and 9 stable cells in
 the early, middle and late periods (17, 15 and 5 with the tiers of `data-v1`).
+
+**`neighbourhood_preservation`** is optional. It records `trustworthiness` and
+`continuity` in `[0, 1]`, the neighbourhood size `k` from `parameters.umap.n_neighbors`,
+the actual `sample_size` and the fixed `sample_seed` (42). The builder uses every point
+when `T × N ≤ 5000`. For larger runs, it selects 5000 generation-major indices without
+replacement using NumPy's `default_rng(sample_seed)` and sorts the indices before scoring.
+It omits the block when `2 × k ≥ sample_size`, since the normalization used by
+scikit-learn requires `k < sample_size / 2`. Earlier files remain valid without the
+block. See [Method, Section 2](method.md#2-pipeline) for interpretation.
 
 **`parameters`** records every pipeline parameter used. The dissertation default of each
 is listed; the tool uses these defaults unless the manifest overrides them.

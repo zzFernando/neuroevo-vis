@@ -16,7 +16,7 @@
     t, D, grouped = false, local = null, opening = false, openError = null, onopenfiles, oncloselocal,
     copy = true, oncopylink, copyMsg = "", linkedLocal = false, onexport, exportMsg = "",
     task = $bindable(), algo = $bindable(), seed = $bindable(),
-    color = $bindable(), win = $bindable(), markers = $bindable(), flow = $bindable(),
+    color = $bindable(), win = $bindable(), markers = $bindable(), flow = $bindable(), ancestry = $bindable(),
   } = $props();
 
   const moons = $derived(task === "moons");
@@ -49,10 +49,10 @@
 
 {#if grouped}<h2 class="group-head">{t.run}</h2>{/if}
 {#if local}
-  <section class="local-run rounded-xl p-3 text-sm space-y-1" style="background:var(--bg);border:1px solid var(--line)" aria-label={t.local.label}>
-    <div class="text-[11px] font-semibold uppercase tracking-wider muted">{t.local.label}</div>
+  <section class="local-run rounded-xl p-3 text-sm space-y-1" style="background:var(--bg);border:1px solid var(--line)" aria-label={local.url ? t.local.remote : t.local.label}>
+    <div class="text-[11px] font-semibold uppercase tracking-wider muted">{local.url ? t.local.remote : t.local.label}</div>
     <div class="font-medium break-words">{local.title}</div>
-    <div class="text-xs muted [overflow-wrap:anywhere]">{local.name} · {t.local.version(runVersion(local.data))}</div>
+    <div class="text-xs muted [overflow-wrap:anywhere]">{local.url ?? local.name} · {t.local.version(runVersion(local.data))}</div>
     {#each notes as n}<p class="text-xs muted">{n}</p>{/each}
     <button type="button" class="card w-full min-h-11 lg:min-h-9 px-3 py-1.5 mt-1 text-left" onclick={oncloselocal}>{t.local.close}</button>
   </section>
@@ -89,10 +89,18 @@
   <input type="checkbox" bind:checked={flow} class="peer sr-only" />
   <span class="track relative h-6 w-11 rounded-full transition" style="background:{flow ? 'var(--color-teal)' : 'var(--line)'}"><i class="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition" style="transform:translateX({flow ? 20 : 0}px)"></i></span>
 </label>
+{#if D?.parent}
+  <label class="switch flex items-center justify-between gap-3 text-sm font-medium cursor-pointer select-none">
+    <span>{t.ancestry}</span>
+    <input type="checkbox" bind:checked={ancestry} class="peer sr-only" />
+    <span class="track relative h-6 w-11 rounded-full transition" style="background:{ancestry ? 'var(--color-teal)' : 'var(--line)'}"><i class="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition" style="transform:translateX({ancestry ? 20 : 0}px)"></i></span>
+  </label>
+  <p class="text-xs muted leading-snug -mt-2">{t.ancestryHint}</p>
+{/if}
 
 <div class="copy-link space-y-1.5">
   {#if copy}<button type="button" class="card min-h-11 lg:min-h-9 px-3 py-1.5 text-sm" onclick={oncopylink}>{t.link.copy}</button>{/if}
-  {#if local}<p class="text-xs muted leading-snug">{t.link.localNote}</p>{/if}
+  {#if local && !local.url}<p class="text-xs muted leading-snug">{t.link.localNote}</p>{/if}
   {#if linkedLocal && !local}<p class="text-xs muted leading-snug">{t.link.linkedLocal}</p>{/if}
   {#if copy}<p class="text-xs leading-snug" role="status" aria-live="polite">{copyMsg}</p>{/if}
 </div>

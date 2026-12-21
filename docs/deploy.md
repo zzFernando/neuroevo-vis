@@ -103,7 +103,9 @@ checksum verified, and `WEIGHTS_BASE` as `VITE_WEIGHTS_BASE`. The files are serv
 the trailing-slash handling behave as in production. The viewer's HTML is the one
 exception: it is served with `no-cache`, because these environments are redeployed often; the root redirects to the viewer and
 every response carries `X-Robots-Tag: noindex`. The workflow comments the channel URL on
-the pull request; the channel expires seven days after the last deploy.
+the pull request; the channel expires seven days after the last deploy, and the cleanup job of
+the same workflow deletes it when the pull request is closed, because the site holds at most 50
+channels and a new pull request gets no preview once they are all in use.
 
 Pull requests from forks and from Dependabot receive no secrets and get no preview. Without
 the secret `FIREBASE_SERVICE_ACCOUNT_STAGING`, the workflow builds the site and ends with a

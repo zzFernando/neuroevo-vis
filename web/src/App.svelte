@@ -22,6 +22,8 @@
   import { figureLayout, paintFigure } from "./lib/figure.js";
   import { svgContext } from "./lib/svgctx.js";
   import schema from "../../src/neuroevo_vis/run.schema.json";
+  import { openRunUrl } from "./lib/runurl.js";
+
   const WB = import.meta.env.VITE_WEIGHTS_BASE || "weights/";
   // fetch that rejects on HTTP errors, so a missing file reaches .catch instead of being parsed
   const get = (url, opts) => fetch(url, opts).then((r) => { if (!r.ok) throw new Error(`${r.status} ${url}`); return r; });
@@ -40,7 +42,7 @@
   let runs, indexReady = $state(false);
   let linked = $state.raw(null), linkedLocal = $state(false);
   let task = $state(defaultRun.task), algo = $state(defaultRun.algo), seed = $state(defaultRun.seed);
-  let color = $state("gen"), win = $state("all"), markers = $state("hex"), flow = $state(true);
+  let color = $state("gen"), win = $state("all"), markers = $state("hex"), flow = $state(true), ancestry = $state(false);
   let gen = $state(0), playing = $state(false), speed = $state("1");
   let compare = $state(false);
   let taskB = $state("moons"), algoB = $state("openes"), seedB = $state("42");
@@ -61,11 +63,14 @@
   const runKey = $derived(local ? localKey : `${task}_${algo}_${seed}`);
   const mnistRun = $derived(local ? local.data.hid !== undefined : task.startsWith("mnist"));
   const features = $derived(D ? (local ? local.features : detectFeatures(D)) : null);
+  let openRequest;
   async function openFiles(list) {
     if (!list.length || opening) return;
+    const request = openRequest = new AbortController();
     opening = true; openError = null;
     let opened;
     try { opened = await openRunFiles(list, schema); } catch { opened = { error: { code: "read" } }; }
+    if (request.signal.aborted) return;
     opening = false;
     if (opened.error) {
       openError = opened.error;
@@ -74,11 +79,34 @@
     }
     playing = false;
     if (linked && !linked.local) linked = null;  // a link to a published run does not apply here
+    showOpened(opened);
+  }
+  function showOpened(opened) {
     localKey = `local${++localCount}`;
     local = opened;
     controlsOpen = false;
   }
-  function closeLocal() { local = null; openError = null; }
+  function closeLocal() {
+    openRequest?.abort();
+    opening = false;
+    linked = null;
+    local = null;
+    openError = null;
+  }
+  async function openAddress(view) {
+    const request = openRequest = new AbortController();
+    opening = true;
+    const opened = await openRunUrl(view.url, schema, request.signal).catch(() => ({ error: { code: "fetch" } }));
+    if (request.signal.aborted) return;
+    opening = false;
+    if (opened.error) {
+      openError = opened.error;
+      linked = null;
+      if (!wide) openControls();
+      return;
+    }
+    showOpened(opened);
+  }
   // drag and drop of files or a folder anywhere on the page
   let dragDepth = 0, dragging = $state(false);
   const carriesFiles = (e) => e.dataTransfer?.types?.includes("Files");
@@ -285,7 +313,7 @@
   // the run are applied. A link to a published run applies to the first run loaded, which is that
   // run; a link made with a run opened from disk waits for the first run opened from disk.
   function restoreLinked(run, fromDisk) {
-    if (!linked || !!linked.local !== fromDisk) return;
+    if (!linked || (linked.url !== undefined || !!linked.local) !== fromDisk) return;
     const fitRun = linked.run, fit = checkAgainstRun(linked, run);
     linked = null; linkedLocal = false;
     if (!fromDisk && !samePublishedRun(fitRun, run)) return;
@@ -307,11 +335,12 @@
   // browser that limits the rate of these calls is never reached; and not while part of the link
   // waits for its run, so that the link being opened stays in the address bar.
   const viewHash = $derived(encodeView({
+    url: local?.url,
     run: local ? null : { task, algo, seed },
     compare,
     run2: compare ? (localB ? null : { task: taskB, algo: algoB, seed: seedB }) : undefined,
     gen: D ? gen : undefined,
-    color, win, markers, flow, sel,
+    color, win, markers, flow, ancestry, sel,
   }));
   // while part of the link waits for its run, the link is the one in the address bar
   const linkUrl = () => { if (linked) return location.href; const u = new URL(location.href); u.hash = viewHash; return u.href; };
@@ -326,6 +355,9 @@
     return () => clearTimeout(id);
   });
   function applyHash() {
+    openRequest?.abort();
+    opening = false;
+    openError = null;
     const view = decodeView(location.hash, runs);
     playing = false;
     color = view.color ?? "gen";
@@ -334,9 +366,15 @@
     flow = view.flow ?? true;
     compare = !!view.compare;
     if (view.run2) { localB = null; ({ task: taskB, algo: algoB, seed: seedB } = view.run2); }
-    linked = view.local || view.run ? view : null;
+    ancestry = view.ancestry ?? false;
+    linked = view.url !== undefined || view.local || view.run ? view : null;
     linkedLocal = !!view.local && !local;
-    if (local && !view.run) {
+    if (view.url !== undefined) {
+      openAddress(view);
+      return;
+    }
+    if (local?.url && view.local) local = null;
+    if (local && !local.url && !view.run) {
       if (view.local) restoreLinked(local.data, true);
       return;
     }
@@ -364,6 +402,7 @@
     });
     return () => {
       request.abort();
+      openRequest?.abort();
       removeEventListener("hashchange", change);
     };
   });
@@ -375,7 +414,7 @@
     if (!linked) try { history.replaceState(history.state, "", url); } catch {}
     let copied = false;
     try { await navigator.clipboard.writeText(url); copied = true; } catch {}
-    copyMsg = copied ? (local ? t.link.copiedLocal : t.link.copied) : t.link.failed;
+    copyMsg = copied ? (local && !local.url ? t.link.copiedLocal : t.link.copied) : t.link.failed;
   }
   $effect(() => { viewHash; untrack(() => { if (copyMsg) copyMsg = ""; }); });
 
@@ -390,7 +429,7 @@
     try {
       let name, blob;
       const format = what.endsWith("Svg") ? "svg" : "png";
-      const o = { gen, color, win, markers, flow, dark, bg, sel };
+      const o = { gen, color, win, markers, flow, ancestry, dark, bg, sel };
       const runLabel = local ? `${local.title} (${stem})` : `${t.tasks[run.task] ?? run.task} · ${t.algos[run.algo] ?? run.algo} · ${t.seed} ${run.seed}`;
       const spec = { D: run, o, t, runLabel }, layout = figureLayout(spec);
       name = figureName(stem, win, gen, format);
@@ -419,7 +458,7 @@
   // each canvas is redrawn only when one of its own inputs changes
   function renderMap() {
     const run = D, canvas = mapEl;
-    const options = { gen, color, win, markers, flow, dark, bg, sel };
+    const options = { gen, color, win, markers, flow, ancestry, dark, bg, sel };
     if (run && canvas?.clientWidth) mapGeo = untrack(() => drawMap(canvas, run, options));
     flowCtl?.update();
   }
@@ -592,7 +631,7 @@
     {#if wide}
       <!-- sidebar: kept in view above the generation bar; it scrolls on its own when taller -->
       <aside class="sidebar card p-4 space-y-4 h-fit overflow-y-auto" aria-label={t.controls}>
-        <RunControls {t} {D} grouped {local} {opening} {openError} onopenfiles={openFiles} oncloselocal={closeLocal} copy={false} {linkedLocal} onexport={exportFile} {exportMsg} bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:flow />
+        <RunControls {t} {D} grouped {local} {opening} {openError} onopenfiles={openFiles} oncloselocal={closeLocal} copy={false} {linkedLocal} onexport={exportFile} {exportMsg} bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:flow bind:ancestry />
       </aside>
     {:else}
       <!-- below lg: a button that summarises the run and opens the controls in a sheet -->
@@ -602,7 +641,7 @@
       </button>
       <Sheet bind:open={controlsOpen} opener={controlsButton} title={t.controls} closeLabel={t.close} height="50dvh">
         <div class="space-y-5">
-          <RunControls {t} {D} {local} {opening} {openError} onopenfiles={openFiles} oncloselocal={closeLocal} oncopylink={copyLink} {copyMsg} {linkedLocal} onexport={exportFile} {exportMsg} bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:flow />
+          <RunControls {t} {D} {local} {opening} {openError} onopenfiles={openFiles} oncloselocal={closeLocal} oncopylink={copyLink} {copyMsg} {linkedLocal} onexport={exportFile} {exportMsg} bind:task bind:algo bind:seed bind:color bind:win bind:markers bind:flow bind:ancestry />
         </div>
       </Sheet>
     {/if}
