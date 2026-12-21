@@ -12,7 +12,6 @@ on:
 
 permissions:
   contents: write
-  actions: write  # to dispatch the PyPI workflow
 
 concurrency:
   group: promote
@@ -42,9 +41,6 @@ jobs:
           test "$(cat VERSION)" = "$TAG"
       - name: Mark it as the latest release
         run: gh release edit "$TAG" --prerelease=false --latest
-      - name: Publish the package to PyPI
-        # A workflow_dispatch is the one event that GITHUB_TOKEN may start; PyPI trusts pypi.yml only.
-        run: gh workflow run pypi.yml --ref main -f version="$TAG"
       # kavinsky.net is another repository, so its sync is dispatched with a fine-grained
       # token (Actions: write on kavinsky.net only). Without it, or if it has expired, the
       # daily sync of kavinsky.net deploys the latest release instead.
@@ -61,3 +57,12 @@ jobs:
           else
             echo "::warning::the dispatch failed (expired token?); kavinsky.net will deploy $TAG on its daily schedule"
           fi
+      # The final package is published after production serves the release: its view command
+      # opens the production viewer. pypi.yml (kind final) checks this before publishing.
+      - name: Next steps
+        run: |
+          {
+            echo "### $TAG promoted"
+            echo "1. Merge the pull request sync/population-field in zzFernando/kavinsky.net; its merge deploys production."
+            echo "2. When https://kavinsky.net/population-field/VERSION reads $TAG, run the PyPI workflow with version $TAG and kind final."
+          } >> "$GITHUB_STEP_SUMMARY"
