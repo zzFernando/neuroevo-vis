@@ -950,6 +950,33 @@ test("desktop: fragment navigation restores the view of an open local run", asyn
   }
 });
 
+test("desktop: About this run displays neighbourhood scores when available", async () => {
+  await withProfile(profiles[0], async (page) => {
+    await openViewer(page);
+    const about = page.locator("details").filter({ has: page.getByText("About this run", { exact: true }) });
+    await about.locator("summary").click();
+    assert.equal(await about.getByText(/Neighbourhood preservation/).count(), 0);
+
+    const fixture = JSON.parse(await readFile(new URL("synthetic_ga_0.json", localRun), "utf8"));
+    fixture.parameters.umap.n_neighbors = 2;
+    fixture.neighbourhood_preservation = {
+      trustworthiness: 0.8234, continuity: 0.9111, k: 2, sample_size: fixture.T * fixture.N, sample_seed: 42,
+    };
+    await page.locator('input[data-open="files"]').setInputFiles({
+      name: "projection.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(fixture)),
+    });
+    const scores = about.getByText(/Trustworthiness 0\.823 · Continuity 0\.911/);
+    await scores.waitFor({ state: "attached" });
+    await about.locator("summary").click();
+    await scores.waitFor();
+    await page.getByRole("button", { name: labels.language, exact: true }).click();
+    await page.getByText(T.pt.aboutRun.heading, { exact: true }).click();
+    await page.getByText(/Confiabilidade 0,823 · Continuidade 0,911/).waitFor();
+  });
+});
+
 test("desktop: the 1280px viewer matches the reference screenshot", {
   skip: process.platform !== "linux" && "The screenshot reference uses Ubuntu 24.04 fonts.",
 }, () => withProfile(profiles[0], async (page) => {

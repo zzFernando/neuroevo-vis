@@ -25,6 +25,25 @@ The input is the raw weights, with the Euclidean metric, `n_neighbors = 15`,
 projection is fitted to this run alone, and nothing in it relates the frame of one run to
 the frame of another.
 
+**Neighbourhood preservation.** The diagnostic compares Euclidean nearest-neighbour
+ranks in the raw weight vectors and in the joint UMAP coordinates before rounding.
+At neighbourhood size `k = n_neighbors`, trustworthiness penalizes neighbours
+introduced by the projection according to their ranks in weight space. Continuity
+penalizes weight-space neighbours lost in the projection according to their ranks
+in the projection. Both use the normalized rank penalty of
+[Venna and Kaski (2006)](https://doi.org/10.1016/j.neunet.2006.05.014).
+Continuity is computed by reversing the two inputs to scikit-learn's trustworthiness
+function. Both scores range from 0 to 1. A score of 1 indicates zero rank penalty in
+that direction, and the scores are not proportions of preserved neighbours. Tied
+distances follow scikit-learn's neighbour ordering.
+
+For runs larger than 5000 points, both scores rank neighbours within the same uniform
+sample of 5000 points without replacement. The sample is drawn after UMAP is fitted to
+the full run. The diagnostic uses Euclidean distance even if the manifest sets a
+different UMAP metric. It summarizes local agreement at the reported scale and can
+conceal variation across regions or generations. It provides no assessment of global
+geometry, stability across fits, the transport field or lineage.
+
 **Transport between consecutive generations.** For each transition `t`, which joins
 generations `t` and `t + 1`, the `N` points of the two generations are paired by uniform
 optimal transport in the map (`core.ot_pairs`): an assignment that minimises the sum of

@@ -4,6 +4,7 @@
   let { D, t, open = false } = $props();
 
   const run = $derived(D?.run);
+  const neighbourhood = $derived(D?.neighbourhood_preservation);
   const prov = $derived(D?.provenance);
   const algorithm = $derived(formatAlgorithm(run?.algorithm ?? D?.algo));
   const seed = $derived(run?.seed ?? D?.seed);
@@ -70,6 +71,13 @@
           </dd>
         {/if}
       </dl>
+
+      {#if neighbourhood}
+        <p>
+          {t.aboutRun.neighbourhood(neighbourhood)}
+          <span class="muted">{t.aboutRun.neighbourhoodLimits}</span>
+        </p>
+      {/if}
 
       {#if softwareEntries.length > 0}
         <div>
