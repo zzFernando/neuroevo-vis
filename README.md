@@ -158,3 +158,6 @@ mutation-diagnostic rule, the controls and the lineage comparison are not includ
 
 If you use neuroevo-vis, please cite it with the metadata in
 [CITATION.cff](https://github.com/zzFernando/neuroevo-vis/blob/main/CITATION.cff) (GitHub shows it under "Cite this repository").
+The recorded runs of the published viewer are available on Zenodo under CC BY 4.0, except the
+MNIST files, which remain under their original terms:
+[10.5281/zenodo.24443810](https://doi.org/10.5281/zenodo.24443810).
