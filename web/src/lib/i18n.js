@@ -152,8 +152,9 @@ export const T = {
       allDefaults: "Todos os parâmetros coincidem com os padrões.",
     },
     reading: "Como ler",
+    readingIntro: "As linhas de fluxo mostram, para cada região do mapa, para onde a população se moveu em média entre gerações.",
+    readingLimit: "Mapa de vento, não o caminho de cada rede.",
     read: [
-      "As linhas de fluxo mostram, para cada região do mapa, para onde a população se moveu em média entre gerações. É um mapa de vento, não o caminho de cada rede.",
       "As linhas não dizem quem é pai de quem: o pareamento entre gerações é por transporte ótimo no mapa 2D e não recupera a linhagem.",
       "O resultado depende da projeção UMAP e do custo usados; é um resumo retrospectivo, calculado depois da execução inteira.",
       "As linhas de fluxo são um resumo regional suavizado, desenhado só para apresentação. Uma região cruzada em sentidos opostos em momentos diferentes aparece com fluxo fraco na execução inteira; os períodos mostram isso.",
@@ -317,8 +318,9 @@ export const T = {
       allDefaults: "All parameters match the defaults.",
     },
     reading: "How to read it",
+    readingIntro: "The streamlines show, for each region of the map, where the population moved on average between generations.",
+    readingLimit: "A wind map, not the path of each network.",
     read: [
-      "The streamlines show, for each region of the map, where the population moved on average between generations. It is a wind map, not the path of each network.",
       "The streamlines do not say who descends from whom: pairing between generations is optimal transport in the 2D map and does not recover lineage.",
       "The result depends on the UMAP projection and cost used; it is a retrospective summary computed after the whole run.",
       "The streamlines are a smoothed regional summary, drawn for presentation only. A region crossed in opposite directions at different times shows a weak flow over the whole run; the periods show it.",
