@@ -156,8 +156,35 @@ mutation-diagnostic rule, the controls and the lineage comparison are not includ
 
 ## Citation
 
-If you use neuroevo-vis, please cite it with the metadata in
-[CITATION.cff](https://github.com/zzFernando/neuroevo-vis/blob/main/CITATION.cff) (GitHub shows it under "Cite this repository").
-The recorded runs of the published viewer are available on Zenodo under CC BY 4.0, except the
-MNIST files, which remain under their original terms:
-[10.5281/zenodo.24443810](https://doi.org/10.5281/zenodo.24443810).
+If you use neuroevo-vis, please cite it, with the version that you used
+(`pip show neuroevo-vis`):
+
+```bibtex
+@misc{neuroevovis,
+  author       = {da Silveira, Fernando Souza},
+  title        = {{neuroevo-vis}: interactive viewer of projected population redistribution fields for neuroevolution runs},
+  year         = {2026},
+  howpublished = {\url{https://github.com/zzFernando/neuroevo-vis}},
+  note         = {Version 1.0.80}
+}
+```
+
+If you use the recorded runs of the published viewer, please also cite the dataset on Zenodo.
+It is distributed under CC BY 4.0, except the MNIST files, which remain under their original
+terms.
+
+```bibtex
+@misc{neuroevovisdata,
+  author       = {da Silveira, Fernando Souza},
+  title        = {{Beyond Fitness Curves}: input runs and scaling embeddings for the {MSc} dissertation},
+  year         = {2026},
+  howpublished = {Zenodo, \url{https://doi.org/10.5281/zenodo.24443810}},
+  note         = {Data set, version v1},
+  doi          = {10.5281/zenodo.24443810}
+}
+```
+
+The same metadata for the software are in
+[CITATION.cff](https://github.com/zzFernando/neuroevo-vis/blob/main/CITATION.cff) (GitHub shows
+them under "Cite this repository"). The entries use `\url`, which needs the LaTeX package `url` or
+`hyperref`.
