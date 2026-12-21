@@ -1076,3 +1076,39 @@ test("desktop: a failed run B can be retried independently", () =>
     assert.equal(await page.getByRole("button", { name: labels.retry, exact: true }).count(), 0);
   }),
 );
+
+// Every canvas of the comparison keeps the bitmap at its CSS width times the device pixel ratio.
+async function checkCanvasWidths(page) {
+  await page.waitForFunction(() => [...document.querySelectorAll("main canvas")].every((c) => {
+    const dpr = window.devicePixelRatio, w = c.clientWidth;
+    return !w || Math.abs(c.width - Math.round(w * dpr)) <= 1;
+  }), null, { timeout });
+}
+
+test("desktop: run A canvases follow a resize after entering and after leaving comparison", () =>
+  withProfile({ options: { viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 } }, async (page) => {
+    await openLink(page, "moons_ga_42", "run=moons_ga_42&gen=41&ind=41.12");
+    await page.getByRole("button", { name: labels.compare.button, exact: true }).click();
+    await page.getByText(labels.compare.runB, { exact: false }).first().waitFor({ timeout });
+    await page.setViewportSize({ width: 1460, height: 900 });
+    await checkCanvasWidths(page);
+    await page.getByRole("button", { name: labels.compare.exit, exact: true }).click();
+    await page.getByRole("button", { name: labels.compare.button, exact: true }).waitFor({ timeout });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await checkCanvasWidths(page);
+  }),
+);
+
+for (const profile of profiles.filter((p) => p.options.hasTouch)) {
+  test(`${profile.name}: the detail sheet stays open for a selection in comparison mode`, () =>
+    withProfile(profile, async (page) => {
+      await openLink(page, "moons_ga_42", "run=moons_ga_42&gen=41&ind=41.12");
+      const sheet = page.getByRole("dialog", { name: labels.sel.individual(11, 41), exact: true });
+      await sheet.waitFor({ timeout });
+      await page.getByRole("button", { name: labels.compare.button, exact: true }).tap();
+      await page.getByText(labels.compare.runB, { exact: false }).first().waitFor({ timeout });
+      await sheet.waitFor({ timeout });
+      await sheet.getByRole("button", { name: labels.sel.expand, exact: true }).waitFor({ timeout });
+    }),
+  );
+}
