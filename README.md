@@ -90,7 +90,7 @@ dropped onto the viewer page, or opened from an address with `#url=`. The format
 recorded run is specified in [docs/run-format.md](https://github.com/zzFernando/neuroevo-vis/blob/main/docs/run-format.md), and
 `examples/make_example_run.py` writes a small synthetic run to try the commands on.
 
-For existing experiments, see the [evosax and EvoTorch recording tutorials](docs/recording-adapters.md).
+For existing experiments, see the [evosax and EvoTorch recording tutorials](https://github.com/zzFernando/neuroevo-vis/blob/main/docs/recording-adapters.md).
 
 ## Features
 
