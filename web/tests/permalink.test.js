@@ -94,3 +94,13 @@ test("the generation and the individual are checked against the loaded run", () 
   assert.deepEqual(checkAgainstRun({ sel: { g: 0, i: 5 } }, run), {});
   assert.deepEqual(checkAgainstRun({}, run), {});
 });
+
+test("the ancestry toggle round-trips through the fragment and is left out when off", () => {
+  const s = { run: { task: "moons", algo: "ga", seed: "42" }, gen: 5, color: "gen", win: "all", markers: "hex", flow: true, sel: { g: 5, i: 2 } };
+  assert.ok(!encodeView(s).includes("anc"));
+  const on = encodeView({ ...s, ancestry: true });
+  assert.ok(on.includes("anc=1"));
+  assert.equal(decodeView(on).ancestry, true);
+  assert.equal(decodeView(encodeView(s)).ancestry, undefined);
+  assert.equal(decodeView("run=moons_ga_42&anc=yes").ancestry, undefined);
+});

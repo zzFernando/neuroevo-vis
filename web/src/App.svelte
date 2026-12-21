@@ -277,7 +277,7 @@
   // waits for its run, so that the link being opened stays in the address bar.
   const viewHash = $derived(encodeView({
     run: local ? null : { task, algo, seed }, gen: D ? gen : undefined,
-    color, win, markers, flow, sel,
+    color, win, markers, flow, ancestry, sel,
   }));
   // while part of the link waits for its run, the link is the one in the address bar
   const linkUrl = () => { if (linked) return location.href; const u = new URL(location.href); u.hash = viewHash; return u.href; };
@@ -298,6 +298,7 @@
     win = view.win ?? "all";
     markers = view.markers ?? "hex";
     flow = view.flow ?? true;
+    ancestry = view.ancestry ?? false;
     linked = view.local || view.run ? view : null;
     linkedLocal = !!view.local && !local;
     if (local && !view.run) {
