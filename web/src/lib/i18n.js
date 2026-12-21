@@ -11,7 +11,7 @@ export const T = {
     algoNote: "A mutação baixa e alta existe só para Make Moons; o CMA-ES completo não coube no MNIST h16.",
     colors: { gen: "Geração", fit: "Fitness" },
     canvasText: {
-      map: "Mapa conjunto das execuções, desenhado em canvas. A descrição textual segue a geração escolhida.",
+      map: "Mapa conjunto da execução, desenhado em canvas. A descrição textual segue a geração escolhida.",
       mapText: (run, g, last, n, sel) => `${run}. Geração ${g} de ${last}, ${n} indivíduos na geração. ${sel ? `Indivíduo selecionado: nº ${sel.i + 1} da geração ${sel.g}.` : "Nenhum indivíduo selecionado."} O mapa é um resumo regional sob uma projeção e um custo; as setas não são trajetórias de indivíduos.`,
       curve: "Curva de fitness ao longo das gerações, desenhada em canvas. Clique ou arraste para escolher a geração.",
       curveText: (g, best, mean) => `Geração ${g}: melhor fitness ${String(best).replace(".", ",")}, fitness média ${String(mean).replace(".", ",")}.`,
