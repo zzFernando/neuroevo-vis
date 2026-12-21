@@ -5,10 +5,21 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "neuroevo-vis"
 dynamic = ["version"]  # from the v* tags (setuptools-scm)
-description = "Population field of a recorded neuroevolution run: validate a run and build the JSON the viewer reads"
+description = "See how a neuroevolution population moves through weight space: record a run, compute its population redistribution field and explore it in the browser"
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11,<3.13"
+authors = [{ name = "Fernando Souza da Silveira" }]
+keywords = ["neuroevolution", "evolutionary algorithms", "visualization", "weight space", "optimal transport", "UMAP"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Scientific/Engineering :: Visualization",
+]
 # The versions of pixi.toml, under which the published data were computed.
 dependencies = [
     "numpy==1.26.4",
@@ -23,7 +34,10 @@ dependencies = [
 dev = ["pytest>=8", "ruff>=0.6"]
 
 [project.urls]
+Homepage = "https://kavinsky.net/population-field"
 Repository = "https://github.com/zzFernando/neuroevo-vis"
+Documentation = "https://github.com/zzFernando/neuroevo-vis/blob/main/docs/method.md"
+Issues = "https://github.com/zzFernando/neuroevo-vis/issues"
 
 [project.scripts]
 neuroevo-vis = "neuroevo_vis.cli:main"
