@@ -24,18 +24,10 @@
   import { figureLayout, paintFigure } from "./lib/figure.js";
   import { svgContext } from "./lib/svgctx.js";
   import schema from "../../src/neuroevo_vis/run.schema.json";
+  import { createRunResource, get } from "./lib/runResource.svelte.js";
   import { openRunUrl } from "./lib/runurl.js";
 
   const WB = import.meta.env.VITE_WEIGHTS_BASE || "weights/";
-  // fetch that rejects on HTTP errors, so a missing file reaches .catch instead of being parsed
-  const get = (url, opts) => fetch(url, opts).then((r) => { if (!r.ok) throw new Error(`${r.status} ${url}`); return r; });
-  async function fetchPublishedRun(id, signal) {
-    const response = await get(`data/${id}.json`, { signal });
-    const run = await response.json();
-    if (`${run.task}_${run.algo}_${run.seed}` !== id) throw new Error("run identity mismatch");
-    return run;
-  }
-
   function initialLanguage() {
     try {
       const saved = localStorage.lang;
@@ -54,11 +46,9 @@
   let gen = $state(0), playing = $state(false), speed = $state("1");
   let compare = $state(false);
   let taskB = $state("moons"), algoB = $state("openes"), seedB = $state("42");
-  let DB = $state(null), statusB = $state("idle"), retryB = $state(0);
   let localB = $state.raw(null), openingB = $state(false), openErrorB = $state(null);
   let mapElB = $state(), flowElB = $state(), curveElB = $state();
   let mapGeoB = null, curveGeoB = null, flowCtlB = null;
-  let committed = $state.raw(null), status = $state("loading"), retry = $state(0);
   let sel = $state(null), wbuf = $state(null), dataset = $state(null), mapGeo = null, curveGeo = null, wmn = $state(null), wmnFor = $state(""), wfail = $state(false);
   // dfail: the 2D dataset could not be read or is malformed; only the decision map is then hidden
   let dfail = $state(false);
@@ -69,7 +59,23 @@
   let localMnist = null;  // the MNIST subset of the local run, read once
   let local = $state.raw(null), opening = $state(false), openError = $state(null), localCount = 0, localKey = $state("");
   const runKey = $derived(local ? localKey : `${task}_${algo}_${seed}`);
-  const D = $derived(status === "ok" && committed?.key === runKey ? committed.data : null);
+  const primary = createRunResource({
+    source: () => ({ key: runKey, local, ready: indexReady }),
+    initialStatus: "loading",
+    onChange() {
+      sel = null; wbuf = null; dataset = null; wmn = null; wfail = false; dfail = false;
+    },
+    onLoad() { playing = false; },
+    onCommit(data, fromDisk, previous) {
+      gen = previous ? Math.min(gen, data.T - 1) : data.T - 1;
+      restoreLinked(data, fromDisk);
+    },
+  });
+  const secondary = createRunResource({
+    source: () => ({ key: localB ?? `${taskB}_${algoB}_${seedB}`, local: localB, ready: indexReady, active: compare }),
+  });
+  const D = $derived(primary.data), DB = $derived(secondary.data);
+  const status = $derived(primary.status), statusB = $derived(secondary.status);
   const mnistRun = $derived(D?.hid !== undefined);
   const features = $derived(D ? (local ? local.features : detectFeatures(D)) : null);
   let openRequest;
@@ -177,7 +183,7 @@
   let flowCtl = null;
   const t = $derived(T[lang]);
   const moons = $derived(task === "moons");
-  const lastGen = $derived(committed ? committed.data.T - 1 : 0);
+  const lastGen = $derived(primary.committed ? primary.committed.data.T - 1 : 0);
   const genB = $derived(DB ? (D && D.T > 1 ? Math.min(DB.T - 1, Math.max(0, Math.round((gen / (D.T - 1)) * (DB.T - 1)))) : 0) : 0);
   const lastGenB = $derived(DB ? DB.T - 1 : 0);
 
@@ -225,28 +231,11 @@
     if (runs?.has(`${taskB}_${algoB}_${seedB}`)) return;
     if ((taskB !== "moons" && algoB.startsWith("ga-")) || (taskB === "mnist" && algoB === "cma")) algoB = "ga";
   });
-  $effect(() => {
-    if (!compare) return;
-    if (localB) { DB = localB.data; statusB = "ok"; return; }
-    if (!indexReady) return;
-    const id = `${taskB}_${algoB}_${seedB}`;
-    retryB;
-    DB = null;
-    statusB = "loading";
-    const request = new AbortController(), { signal } = request;
-    fetchPublishedRun(id, signal).then((d) => {
-      if (!signal.aborted) { DB = d; statusB = "ok"; }
-    }).catch(() => { if (!signal.aborted) statusB = "error"; });
-    return () => request.abort();
-  });
-
-  $effect(() => { runKey; sel = null; wbuf = null; dataset = null; wmn = null; wfail = false; dfail = false; });  // a new run clears the selection
-
   // weights (int16) and dataset are fetched only when an individual is selected
   $effect(() => {
     if (!sel || !D || mnistRun) return;  // MNIST is handled below
     if (local) return readLocalSideFiles();
-    const run = D, id = committed.key, did = `${run.task}_${run.seed}`;
+    const run = D, id = runKey, did = `${run.task}_${run.seed}`;
     let live = true; wfail = false; dfail = false;
     const fail = () => { if (live) wfail = true; };
     (wcache.has(id) ? Promise.resolve(wcache.get(id)) : get(`data/${id}.w.bin`).then((r) => r.arrayBuffer()).then((b) => {
@@ -285,7 +274,7 @@
   $effect(() => {
     if (!sel || !mnistRun || !D || !D.wq) return;
     if (local && !local.features.mnist.on) return;
-    const run = D, id = committed.key, d = run.hid * 794, k = sel.g * run.N + sel.i, off = k * d, own = `${id}/${sel.g}/${sel.i}`;
+    const run = D, id = runKey, d = run.hid * 794, k = sel.g * run.N + sel.i, off = k * d, own = `${id}/${sel.g}/${sel.i}`;
     const weightsRequest = new AbortController();
     let live = true; wmn = null; wfail = false;
     const keep = (b) => { if (live) { wmn = dequantize(new Int8Array(b), [run.wq[2 * k], run.wq[2 * k + 1]], run.hid); wmnFor = own; } };
@@ -324,31 +313,6 @@
     const o = (sel.g * D.N + sel.i) * WEIGHTS_2D_COUNT, out = new Float64Array(WEIGHTS_2D_COUNT);
     for (let q = 0; q < WEIGHTS_2D_COUNT; q++) out[q] = wbuf[o + q] * D.wscale;
     return out;
-  });
-
-  function commitRun(key, data, fromDisk) {
-    gen = committed ? Math.min(gen, data.T - 1) : data.T - 1;
-    committed = { key, data };
-    status = "ok";
-    restoreLinked(data, fromDisk);
-  }
-
-  $effect(() => {
-    const id = runKey;
-    if (local) {
-      const data = local.data;
-      untrack(() => commitRun(id, data, true));
-      return;
-    }
-    if (!indexReady) return;
-    retry;
-    status = "loading";
-    playing = false;
-    const request = new AbortController(), { signal } = request;
-    fetchPublishedRun(id, signal).then((d) => {
-      if (!signal.aborted) commitRun(id, d, false);
-    }).catch(() => { if (!signal.aborted) status = "error"; });
-    return () => request.abort();
   });
 
   // The generation and individual of the link, once its run is loaded: only those that fit
@@ -757,7 +721,7 @@
               <span class="text-xs muted tabular-nums">{t.compare.genLabel(gen, lastGen)}</span>
             </div>
             <div class="relative [&>section]:h-full">
-              {@render runOverlay(status, () => retry++)}
+              {@render runOverlay(status, primary.retry)}
               <MapCard {t} {D} {gen} {color} flowShown={flow && markers === "hex"} {lastGen} bind:mapEl bind:flowEl bind:pickNo onmapclick={onMapClick} onpickindex={pickIndex} onpickextreme={pickExtreme} />
             </div>
             <PlayerCard {t} bind:speed bind:curveEl disabled={!D} onseek={seekCurve} />
@@ -792,7 +756,7 @@
               {/if}
             </div>
             <div class="relative [&>section]:h-full">
-              {@render runOverlay(statusB, () => retryB++)}
+              {@render runOverlay(statusB, secondary.retry)}
               <MapCard {t} D={DB} gen={genB} {color} flowShown={flow && markers === "hex"} lastGen={lastGenB} pick={false} bind:mapEl={mapElB} bind:flowEl={flowElB} pickNo={1} onmapclick={() => {}} onpickindex={(e) => e.preventDefault()} onpickextreme={() => {}} />
             </div>
             <PlayerCard {t} bind:speed bind:curveEl={curveElB} disabled={!D || !DB} hideCurve={!DB} onseek={seekCurveB} />
@@ -801,7 +765,7 @@
       {:else}
       <!-- the joint map -->
       <div class="relative">
-        {@render runOverlay(status, () => retry++)}
+        {@render runOverlay(status, primary.retry)}
         <div class="view contents">
           <MapCard {t} {D} {gen} {color} flowShown={flow && markers === "hex"} {lastGen} bind:mapEl bind:flowEl bind:pickNo onmapclick={onMapClick} onpickindex={pickIndex} onpickextreme={pickExtreme} />
         </div>
