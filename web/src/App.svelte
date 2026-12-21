@@ -543,7 +543,7 @@
 
 {#snippet mainRun(comparison)}
   <RunPanel {t} {D} {gen} {lastGen} {status} {color} {win} {markers} {flow} {ancestry} {dark} {bg} {sel}
-    {comparison} bind:this={primaryPanel} bind:speed bind:pickNo onretry={primary.retry} onseek={(g) => (gen = g)}
+    {comparison} runLabel={runName + runSettings} bind:this={primaryPanel} bind:speed bind:pickNo onretry={primary.retry} onseek={(g) => (gen = g)}
     onpick={pick} onpickindex={pickIndex} onpickextreme={pickExtreme}>
     {#snippet between()}
       {#if !comparison && D && !sel && !wide}
@@ -641,7 +641,7 @@
               {/if}
             </div>
             <RunPanel {t} D={DB} gen={genB} lastGen={lastGenB} status={statusB} {color} {win} {markers}
-              {flow} {dark} {bg} comparison disabled={!D || !DB} bind:speed onretry={secondary.retry} onseek={seekComparison} />
+              {flow} {dark} {bg} comparison runLabel={`${t.compare.runB}: ${t.tasks[taskB] ?? taskB} · ${t.algos[algoB] ?? algoB} · ${t.seed} ${seedB}`} disabled={!D || !DB} bind:speed onretry={secondary.retry} onseek={seekComparison} />
           </div>
         </div>
       {:else}

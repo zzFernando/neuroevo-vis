@@ -8,7 +8,7 @@
   import PlayerCard from "./PlayerCard.svelte";
 
   let {
-    t, D, gen, lastGen, status, color, win, markers, flow, ancestry = false, dark, bg, sel = null,
+    t, D, gen, lastGen, runLabel, status, color, win, markers, flow, ancestry = false, dark, bg, sel = null,
     comparison = false, disabled = !D, onretry, onseek, onpick, onpickindex, onpickextreme,
     speed = $bindable(), pickNo = $bindable(1), between,
   } = $props();
@@ -102,13 +102,13 @@
   <div class="absolute inset-0 z-10 grid content-center justify-items-center gap-2 rounded-2xl text-sm
     {status === 'ok' ? 'pointer-events-none' : ''}"
     style:background={status === "ok" ? null : "color-mix(in srgb,var(--bg) 70%,transparent)"}>
-    <div role="status" class="muted">{status === "error" ? t.error : status === "ok" ? "" : t.loading}</div>
+    <div role="status" aria-live="polite" class={status === "ok" ? "sr-only" : "muted"}>{status === "error" ? t.error : status === "ok" ? t.loaded : t.loading}</div>
     {#if status === "error"}
       <button type="button" class="card px-4 min-h-11" onclick={onretry}>{t.retry}</button>
     {/if}
   </div>
   {#snippet map()}
-    <MapCard {t} {D} {gen} {color} flowShown={flow && markers === "hex"} {lastGen} pick={!!onpick}
+    <MapCard {t} {D} {gen} {color} flowShown={flow && markers === "hex"} {lastGen} {runLabel} {sel} pick={!!onpick}
       bind:mapEl bind:flowEl bind:pickNo onmapclick={onMapClick} {onpickindex} {onpickextreme} />
   {/snippet}
   {#if comparison}
@@ -119,4 +119,4 @@
 </div>
 
 {@render between?.()}
-<PlayerCard {t} bind:speed bind:curveEl {disabled} hideCurve={!D} onseek={seekCurve} />
+<PlayerCard {t} {D} {gen} bind:speed bind:curveEl {disabled} hideCurve={!D} onseek={seekCurve} />

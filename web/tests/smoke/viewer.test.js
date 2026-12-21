@@ -1069,6 +1069,26 @@ test("desktop: choosing CMA-ES and then MNIST falls back to SimpleGA for run A",
   }),
 );
 
+test("desktop: the canvases have accessible names and their hidden text follows the generation", () =>
+  withProfile({ options: { viewport: { width: 1280, height: 900 } } }, async (page) => {
+    await openViewer(page);
+    const curve = page.getByRole("img", { name: labels.canvasText.curve });
+    const map = page.getByRole("img", { name: labels.canvasText.map });
+    await curve.waitFor({ state: "attached", timeout });
+    await map.waitFor({ state: "attached", timeout });
+    const read = (loc) => loc.evaluate((el) => document.getElementById(el.getAttribute("aria-describedby")).textContent);
+    const slider = page.getByRole("slider", { name: labels.generationLabel });
+    await slider.fill("3");
+    await page.waitForFunction(() => document.querySelector('canvas[aria-describedby$="-curve"]') && /\b3\b/.test(document.getElementById(document.querySelector('canvas[aria-describedby$="-curve"]').getAttribute("aria-describedby")).textContent), null, { timeout });
+    const first = await read(curve), firstMap = await read(map);
+    assert.match(firstMap, /\b3\b/);
+    await slider.fill("5");
+    await page.waitForFunction((was) => document.getElementById(document.querySelector('canvas[aria-describedby$="-curve"]').getAttribute("aria-describedby")).textContent !== was, first, { timeout });
+    assert.notEqual(await read(map), firstMap);
+    assert.equal(await page.getByRole("status").first().count(), 1);
+  }),
+);
+
 test("desktop: a failed run A clears selection and can be retried", () =>
   withProfile(profiles[0], async (page) => {
     await openViewer(page);
