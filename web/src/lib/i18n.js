@@ -67,6 +67,12 @@ export const T = {
         parse: (name) => `${name} não pôde ser lido como JSON.`,
         read: "Os arquivos escolhidos não puderam ser lidos.",
       },
+      permalink: {
+        runNotFound: (requested, shown) => `Execução ${requested} não encontrada; exibindo ${shown}.`,
+        genNotFound: (gen, shown) => `Geração ${gen} não existe; exibindo ${shown}.`,
+        indNotFound: (ind) => `Indivíduo ${ind} não existe.`,
+        dismiss: "Dispensar",
+      },
       features: { network: "Rede", decision: "Mapa de decisão", mnist: "Avaliação MNIST" },
       hiddenFile: (feature, files) => `${feature}: indisponível sem ${files.length > 1 ? "os arquivos" : "o arquivo"} ${files.join(", ")}.`,
       hiddenBlock: {
@@ -231,6 +237,12 @@ export const T = {
         several: (names) => `There are ${names.length} run JSON files among the files (${names.join(", ")}). Choose one of them with its side files.`,
         parse: (name) => `${name} could not be read as JSON.`,
         read: "The selected files could not be read.",
+      },
+      permalink: {
+        runNotFound: (requested, shown) => `Run ${requested} was not found; showing ${shown}.`,
+        genNotFound: (gen, shown) => `Generation ${gen} does not exist; showing ${shown}.`,
+        indNotFound: (ind) => `Individual ${ind} does not exist.`,
+        dismiss: "Dismiss",
       },
       features: { network: "Network", decision: "Decision map", mnist: "MNIST evaluation" },
       hiddenFile: (feature, files) => `${feature}: unavailable without ${files.length > 1 ? "the files" : "the file"} ${files.join(", ")}.`,

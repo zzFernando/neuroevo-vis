@@ -1076,3 +1076,29 @@ test("desktop: a failed run B can be retried independently", () =>
     assert.equal(await page.getByRole("button", { name: labels.retry, exact: true }).count(), 0);
   }),
 );
+
+test("desktop: an unknown run id in the permalink shows a dismissible notice near the map", () =>
+  withProfile(profiles[0], async (page) => {
+    await openViewer(page);
+    await page.evaluate(() => { location.hash = "#run=nonexistent_run&gen=999&ind=1.1"; });
+    const notice = page.locator("main").getByRole("status").filter({ hasText: "nonexistent_run" });
+    await notice.waitFor();
+    await notice.getByRole("button", { name: labels.local.permalink.dismiss, exact: true }).click();
+    assert.equal(await notice.count(), 0);
+  }),
+);
+
+test("desktop: a malformed JSON file shows an alert near the map naming the file and cause", () =>
+  withProfile(profiles[0], async (page) => {
+    await openViewer(page);
+    await page.locator('input[data-open="files"]').setInputFiles({
+      name: "broken.json",
+      mimeType: "application/json",
+      buffer: Buffer.from("{not valid json"),
+    });
+    const alert = page.locator("main").getByRole("alert").filter({ hasText: labels.local.errors.parse("broken.json") });
+    await alert.waitFor();
+    await alert.getByRole("button", { name: labels.local.permalink.dismiss, exact: true }).click();
+    assert.equal(await alert.count(), 0);
+  }),
+);
