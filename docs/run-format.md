@@ -413,6 +413,35 @@ for a network that the viewer renders: `<id>.w.bin` for `[2, 16, 1]`, `<id>.w8.b
 `[784, h, 10]`, and `<id>.data.json` or `<id>.mnist.bin` when a dataset of the matching kind
 is present (W4, W5). `parent` is written when the archive holds `parent_index`.
 
+### 3.2 Opening a built run
+
+Run `neuroevo-vis view DIR` with a build output directory containing one run JSON.
+The command serves the run and its declared side files on `127.0.0.1` using an available
+port. It prints the viewer address and opens it unless `--no-browser` is given.
+The default is the production viewer at `https://kavinsky.net/population-field`.
+The `#url=` fragment requires a viewer release that supports opening runs by address.
+Once such a release is on staging, use
+`--viewer https://kavinsky-net-staging.web.app/population-field` until production is updated.
+The option also accepts
+HTTPS addresses on the production, staging and pull request preview origins and HTTP
+addresses on `localhost` or `127.0.0.1` for `npm run dev` or `npm run preview`.
+
+Loopback loading was verified in Chromium. Browsers may request permission to reach a
+local address or block the request. Keep the server running while the files load.
+The viewer fetches the files from your machine and nothing is uploaded. Stop the server
+with Ctrl+C.
+
+For a run published independently, put the run JSON and its side files in the same
+directory and configure the host to allow cross-origin reads from the viewer origin
+using CORS. For example, open the viewer with the fragment
+`#url=https%3A%2F%2Fexample.org%2Fresults%2Frun.json&gen=12`.
+The address is percent-encoded as a fragment parameter. The viewer accepts HTTPS and
+HTTP on `localhost` or `127.0.0.1`. Requests omit credentials and require direct file
+addresses. The download limits are 16 MiB per file, with 128 MiB for the int8 weights.
+The viewer applies the same validation and feature detection as for files opened from
+disk. The run card shows the source address, and the copied link retains that address
+and the view parameters. A loopback link works on the machine serving the files.
+
 ## 4. Output: the run JSON
 
 The output is one JSON object per run, written compactly (`separators=(",", ":")`) to

@@ -1,7 +1,9 @@
-"""neuroevo-vis: validate a recorded run and build the run JSON that the viewer reads.
+"""neuroevo-vis: validate, build and view a recorded run.
 
     neuroevo-vis validate RUN          # RUN is a run.json manifest or the folder that holds it
     neuroevo-vis build RUN --out DIR   # writes DIR/<id>.json and its side files
+
+    neuroevo-vis view DIR [--viewer URL]  # serves the built output on loopback
 
 The input format, the validation rules V1 to V23 and W1 to W6, the output format (version
 1.1.0) and its invariants are specified in docs/run-format.md. The field is computed with
@@ -21,7 +23,7 @@ from pathlib import Path
 
 import numpy as np
 
-from neuroevo_vis import core, export
+from neuroevo_vis import core, export, view
 
 SCHEMA = "run.schema.json"  # package data of neuroevo_vis
 ID_PATTERN = r"^[a-z0-9][a-z0-9_-]{0,63}$"
@@ -681,7 +683,19 @@ def main(argv=None):
     b.add_argument("run", type=Path, help="run.json manifest, or the folder that holds it")
     b.add_argument("--data-dir", type=Path, help="folder of the files the manifest names (default: its own folder)")
     b.add_argument("--out", type=Path, required=True, help="output folder of <id>.json and its side files")
+    v = sub.add_parser("view", help="serve a built run on loopback and open the viewer")
+    v.add_argument("directory", type=Path, help="output folder of neuroevo-vis build")
+    v.add_argument("--viewer", metavar="URL", default=view.VIEWER, help="viewer address (default: %(default)s)")
+    v.add_argument("--no-browser", action="store_true", help="print the viewer address without opening it")
     args = ap.parse_args(argv)
+
+    if args.command == "view":
+        try:
+            view.view(args.directory, args.no_browser, args.viewer)
+        except (OSError, ValueError) as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
+        return 0
 
     checked = validate(args.run, args.data_dir)
     _report(checked, sys.stderr)
