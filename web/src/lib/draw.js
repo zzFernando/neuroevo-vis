@@ -43,8 +43,8 @@ export const MARKER_FRAC = 0.0105;
 export function markerRadius(m, b, w, h, hexMode, frac = MARKER_FRAC) {
   return hexMode ? Math.max(1.6, frac * Math.max(b.x1 - b.x0, b.y1 - b.y0) * m.s * 0.58) : Math.max(1.6, Math.min(w, h) / 220);
 }
-// How far the selection ring reaches from a marker centre: radius 1.4 rad + 5 px, plus half its 3 px stroke.
-export const ringReach = (rad) => rad * 1.4 + 5 + 1.5;
+// How far the selection ring reaches from a marker centre: radius 1.4 rad + 5 px, plus half the 7 px stroke of its halo.
+export const ringReach = (rad) => rad * 1.4 + 5 + 3.5;
 // Inner margin of the joint map. From lg up it is 18 px. Below lg (a phone or a tablet, where the
 // canvas runs edge to edge) it is the smallest margin that keeps the selection ring inside the
 // canvas, plus 1 px: the marker radius is at most 0.0061 times the longer side in both marker modes
@@ -219,22 +219,43 @@ export function paintMap(ctx, w, h, D, o, pad = 18, layers = null) {
   }
   ctx.strokeStyle = o.dark ? "#ffffff" : "#14130f"; ctx.lineWidth = 1.3;
   for (let i = 0; i < N; i++) { ctx.beginPath(); ctx.arc(m.X(P[(g * N + i) * 2]), m.Y(P[(g * N + i) * 2 + 1]), rad * 1.4, 0, 7); ctx.stroke(); }
+  const ACCENT = o.dark ? "#ff4fa3" : "#d6106f", halo = o.dark ? "#14130f" : "#ffffff";
   if (o.ancestry && o.sel && D.parent) {
-    // the recorded ancestry of the selected individual: one thin line through the positions of its ancestors, drawn above the markers and the streamlines
+    // the recorded ancestry of the selected individual: one line through the positions of its ancestors, in the accent colour over a contrasting halo,
+    // drawn above the markers and the streamlines; arrowheads point from each ancestor to its descendant and the earliest recorded ancestor is a hollow dot
     const chain = ancestryChain(D.parent, N, o.sel), at = (c) => [m.X(P[(c.g * N + c.i) * 2]), m.Y(P[(c.g * N + c.i) * 2 + 1])];
-    const ink = o.dark ? "#ffffff" : "#14130f";
-    ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = ink; ctx.globalAlpha = 0.75; ctx.lineWidth = 1;
-    ctx.beginPath();
-    chain.forEach((c, q) => { const [x, y] = at(c); if (q) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
-    ctx.stroke();
-    ctx.globalAlpha = 0.45; ctx.fillStyle = ink;
-    for (const c of chain.slice(1)) { const [x, y] = at(c); ctx.beginPath(); ctx.arc(x, y, Math.max(2, rad * 0.9), 0, 7); ctx.fill(); }
+    const pts = chain.map(at);
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    const trace = () => { ctx.beginPath(); pts.forEach(([x, y], q) => { if (q) ctx.lineTo(x, y); else ctx.moveTo(x, y); }); ctx.stroke(); };
+    ctx.strokeStyle = halo; ctx.globalAlpha = 0.85; ctx.lineWidth = 5.5; trace();
+    ctx.strokeStyle = ACCENT; ctx.globalAlpha = 1; ctx.lineWidth = 2.4; trace();
+    const dot = Math.max(2.6, rad * 1.1);
+    for (const [x, y] of pts.slice(1)) {
+      ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(x, y, dot + 1.6, 0, 7); ctx.fill();
+      ctx.fillStyle = ACCENT; ctx.beginPath(); ctx.arc(x, y, dot, 0, 7); ctx.fill();
+    }
+    const arrow = (x0, y0, x1, y1) => {
+      const len = Math.hypot(x1 - x0, y1 - y0);
+      if (len < 16) return;
+      const ux = (x1 - x0) / len, uy = (y1 - y0) / len, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, L = 6.5, Wd = 4.2;
+      const tri = () => { ctx.beginPath(); ctx.moveTo(cx + ux * L, cy + uy * L); ctx.lineTo(cx - ux * L * 0.6 - uy * Wd, cy - uy * L * 0.6 + ux * Wd); ctx.lineTo(cx - ux * L * 0.6 + uy * Wd, cy - uy * L * 0.6 - ux * Wd); ctx.closePath(); };
+      ctx.strokeStyle = halo; ctx.lineWidth = 2.6; tri(); ctx.stroke();
+      ctx.fillStyle = ACCENT; tri(); ctx.fill();
+    };
+    for (let q = 0; q + 1 < pts.length; q++) arrow(pts[q + 1][0], pts[q + 1][1], pts[q][0], pts[q][1]);
+    if (pts.length > 1) {
+      const [x, y] = pts[pts.length - 1];
+      ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(x, y, dot * 0.55, 0, 7); ctx.fill();
+    }
     ctx.globalAlpha = 1;
   }
   if (o.sel) {
-    const x = m.X(P[(o.sel.g * N + o.sel.i) * 2]), y = m.Y(P[(o.sel.g * N + o.sel.i) * 2 + 1]);
-    ctx.strokeStyle = "#e76f51"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, rad * 1.4 + 5, 0, 7); ctx.stroke();
-    ctx.fillStyle = "#e76f51"; ctx.beginPath(); ctx.arc(x, y, rad * 1.1, 0, 7); ctx.fill();
+    // the selected individual: a heavy accent ring between two contrasting halos, and a filled core with its own outline
+    const x = m.X(P[(o.sel.g * N + o.sel.i) * 2]), y = m.Y(P[(o.sel.g * N + o.sel.i) * 2 + 1]), R = rad * 1.4 + 5;
+    ctx.strokeStyle = halo; ctx.lineWidth = 7; ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.stroke();
+    ctx.strokeStyle = ACCENT; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.stroke();
+    ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(x, y, rad * 1.1 + 2, 0, 7); ctx.fill();
+    ctx.fillStyle = ACCENT; ctx.beginPath(); ctx.arc(x, y, rad * 1.1, 0, 7); ctx.fill();
   }
   return { m, P, rad };
 }
