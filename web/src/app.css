@@ -138,12 +138,9 @@ input[type="range"].touch-range::-moz-range-thumb { width: 18px; height: 18px; b
   /* the detail of a selected individual: a side panel on the right, above the generation bar (Sheet.svelte, side) */
   :root { --side-w: clamp(300px, 25vw, 520px); }
   dialog.sheet.side { inset: 4rem .75rem auto auto; width: var(--side-w); height: auto; }
-  /* in comparison mode the maps make room for the open side panel, so they stay side by side */
-  .with-side.keep-side { padding-right: calc(var(--side-w) + .75rem); }
+  /* while the side panel is open the map makes room for it, so the map and the detail are seen together */
+  .with-side { padding-right: calc(var(--side-w) + .75rem); }
   dialog.sheet.side .sheet-panel { height: 100%; max-height: none; border-radius: 20px; border-bottom: 1px solid var(--line); animation-name: side-in; }
   dialog.sheet.side .sheet-head { padding-top: .75rem; }
 }
-/* A single map is not resized by a selection below 1536px: the panel overlays its right edge, so the
-   map does not reflow. Beyond that width, and in comparison mode, the map makes room for the panel. */
-@media (width >= 1536px) { .with-side { padding-right: calc(var(--side-w) + .75rem); } }
 @keyframes side-in { from { transform: translateX(calc(100% + 1rem)); } }
