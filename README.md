@@ -40,7 +40,7 @@ this one is not part of the evaluated results.
 pip install neuroevo-vis          # or run it without installing: uvx neuroevo-vis --help
 ```
 
-The development version supports Python 3.11 through 3.14. To install it from GitHub, run
+The package supports Python 3.11 through 3.14. To install the development version from GitHub, run
 `pip install git+https://github.com/zzFernando/neuroevo-vis`.
 
 ## Quickstart
@@ -129,6 +129,10 @@ described in [docs/method.md](https://github.com/zzFernando/neuroevo-vis/blob/ma
 
 ## Documentation
 
+The [wiki](https://github.com/zzFernando/neuroevo-vis/wiki) is the user guide: getting started,
+recording a run, using the viewer, reading the map and troubleshooting. The specifications are
+versioned with the code:
+
 - [docs/method.md](https://github.com/zzFernando/neuroevo-vis/blob/main/docs/method.md): the pipeline, its parameters and defaults, and how to read the outputs.
 - [docs/run-format.md](https://github.com/zzFernando/neuroevo-vis/blob/main/docs/run-format.md): the recorded run and the run JSON, with the JSON Schema.
 - [docs/deploy.md](https://github.com/zzFernando/neuroevo-vis/blob/main/docs/deploy.md): previews, staging, releases and PyPI publishing.
@@ -154,3 +158,6 @@ mutation-diagnostic rule, the controls and the lineage comparison are not includ
 
 If you use neuroevo-vis, please cite it with the metadata in
 [CITATION.cff](https://github.com/zzFernando/neuroevo-vis/blob/main/CITATION.cff) (GitHub shows it under "Cite this repository").
+The recorded runs of the published viewer are available on Zenodo under CC BY 4.0, except the
+MNIST files, which remain under their original terms:
+[10.5281/zenodo.24443810](https://doi.org/10.5281/zenodo.24443810).
