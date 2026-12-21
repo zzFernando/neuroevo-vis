@@ -693,7 +693,7 @@
   <div class="absolute inset-0 z-10 grid content-center justify-items-center gap-2 rounded-2xl text-sm
     {state === 'ok' ? 'pointer-events-none' : ''}"
     style:background={state === "ok" ? null : "color-mix(in srgb,var(--bg) 70%,transparent)"}>
-    <div role="status" class="muted">{state === "error" ? t.error : state === "ok" ? "" : t.loading}</div>
+    <div role="status" aria-live="polite" class={state === "ok" ? "sr-only" : "muted"}>{state === "error" ? t.error : state === "ok" ? t.loaded : t.loading}</div>
     {#if state === "error"}
       <button type="button" class="card px-4 min-h-11" onclick={onretry}>{t.retry}</button>
     {/if}
@@ -758,9 +758,9 @@
             </div>
             <div class="relative [&>section]:h-full">
               {@render runOverlay(status, () => retry++)}
-              <MapCard {t} {D} {gen} {color} flowShown={flow && markers === "hex"} {lastGen} bind:mapEl bind:flowEl bind:pickNo onmapclick={onMapClick} onpickindex={pickIndex} onpickextreme={pickExtreme} />
+              <MapCard {t} {D} {gen} {color} flowShown={flow && markers === "hex"} {lastGen} runLabel={runName + runSettings} {sel} bind:mapEl bind:flowEl bind:pickNo onmapclick={onMapClick} onpickindex={pickIndex} onpickextreme={pickExtreme} />
             </div>
-            <PlayerCard {t} bind:speed bind:curveEl disabled={!D} onseek={seekCurve} />
+            <PlayerCard {t} {D} {gen} bind:speed bind:curveEl disabled={!D} onseek={seekCurve} />
           </div>
           <div class="flex flex-col gap-3 min-w-0 lg:grid lg:grid-rows-subgrid lg:row-span-3">
             <div class="card px-4 py-2 lg:min-h-[2.75rem] flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -793,9 +793,9 @@
             </div>
             <div class="relative [&>section]:h-full">
               {@render runOverlay(statusB, () => retryB++)}
-              <MapCard {t} D={DB} gen={genB} {color} flowShown={flow && markers === "hex"} lastGen={lastGenB} pick={false} bind:mapEl={mapElB} bind:flowEl={flowElB} pickNo={1} onmapclick={() => {}} onpickindex={(e) => e.preventDefault()} onpickextreme={() => {}} />
+              <MapCard {t} D={DB} gen={genB} {color} flowShown={flow && markers === "hex"} lastGen={lastGenB} runLabel={`${t.compare.runB}: ${t.tasks[taskB] ?? taskB} · ${t.algos[algoB] ?? algoB} · ${t.seed} ${seedB}`} pick={false} bind:mapEl={mapElB} bind:flowEl={flowElB} pickNo={1} onmapclick={() => {}} onpickindex={(e) => e.preventDefault()} onpickextreme={() => {}} />
             </div>
-            <PlayerCard {t} bind:speed bind:curveEl={curveElB} disabled={!D || !DB} hideCurve={!DB} onseek={seekCurveB} />
+            <PlayerCard {t} D={DB} gen={genB} bind:speed bind:curveEl={curveElB} disabled={!D || !DB} hideCurve={!DB} onseek={seekCurveB} />
           </div>
         </div>
       {:else}
@@ -803,7 +803,7 @@
       <div class="relative">
         {@render runOverlay(status, () => retry++)}
         <div class="view contents">
-          <MapCard {t} {D} {gen} {color} flowShown={flow && markers === "hex"} {lastGen} bind:mapEl bind:flowEl bind:pickNo onmapclick={onMapClick} onpickindex={pickIndex} onpickextreme={pickExtreme} />
+          <MapCard {t} {D} {gen} {color} flowShown={flow && markers === "hex"} {lastGen} runLabel={runName + runSettings} {sel} bind:mapEl bind:flowEl bind:pickNo onmapclick={onMapClick} onpickindex={pickIndex} onpickextreme={pickExtreme} />
         </div>
       </div>
 
@@ -812,7 +812,7 @@
       {/if}
 
       <!-- timeline -->
-      <PlayerCard {t} bind:speed bind:curveEl disabled={!D} onseek={seekCurve} />
+      <PlayerCard {t} {D} {gen} bind:speed bind:curveEl disabled={!D} onseek={seekCurve} />
       {/if}
       <!-- below lg: the detail sheet, for a single run and for the comparison -->
       {#if !wide && D}
