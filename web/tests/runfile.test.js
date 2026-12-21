@@ -144,6 +144,9 @@ test("openRunFiles matches the side files by base name and reports the hidden fe
   assert.deepEqual(read, ["r.json"]);
   const broken = await openRunFiles([file("r.json", JSON.stringify(base).slice(0, -2))], schema);
   assert.deepEqual(broken.error, { code: "parse", name: "r.json" });
+
+  const malformed = await openRunFiles([file("broken.json", "{not valid json")], schema);
+  assert.deepEqual(malformed.error, { code: "parse", name: "broken.json" });
 });
 
 // every published run (data-v1, version 1.0.0) opens; skipped without site/data, as in pytest

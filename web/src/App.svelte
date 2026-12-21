@@ -18,7 +18,7 @@
   import { readMnist, dequantize } from "./lib/mnist.js";
   import { publishedWeights2D, publishedWeightsRange, WEIGHTS_2D_COUNT } from "./lib/weights.js";
   import { TASKS, ALGOS, SEEDS, checkAgainstRun, decodeView, encodeView, indexedRuns, publishedRun } from "./lib/permalink.js";
-  import { detectFeatures, droppedFiles, extremeOf, MNIST_BYTES, openRunFiles, sideFileNames, validDataset } from "./lib/runfile.js";
+  import { detectFeatures, droppedFiles, extremeOf, formatOpenError, MNIST_BYTES, openRunFiles, sideFileNames, validDataset } from "./lib/runfile.js";
   import { download, figureName, runStem } from "./lib/export.js";
   import { figureLayout, paintFigure } from "./lib/figure.js";
   import { svgContext } from "./lib/svgctx.js";
@@ -339,8 +339,13 @@
   function restoreLinked(run, fromDisk) {
     if (!linked || (linked.url !== undefined || !!linked.local) !== fromDisk) return;
     const fitRun = linked.run, fit = checkAgainstRun(linked, run);
+    const prev = linked;
     linked = null; linkedLocal = false;
     if (!fromDisk && !samePublishedRun(fitRun, run)) return;
+    const notices = [];
+    if (prev.gen !== undefined && fit.gen === undefined) notices.push({ kind: "gen", gen: prev.gen, shown: fit.sel?.g ?? run.T - 1 });
+    if (prev.sel !== undefined && fit.sel === undefined) notices.push({ kind: "ind", ind: `${prev.sel.g}.${prev.sel.i + 1}` });
+    if (notices.length) linkNotices = notices;
     sel = fit.sel ?? null;
     gen = fit.gen ?? fit.sel?.g ?? run.T - 1;
   }
@@ -378,11 +383,21 @@
     }, 300);
     return () => clearTimeout(id);
   });
+  let linkNotices = $state([]);
+  const openErrorText = $derived(formatOpenError(openError, t));
+  const linkNoticeTexts = $derived(linkNotices.map((n) => {
+    if (n.kind === "run") return t.local.permalink.runNotFound(n.requested, `${t.tasks[n.shown.task] ?? n.shown.task} · ${t.algos[n.shown.algo] ?? n.shown.algo} · ${n.shown.seed}`);
+    if (n.kind === "gen") return t.local.permalink.genNotFound(n.gen, n.shown);
+    return t.local.permalink.indNotFound(n.ind);
+  }));
+
   function applyHash() {
     openRequest?.abort();
     opening = false;
     openError = null;
+    linkNotices = [];
     const view = decodeView(location.hash, runs);
+    const rawRun = new URLSearchParams(location.hash.replace(/^#/, "")).get("run");
     playing = false;
     color = view.color ?? "gen";
     win = view.win ?? "all";
@@ -404,6 +419,9 @@
     }
     if (view.local) return;
     const target = view.run ?? defaultRun;
+    if (rawRun && rawRun !== "local" && !view.run && view.url === undefined) {
+      linkNotices = [{ kind: "run", requested: rawRun, shown: target }];
+    }
     if (!local && status === "ok" && samePublishedRun(target, D)) {
       if (view.run) restoreLinked(D, false);
       else { sel = null; gen = D.T - 1; }
@@ -685,6 +703,23 @@
 
     <!-- main -->
     <main class="space-y-3 min-w-0">
+      {#if openErrorText}
+        <div role="alert" class="card px-4 py-2.5 text-sm flex items-start justify-between gap-3" style="border-color:#c0392b;color:#c0392b">
+          <div class="space-y-0.5 min-w-0">
+            <p>{openErrorText.text}</p>
+            {#each openErrorText.details ?? [] as d}<p class="text-xs font-mono break-all">{d}</p>{/each}
+          </div>
+          <button type="button" class="card px-2.5 py-1 text-xs shrink-0" style="color:var(--fg)" onclick={() => { openError = null; }}>{t.local.permalink.dismiss}</button>
+        </div>
+      {/if}
+      {#if linkNoticeTexts.length}
+        <div role="status" class="card px-4 py-2.5 text-sm flex items-start justify-between gap-3" style="border-color:var(--accent)">
+          <div class="space-y-0.5 min-w-0">
+            {#each linkNoticeTexts as msg}<p>{msg}</p>{/each}
+          </div>
+          <button type="button" class="card px-2.5 py-1 text-xs shrink-0" onclick={() => { linkNotices = []; }}>{t.local.permalink.dismiss}</button>
+        </div>
+      {/if}
       {#if compare}
         <div class="card px-4 py-3 text-sm" role="note" style="border-color:var(--accent)">{t.compare.caveat}</div>
         <!-- from lg up each column is a subgrid, so the headers, maps and curves of the two runs share their rows -->

@@ -254,11 +254,35 @@ export async function openRunFiles(fileList, schema) {
   const heads = [];
   for (const [name, f] of files) if (name.toLowerCase().endsWith(".json")) heads.push([name, await f.slice(0, HEAD_BYTES).text()]);
   const picked = pickRunJson(heads);
-  if (picked.code) return { error: picked };
+  if (picked.code) {
+    if (picked.code === "none") {
+      const others = heads.filter(([name, head]) => classifyJson(name, head) === "other").map(([name]) => name);
+      if (others.length === 1) {
+        const name = others[0];
+        let run;
+        try { run = JSON.parse(await files.get(name).text()); } catch { return { error: { code: "parse", name } }; }
+        const invalid = validateRun(run, schema);
+        if (invalid) return { error: { ...invalid, name } };
+      }
+    }
+    return { error: picked };
+  }
   let run;
   try { run = JSON.parse(await files.get(picked.name).text()); } catch { return { error: { code: "parse", name: picked.name } }; }
   const invalid = validateRun(run, schema);
   if (invalid) return { error: { ...invalid, name: picked.name } };
   const features = detectFeatures(run, new Set(files.keys()));
   return { data: run, name: picked.name, title: run.run?.title ?? picked.name.replace(/\.json$/i, ""), files, features };
+}
+
+// Formats an openError object using the i18n strings.
+export function formatOpenError(e, t) {
+  if (!e) return null;
+  const m = t.local.errors;
+  if (e.code === "version") return { text: m.version(e.name, e.version, e.supported) };
+  if (e.code === "invalid") return { text: m.invalid(e.name), details: e.errors.slice(0, 3).map((p) => t.local.problem[p.kind](p.path, p)) };
+  if (e.code === "explicit") return { text: m.explicit(e.name) };
+  if (e.code === "several") return { text: m.several(e.names) };
+  if (e.code === "parse") return { text: m.parse(e.name) };
+  return { text: m[e.code] ?? m.read };
 }
