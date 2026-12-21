@@ -49,7 +49,7 @@ exports to be present.
 
 `neuroevo-vis` computes the field of a run recorded outside the dissertation with the same
 pipeline and the same output code as `build_data.py`. It installs without a clone of this
-repository (Python 3.11 or 3.12):
+repository (the development version supports Python 3.11 through 3.14):
 
 ```bash
 pip install neuroevo-vis
@@ -76,11 +76,12 @@ block of the output names the generator `neuroevo-vis` with the `git describe` v
 the commit when the tool runs from a checkout, and with the version of the installed package,
 without a commit, otherwise. A checkout in which no `v*` tag is reachable records the version
 `unknown` with the commit; a source tree without git metadata, such as a GitHub zip download,
-installs as version `0.0.0+unknown`. The dependencies of `pyproject.toml` pin numpy, scikit-learn
-and umap-learn to the exact versions under which the published data were computed, and give
-ranges for scipy (`>=1.17,<1.18`), numba (`>=0.60,<1`) and jsonschema. The published data are
-reproduced with the pixi environment (`pixi run build-data`), not with an installation of the
-package. The joint UMAP differs between the pixi environment and an installation from PyPI
+installs as version `0.0.0+unknown`. The pixi environment pins the versions used to
+compute the published data. The package accepts tested dependency ranges for Python 3.11
+through 3.14, retaining NumPy 1.26.4, scikit-learn 1.4.2 and UMAP 0.5.7 for Python 3.11 and
+3.12. Use `pixi run build-data` to reproduce the published data.
+
+The joint UMAP differs between the pixi environment and an installation from PyPI
 wheels (issue #136). On macOS arm64 the difference was measured as follows. It does not depend
 on the numba threading layer or on the thread counts, and pynndescent is not involved for runs
 of fewer than 4096 points, where umap-learn computes exact neighbours. It already appears in the
@@ -95,6 +96,23 @@ are not Python packages of the lock; the published data are reproduced only with
 environment. The attribution to the BLAS build and to the numba and llvmlite versions was not
 isolated, since numba 0.64.0 could not be installed from wheels on the machine used, and Linux
 was not tested. The variability of the field under the UMAP random state is measured in #137.
+
+The tested ranges were also compared on the example run of `examples/make_example_run.py`
+(1200 points in the joint embedding, written once and read by every build), on macOS arm64.
+The versions resolved were NumPy 1.26.4, SciPy 1.17.1, scikit-learn 1.4.2 and UMAP 0.5.7 on
+Python 3.11 and 3.12, and NumPy 2.5.5, SciPy 1.17.1, scikit-learn 1.10.0 and UMAP 0.6.1 on Python
+3.13 and 3.14, with numba 0.68.1 and llvmlite 0.50.0 in all four. Python 3.11 and 3.12 gave the
+same output, and so did 3.13 and 3.14. Against the pixi environment, the joint UMAP coordinates
+differ by at most 6.4 (3.11 and 3.12) and 9.6 (3.13 and 3.14) in the largest coordinate
+difference, for an embedding extent of about 28.9, and by 5.0 and 7.6 after a rigid alignment.
+The supported cells of the field were 85 in the pixi environment, 93 on Python 3.11 and 3.12 and
+88 on Python 3.13 and 3.14, and the eligible and stable cells also changed. The field, the
+flow field and the neighbourhood preservation are therefore not reproduced by any installation
+from wheels, in the Python versions that kept the pinned libraries as well as in the others. The
+quantized weight file of the example was byte-identical between the pixi environment and Python
+3.14. The test suite also passed at the lower bounds of the ranges (NumPy 1.26.4 with numba 0.60.0 on Python 3.11, NumPy 2.3.3 with numba 0.62.0 on 3.13, NumPy 2.3.3 with numba 0.64.0 on 3.14). NumPy 2.1.0 was rejected on Python 3.13 because matrix products overflowed on macOS arm64, which raised the lower bound. The comparison covers one small synthetic run, not a published run, since the Zenodo bundle
+was not available; no equality of published fields is claimed for any of the wheel installations.
+
 `validate` prints every error and warning and exits with
 status 1 when there is an error. `build` validates the run first, computes the field with the
 dissertation defaults unless the manifest overrides a parameter, checks its output against the

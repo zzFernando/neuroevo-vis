@@ -78,7 +78,7 @@ def verify_weights(run, source_path, data_dir, weights_dir):
         path, dtype, limit = data_dir / f"{run_id}.w.bin", np.dtype("<i2"), 32767
         scales = np.full((T, N, 1), float(run["wscale"]))
         layers = (slice(None),)
-        reference = np.abs(population).max() / limit
+        reference = float(np.abs(population).max()) / limit  # float64 under NumPy 1 and 2
     else:
         path, dtype, limit = weights_dir / f"{run_id}.w8.bin", np.dtype("i1"), 127
         require(run["hid"] == hid, f"expected {hid} hidden units")
