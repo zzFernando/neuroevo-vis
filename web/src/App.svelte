@@ -7,6 +7,7 @@
   import { curveAxisName } from "./lib/curveaxis.js";
   import Backdrop from "./lib/Backdrop.svelte";
   import Header from "./lib/Header.svelte";
+  import RunFilePicker from "./lib/RunFilePicker.svelte";
   import RunControls from "./lib/RunControls.svelte";
   import MapCard from "./lib/MapCard.svelte";
   import PlayerCard from "./lib/PlayerCard.svelte";
@@ -72,12 +73,12 @@
   const mnistRun = $derived(D?.hid !== undefined);
   const features = $derived(D ? (local ? local.features : detectFeatures(D)) : null);
   let openRequest;
+  const readRunFiles = (list) => openRunFiles(list, schema).catch(() => ({ error: { code: "read" } }));
   async function openFiles(list) {
     if (!list.length || opening) return;
     const request = openRequest = new AbortController();
     opening = true; openError = null;
-    let opened;
-    try { opened = await openRunFiles(list, schema); } catch { opened = { error: { code: "read" } }; }
+    const opened = await readRunFiles(list);
     if (request.signal.aborted) return;
     opening = false;
     if (opened.error) {
@@ -180,16 +181,32 @@
   const genB = $derived(DB ? (D && D.T > 1 ? Math.min(DB.T - 1, Math.max(0, Math.round((gen / (D.T - 1)) * (DB.T - 1)))) : 0) : 0);
   const lastGenB = $derived(DB ? DB.T - 1 : 0);
 
+  let openRequestB;
+  let appliedHash = location.hash;
+  const openErrorTextB = $derived(formatOpenError(openErrorB, t));
+  function resetOpenB() {
+    openRequestB?.abort();
+    openRequestB = null;
+    openingB = false;
+    openErrorB = null;
+  }
   async function openFilesB(list) {
-    if (!list?.length || openingB) return;
+    if (!compare || !list.length || openingB) return;
+    const request = openRequestB = new AbortController();
     openingB = true; openErrorB = null;
-    let opened;
-    try { opened = await openRunFiles(list, schema); } catch { opened = { error: { code: "read" } }; }
+    const opened = await readRunFiles(list);
+    if (request.signal.aborted) return;
+    if (location.hash !== appliedHash) { resetOpenB(); return; }
+    openRequestB = null;
     openingB = false;
     if (opened.error) { openErrorB = opened.error; return; }
     localB = opened;
   }
-  function closeLocalB() { localB = null; openErrorB = null; }
+  function closeLocalB() { localB = null; resetOpenB(); }
+  function setCompare(value) {
+    if (!value) resetOpenB();
+    compare = value;
+  }
 
   $effect(() => {
     document.documentElement.lang = lang === "pt" ? "pt-BR" : "en";
@@ -381,7 +398,10 @@
     const currentHash = location.hash;
     const id = setTimeout(() => {
       if (location.hash !== currentHash) return;
-      try { history.replaceState(history.state, "", linkUrl()); } catch {}
+      try {
+        history.replaceState(history.state, "", linkUrl());
+        appliedHash = location.hash;
+      } catch {}
     }, 300);
     return () => clearTimeout(id);
   });
@@ -394,6 +414,8 @@
   }));
 
   function applyHash() {
+    appliedHash = location.hash;
+    resetOpenB();
     openRequest?.abort();
     opening = false;
     openError = null;
@@ -447,6 +469,7 @@
     return () => {
       request.abort();
       openRequest?.abort();
+      openRequestB?.abort();
       removeEventListener("hashchange", change);
     };
   });
@@ -684,7 +707,7 @@
 <div class="mx-auto max-w-[1480px] lg:max-w-[2400px] px-4 sm:px-6 pt-2 pb-4 lg:pt-3 genbar-pad"
   style:padding-bottom={detailOpen && !detailExpanded ? `calc(${barHeight}px + ${PEEK} + 1rem)` : null}
   style:--genbar={barHeight ? `${barHeight}px` : null} style:--peek={wide ? null : PEEK}>
-  <Header {t} bind:lang bind:dark bind:compare copy={wide} oncopylink={copyLink} {copyMsg} />
+  <Header {t} bind:lang bind:dark bind:compare={() => compare, setCompare} copy={wide} oncopylink={copyLink} {copyMsg} />
 
   <div class="grid gap-2 lg:gap-3 lg:grid-cols-[232px_1fr] xl:grid-cols-[256px_1fr]" class:with-side={wide && !!sel && !!D}>
     {#if wide}
@@ -747,24 +770,25 @@
                   <span class="truncate">{localB.title}</span>
                   <button type="button" class="card px-2 py-0.5 text-xs" onclick={closeLocalB}>{t.compare.closeLocal}</button>
                 {:else}
-                  <select aria-label={t.task} bind:value={taskB} class="rounded-lg px-2 py-1 text-xs" style="background:var(--canvas);border:1px solid var(--line);color:var(--fg)">
+                  <select aria-label={t.task} bind:value={() => taskB, (value) => { if (value !== taskB) resetOpenB(); taskB = value; }} class="rounded-lg px-2 py-1 text-xs" style="background:var(--canvas);border:1px solid var(--line);color:var(--fg)">
                     {#each TASKS as k}<option value={k}>{t.tasks[k] ?? k}</option>{/each}
                   </select>
-                  <select aria-label={t.algo} bind:value={algoB} class="rounded-lg px-2 py-1 text-xs" style="background:var(--canvas);border:1px solid var(--line);color:var(--fg)">
+                  <select aria-label={t.algo} bind:value={() => algoB, (value) => { if (value !== algoB) resetOpenB(); algoB = value; }} class="rounded-lg px-2 py-1 text-xs" style="background:var(--canvas);border:1px solid var(--line);color:var(--fg)">
                     {#each ALGOS as k}{#if publishedRun(taskB, k, seedB)}<option value={k}>{t.algos[k] ?? k}</option>{/if}{/each}
                   </select>
-                  <select aria-label={t.seed} bind:value={seedB} class="rounded-lg px-2 py-1 text-xs" style="background:var(--canvas);border:1px solid var(--line);color:var(--fg)">
+                  <select aria-label={t.seed} bind:value={() => seedB, (value) => { if (value !== seedB) resetOpenB(); seedB = value; }} class="rounded-lg px-2 py-1 text-xs" style="background:var(--canvas);border:1px solid var(--line);color:var(--fg)">
                     {#each SEEDS as s}<option value={s}>{s}</option>{/each}
                   </select>
-                  <label class="card px-2 py-1 text-xs cursor-pointer file-target">
-                    {t.compare.openLocal}
-                    <input type="file" multiple class="sr-only" onchange={(e) => openFilesB(e.currentTarget.files)} />
-                  </label>
+                  <RunFilePicker class="card px-2 py-1 text-xs file-target" opening={openingB} kind="compare"
+                    onopenfiles={openFilesB} label={openingB ? t.local.opening : t.compare.openLocal} />
                 {/if}
               </div>
               <span class="text-xs muted tabular-nums">{t.compare.genLabel(genB, lastGenB)}</span>
-              {#if openErrorB}
-                <p class="basis-full text-xs" style="color:var(--accent)">{t.local.errors[openErrorB.code] ?? t.error}</p>
+              {#if openErrorTextB}
+                <div role="alert" class="basis-full text-xs" style="color:var(--accent)">
+                  <p>{openErrorTextB.text}</p>
+                  {#each openErrorTextB.details ?? [] as detail, i (i)}<p class="font-mono break-all">{detail}</p>{/each}
+                </div>
               {/if}
             </div>
             <div class="relative [&>section]:h-full">
