@@ -45,11 +45,15 @@ Python 3.11 or 3.12. To install the development version from GitHub instead of P
 
 ## Quickstart
 
-**1. Record** the population and the fitness of every generation from your own loop:
+**1. Record** the population and fitness of every generation. This example minimises
+the sphere objective by sampling Gaussian perturbations of the current elite.
 
 ```python
+import numpy as np
 from neuroevo_vis.record import RunRecorder
 
+rng = np.random.default_rng(42)
+elite = np.ones(6)
 recorder = RunRecorder(
     id="sphere_es_42",
     title="Sphere objective, evolution strategy",
@@ -59,11 +63,12 @@ recorder = RunRecorder(
     direction="minimize",
 )
 for _ in range(20):
-    population = optimizer.ask()                       # N x d array of weights
-    scores = [sum(w * w for w in ind) for ind in population]
-    recorder.log(population, scores)                   # optional: parents=...
-    optimizer.tell(population, scores)
-recorder.save("recorded-run")                          # writes run.json and run.npz
+    population = elite + rng.normal(scale=0.25, size=(12, elite.size))
+    population[0] = elite
+    scores = np.sum(population**2, axis=1)
+    recorder.log(population, scores)
+    elite = population[scores.argmin()]
+recorder.save("recorded-run")
 ```
 
 **2. Build** the field (joint UMAP, optimal transport, streamlines) and **3. view** it:
@@ -74,6 +79,8 @@ neuroevo-vis build recorded-run --out out/
 neuroevo-vis view out/            # serves the files on 127.0.0.1 and opens the viewer
 ```
 
+By default, `view` opens the production viewer for a final release and the staging viewer
+for a release candidate or development build. Use `--viewer` to choose another viewer.
 `neuroevo-vis view recorded-run` also accepts the recorded run and builds it first. The browser
 may ask for access to devices on the local network: allow it, since the viewer reads the run
 from your machine.
@@ -98,7 +105,7 @@ recorded run is specified in [docs/run-format.md](https://github.com/zzFernando/
     <td><img src="https://raw.githubusercontent.com/zzFernando/neuroevo-vis/main/.github/assets/compare.jpg" alt="Comparison mode with two runs side by side and a shared generation position"></td>
     <td>
       <ul>
-        <li><b>Compare two runs</b> side by side at the same relative generation.</li>
+        <li><b>Compare two runs</b> at the same relative generation. The runs appear side by side on desktop and stack vertically on phones.</li>
         <li><b>Recorded ancestry</b> of a selected individual, when the run records parents.</li>
         <li><b>Your own run</b> from disk, from an address or with <code>neuroevo-vis view</code>.</li>
         <li><b>Export</b> the map as SVG or PNG, and <b>link</b> to any view.</li>

@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68", "setuptools-scm>=8"]
+requires = ["setuptools>=77.0.0", "setuptools-scm>=8"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,7 +7,8 @@ name = "neuroevo-vis"
 dynamic = ["version"]  # from the v* tags (setuptools-scm)
 description = "See how a neuroevolution population moves through weight space: record a run, compute its population redistribution field and explore it in the browser"
 readme = "README.md"
-license = { file = "LICENSE" }
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11,<3.13"
 authors = [{ name = "Fernando Souza da Silveira" }]
 keywords = ["neuroevolution", "evolutionary algorithms", "visualization", "weight space", "optimal transport", "UMAP"]
