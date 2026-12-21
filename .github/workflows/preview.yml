@@ -67,8 +67,13 @@ jobs:
       FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_STAGING }}
       CHANNEL: pr-${{ github.event.pull_request.number }}
     steps:
+      # firebase-tools reads the project configuration from staging/firebase.json.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: staging
       - name: Delete the preview channel of the closed pull request
         if: env.FIREBASE_SA != ''
+        working-directory: staging
         run: |
           printf '%s' "$FIREBASE_SA" > "$RUNNER_TEMP/sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
