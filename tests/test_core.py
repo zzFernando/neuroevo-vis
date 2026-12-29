@@ -343,3 +343,9 @@ def test_marker_frac_scales_only_above_the_calibrated_size():
     assert export.parameters(79, 1, points=20000)["declutter"]["marker_frac"] == round(0.0105 * 0.2 ** 0.5, 6)
     over = {"declutter": {"marker_frac": 0.02}}
     assert export.parameters(79, 1, over, points=20000)["declutter"]["marker_frac"] == 0.02
+
+
+def test_hex_declutter_accepts_one_density_neighbour():
+    """The schema allows density_neighbours = 1, for which the tree query used to return a 1-D array."""
+    z = np.arange(32, dtype=float).reshape(4, 4, 2)
+    assert core.hex_declutter(z, density_neighbours=1).shape == z.shape
