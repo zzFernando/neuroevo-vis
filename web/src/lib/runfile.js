@@ -183,20 +183,27 @@ export function runLabels(run, t, local) {
 
 export const fitnessSign = (run) => (run?.run?.fitness?.direction === "minimize" ? -1 : 1);
 
-// Index within generation g of its best (or worst) individual according to the direction; by
-// fitness_rank, which follows the direction, when the recorded fitness is absent.
+// Order of two individuals q and i of generation g, positive when q is better. The recorded
+// fitness is rounded in the run file, so ties are broken by fitness_rank, which is computed from
+// the unrounded values and follows the direction. Without the recorded fitness, the rank alone
+// orders the generation.
+function compareInGeneration(run, g, q, i) {
+  const N = run.N, a = g * N + q, b = g * N + i, f = run.fitness, r = run.fitness_rank;
+  const d = f ? fitnessSign(run) * (f[a] - f[b]) : 0;
+  return d || (r ? r[a] - r[b] : 0);
+}
+
+// Index within generation g of its best (or worst) individual according to the direction.
 export function extremeOf(run, g, best) {
-  const N = run.N, s = run.fitness ? fitnessSign(run) : 1, v = run.fitness ?? run.fitness_rank;
   let k = 0;
-  for (let q = 1; q < N; q++) { const a = s * v[g * N + q], b = s * v[g * N + k]; if (best ? a > b : a < b) k = q; }
+  for (let q = 1; q < run.N; q++) { const c = compareInGeneration(run, g, q, k); if (best ? c > 0 : c < 0) k = q; }
   return k;
 }
 
 // Rank of individual i within generation g, 1 for the best.
 export function rankInGeneration(run, g, i) {
-  const N = run.N, s = run.fitness ? fitnessSign(run) : 1, v = run.fitness ?? run.fitness_rank, own = s * v[g * N + i];
   let better = 0;
-  for (let q = 0; q < N; q++) if (s * v[g * N + q] > own) better++;
+  for (let q = 0; q < run.N; q++) if (compareInGeneration(run, g, q, i) > 0) better++;
   return better + 1;
 }
 
