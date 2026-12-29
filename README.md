@@ -151,7 +151,8 @@ flood-fill of internal cavities and the component-wise minimum-cost reassignment
 (individuals are placed one at a time, densest neighbourhoods first, each on the nearest
 lattice site not yet taken); the streamline kernel is evaluated on a 32 x 32 grid spanning
 the display extent rather than at the centres of the 22 x 22 cells, and its support is
-divided by its maximum rather than by its 75th percentile clipped to 1; the
+divided by its maximum rather than by its 75th percentile clipped to 1; a period of at
+most five transitions, the bootstrap block length, has no stable cell; the
 mutation-diagnostic rule, the controls and the lineage comparison are not included.
 
 ## Citation
