@@ -124,6 +124,11 @@ test("best, worst and rank follow the fitness direction", () => {
   assert.equal(rankInGeneration(loss, 0, 1), 3);
   // without the recorded fitness, the rank (which follows the direction) orders the generation
   assert.equal(extremeOf({ N: 3, fitness_rank: [0.4, 0.1, 0.8] }, 0, true), 2);
+  // equal rounded fitness: the rank, computed before rounding, decides
+  const tied = { N: 3, fitness: [-0.0296, -0.0296, -0.05], fitness_rank: [0.977, 0.979, 0.1] };
+  assert.equal(extremeOf(tied, 0, true), 1);
+  assert.equal(rankInGeneration(tied, 0, 1), 1);
+  assert.equal(rankInGeneration(tied, 0, 0), 2);
 });
 
 test("openRunFiles matches the side files by base name and reports the hidden features", async () => {
