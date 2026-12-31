@@ -343,3 +343,13 @@ def test_marker_frac_scales_only_above_the_calibrated_size():
     assert export.parameters(79, 1, points=20000)["declutter"]["marker_frac"] == round(0.0105 * 0.2 ** 0.5, 6)
     over = {"declutter": {"marker_frac": 0.02}}
     assert export.parameters(79, 1, over, points=20000)["declutter"]["marker_frac"] == 0.02
+
+
+def test_window_no_longer_than_a_block_has_no_stable_cell():
+    """Circular blocks as long as the window only rotate it, so the bootstrap cannot vary the mean."""
+    z = np.zeros((7, 12, 2))
+    z[:, :, 0] = np.arange(7)[:, None] * 0.01  # every individual moves by (0.01, 0) each generation
+    z[:, :, 1] = np.arange(12)[None, :]
+    tr = core.collect_transitions(z, z, 1)
+    assert core.window_field(tr, list(range(5)), 1).tier.tolist() == [[2]]
+    assert core.window_field(tr, list(range(6)), 1).tier.tolist() == [[3]]

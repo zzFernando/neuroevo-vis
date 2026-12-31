@@ -299,8 +299,8 @@ def window_field(
     zero displacement has no direction. Eligible: count >= min_cnt and n_trans >= min_nt.
     Stable: see stable_cells, whose bootstrap generator is default_rng(seed), with seed 0
     unless one is given (build_data passes BOOTSTRAP_RANDOM_STATE + run seed). The stability
-    test runs only in windows of at least min_window_transitions transitions; further keyword
-    arguments are the thresholds of stable_cells."""
+    test runs only in windows of at least min_window_transitions transitions that are longer
+    than one bootstrap block; further keyword arguments are the thresholds of stable_cells."""
     su, sv, cnt, nt, ru, rv, mc, per_t = _cell_arrays(tr, ts, grid)
     with np.errstate(invalid="ignore", divide="ignore"):
         u = np.where(cnt > 0, su / cnt, np.nan)
@@ -308,9 +308,12 @@ def window_field(
         R = np.hypot(ru, rv) / np.where(mc > 0, mc, np.nan)
     eligible = (cnt >= min_cnt) & (nt >= min_nt)
     boot_kw = {k: v for k, v in (("n_boot", n_boot), ("block", block), ("seed", seed)) if v is not None}
+    # a window no longer than one block is resampled only into rotations of itself, so every
+    # resample has the same mean and the test would pass any cell
+    testable = len(ts) >= min_window_transitions and len(ts) > boot_kw.get("block", 5)
     stable = (
         stable_cells(per_t, eligible, **boot_kw, **stability)
-        if eligible.any() and len(ts) >= min_window_transitions  # minimum window length, independent of min_nt
+        if eligible.any() and testable
         else np.zeros_like(eligible)
     )
     tier = np.where(stable, 3, np.where(eligible, 2, np.where(cnt > 0, 1, 0)))

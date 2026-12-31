@@ -98,7 +98,9 @@ displacement count, the number of transitions and the mean vector of a cell use 
 displacements; the disagreement (`disp`), 1 minus the mean resultant length of the unit
 directions, uses only the displacements of non-zero length, since a zero displacement has
 no direction. The test is run only in periods
-of at least 5 transitions; in a shorter period no cell is stable.
+of more than 5 transitions, the block length; in a shorter period no cell is stable, because
+every circular resample of a period no longer than one block is a rotation of the period and
+has the same mean.
 
 **Decluttering.** The projected points often overlap. For display only, every individual is
 moved to its own site of a regular hexagonal lattice (`core.hex_declutter`). The lattice
@@ -240,13 +242,14 @@ reads the three files together, or the folder that holds them ([docs/viewer.md](
 
 ## 7. Differences from the dissertation
 
-The differences are those listed in the README and concern presentation only. The
+The differences are those listed in the README. The
 hexagonal decluttering omits the flood-fill of internal cavities and the component-wise
 minimum-cost reassignment of the dissertation: individuals are placed one at a time,
 densest neighbourhoods first, each on the nearest free lattice site. The streamline kernel
 is evaluated on a `32 × 32` lattice spanning the display extent rather than at the centres
 of the `22 × 22` cells, and its support is divided by its maximum rather than by its 75th
-percentile clipped to 1. The dissertation applies the bootstrap to the whole run only; the
+percentile clipped to 1. A period no longer than one bootstrap block has no stable cell in
+the tool; no period of the published runs is that short. The dissertation applies the bootstrap to the whole run only; the
 tool applies the same test, with the same seed, to the early, middle and late periods as
 well.
 
