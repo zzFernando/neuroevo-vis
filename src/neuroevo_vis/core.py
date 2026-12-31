@@ -99,7 +99,7 @@ def _hex_lattice(pts: np.ndarray, marker_frac: float, density_neighbours: int = 
     nx, ny = len(xs), len(ys)
     fx = (xs[None, :] + (np.arange(ny)[:, None] % 2) * step / 2).ravel()
     fy = np.repeat(ys[:, None], nx, axis=1).ravel()
-    radius = cKDTree(pts).query(pts, k=min(density_neighbours, len(pts)))[0][:, -1]
+    radius = cKDTree(pts).query(pts, k=[min(density_neighbours, len(pts))])[0][:, -1]
     order = np.lexsort((pts[:, 1], pts[:, 0], radius))
     return fx, fy, order
 
